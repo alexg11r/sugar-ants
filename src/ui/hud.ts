@@ -7,7 +7,7 @@ import {
   isDemoVersion,
   TELEGRAM_URL
 } from '../core/buildConfig';
-import { isMobileDevice } from '../core/device';
+import { isMobileDevice, isTouchPrimaryDevice } from '../core/device';
 import {
   RESOLUTION_PRESETS,
   applyDisplaySettings,
@@ -326,9 +326,6 @@ export class HudController {
   private hudTopEl = document.getElementById('hud-top')!;
   private hudBottomEl = document.getElementById('hud-bottom')!;
   private touchCamControlsEl = document.getElementById('touch-cam-controls')!;
-  private btnTouchPanEl = document.getElementById('btn-touch-pan')!;
-  private btnTouchPanIconEl = document.getElementById('btn-touch-pan-icon')!;
-  private btnTouchPanLblEl = document.getElementById('btn-touch-pan-lbl')!;
   private beaconDockEl = document.getElementById('beacon-dock')!;
   private btnAutoSummonEl = document.getElementById('btn-auto-summon')!;
   private btnAutoConfigEl = document.getElementById('btn-auto-config')!;
@@ -347,7 +344,6 @@ export class HudController {
   private overdriveFabLabelEl = document.getElementById('overdrive-fab-label')!;
   private overdriveFabStatusEl = document.getElementById('overdrive-fab-status')!;
   private mpTouchCamControlsEl = document.getElementById('mp-touch-cam-controls')!;
-  private mpBtnTouchPanEl = document.getElementById('mp-btn-touch-pan')!;
   private levelNameEl = document.getElementById('level-name')!;
   private statMutCountEl = document.getElementById('stat-mut-count')!;
   private statBlessingsCountEl = document.getElementById('stat-blessings-count')!;
@@ -655,11 +651,9 @@ export class HudController {
     this.crushFabLabelEl.textContent = t('crushLabel');
     setTitle('btn-overdrive', t('tipOverdrive'));
     this.overdriveFabLabelEl.textContent = t('overdriveLabel');
-    this.syncTouchPanButton();
     setTitle('btn-guide-hud', t('tipGuide'));
     setTitle('btn-settings-hud', t('tipSettings'));
     setTitle('btn-reset-cam', t('tipCenterCam'));
-    setTitle('btn-touch-pan', t('tipTouchPan'));
     setTitle('btn-zoom-in', t('tipZoomIn'));
     setTitle('btn-zoom-out', t('tipZoomOut'));
     setText('btn-upgrades-label', t('skills'));
@@ -700,7 +694,6 @@ export class HudController {
     setTitle('mp-btn-chat-toggle', t('mpHudChat'));
     setTitle('mp-btn-settings', t('tipSettings'));
     setTitle('mp-btn-reset-cam', t('mpHudBase'));
-    setTitle('mp-btn-touch-pan', t('tipTouchPan'));
     setTitle('mp-btn-zoom-in', t('tipZoomIn'));
     setTitle('mp-btn-zoom-out', t('tipZoomOut'));
     setText('mp-btn-skills-label', t('skills'));
@@ -714,13 +707,6 @@ export class HudController {
       this.syncMpHud();
       this.syncMpVoteBanner();
     }
-  }
-
-  private syncTouchPanButton() {
-    const pan = this.engine.touchPanMode;
-    this.btnTouchPanEl.classList.toggle('pan-active', pan);
-    this.btnTouchPanIconEl.textContent = pan ? '✋' : '🐜';
-    this.btnTouchPanLblEl.textContent = pan ? t('touchModePan') : t('touchModeLaunch');
   }
 
   /** Crisp tactile UI hover & click SFX across all buttons (like the reference menu!) */
@@ -1120,24 +1106,11 @@ export class HudController {
     document.getElementById('btn-achievements')!.addEventListener('click', () => this.openAchievementsModal());
     document.getElementById('btn-levels')!.addEventListener('click', () => this.openLevelsModal());
 
-    // Mobile Touch Camera Controls (Classic)
-    this.btnTouchPanEl.addEventListener('click', () => {
-      const next = !this.engine.touchPanMode;
-      this.engine.setTouchPanMode(next);
-      this.syncTouchPanButton();
-      this.showToast(next ? t('toastTouchPanOn') : t('toastTouchPanOff'));
-    });
+    // Mobile Touch Camera Controls (Classic: zoom only; 1-finger pan is always active when no ant/beacon selected!)
     document.getElementById('btn-zoom-in')!.addEventListener('click', () => this.engine.zoomBy(1.32));
     document.getElementById('btn-zoom-out')!.addEventListener('click', () => this.engine.zoomBy(0.76));
 
-    // Mobile Touch Camera Controls (Multiplayer)
-    this.mpBtnTouchPanEl.addEventListener('click', () => {
-      const next = !this.mp.touchPanMode;
-      this.mp.setTouchPanMode(next);
-      this.mpBtnTouchPanEl.classList.toggle('pan-active', next);
-      this.mpBtnTouchPanEl.textContent = next ? '✋' : '🐜';
-      this.showToast(next ? t('toastTouchPanOn') : t('toastTouchPanOff'));
-    });
+    // Mobile Touch Camera Controls (Multiplayer: zoom only; 1-finger pan is default when no ant/ping selected!)
     document.getElementById('mp-btn-zoom-in')!.addEventListener('click', () => this.mp.zoomBy(1.32));
     document.getElementById('mp-btn-zoom-out')!.addEventListener('click', () => this.mp.zoomBy(0.76));
 
@@ -1366,7 +1339,6 @@ export class HudController {
     this.hudBottomEl.classList.remove('hidden');
     this.beaconDockEl.classList.remove('hidden');
     this.touchCamControlsEl.classList.remove('hidden');
-    this.syncTouchPanButton();
     this.engine.paused = false;
     notifyYandexGameplayStart();
     this.sync();
@@ -1415,8 +1387,6 @@ export class HudController {
     this.mpHudTopEl.classList.remove('hidden');
     this.mpHudBottomEl.classList.remove('hidden');
     this.mpTouchCamControlsEl.classList.remove('hidden');
-    this.mpBtnTouchPanEl.classList.toggle('pan-active', this.mp.touchPanMode);
-    this.mpBtnTouchPanEl.textContent = this.mp.touchPanMode ? '✋' : '🐜';
     this.mpChatBoxEl.classList.toggle('hidden', !this.chatOpen);
 
     // Unlock multiplayer achievement & apply permanent +1% per achievement speed bonus + artifact SP bonus!
@@ -1491,7 +1461,7 @@ export class HudController {
       return;
     }
 
-    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    const isTouch = isTouchPrimaryDevice();
     this.tutorialHintEl.classList.remove('hidden');
     this.tutorialHintEl.style.animation = 'none';
     void this.tutorialHintEl.offsetWidth;
@@ -2609,8 +2579,14 @@ export class HudController {
         <span class="ant-name">${unlocked ? shortNm : '🔒 ' + shortNm}</span>
         <span class="ant-count">${sub}</span>
       `;
+      btn.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
+          this.touchSkillMode = true;
+          this.mp.markTouchInput();
+        }
+      });
       btn.addEventListener('click', () => {
-        if (unlocked) this.mp.selectAnt(id);
+        if (unlocked) this.mp.selectAnt(id, this.mp.isTouchControlMode() || this.isTouchSkillInteraction());
         else this.openSkillTree();
       });
       this.mpAntBarEl.appendChild(btn);
@@ -3528,10 +3504,10 @@ export class HudController {
       const tips: { emoji: string; title: string; desc: string }[] = [
         {
           emoji: '🎯',
-          title: en ? 'Tap or Drag to Aim' : 'Тап или протяжка для прицеливания',
+          title: en ? 'Tap or Drag to Aim (Pan by Default on Mobile)' : 'Тап или протяжка для прицела (на телефоне — камера по умолчанию)',
           desc: en
-            ? 'Click/tap anywhere to deploy from the nearest tunnel, or hold and drag to aim an exact arrow — essential for Warriors and Scouts!'
-            : 'Нажмите на карту, чтобы выпустить муравья из ближайшего тоннеля, или потяните пальцем/мышью для точного прицела!'
+            ? 'On mobile, dragging the map always pans the camera by default. Tap an ant (or beacon) to deploy/aim — it automatically returns to pan when you run out of ants, or tap the ant button again to deselect!'
+            : 'На телефоне проведение пальцем всегда двигает камеру. Нажмите на муравья (или маяк), чтобы выпускать и целиться — когда муравьи кончатся, управление само вернётся к камере, либо нажмите на кнопку муравья ещё раз, чтобы снять выбор!'
         },
         {
           emoji: '📍',
@@ -4037,7 +4013,6 @@ export class HudController {
     this.btnAutoSummonEl.classList.toggle('auto-on', autoOn);
     this.btnAutoConfigEl.classList.toggle('active', this.autoPopoverOpen);
     this.autoFabStatusEl.textContent = autoOn ? `${modeIcon} ${t('setOn')}` : t('setOff');
-    this.syncTouchPanButton();
 
     // Left-side Pheromone Beacon button (30s active duration -> 2m cooldown!)
     const beaconActive = Boolean(this.engine.beacon && this.engine.beacon.timeLeft > 0);
@@ -4119,9 +4094,18 @@ export class HudController {
           <span class="ant-name"></span>
           <span class="ant-count"></span>
         `;
+        btn.addEventListener('pointerdown', (ev) => {
+          if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
+            this.touchSkillMode = true;
+            this.engine.markTouchInput();
+          }
+        });
         btn.addEventListener('click', () => {
-          if (this.engine.skillTree.isAntUnlocked(id)) this.engine.selectAnt(id);
-          else this.openSkillTree();
+          if (this.engine.skillTree.isAntUnlocked(id)) {
+            this.engine.selectAnt(id, this.engine.isTouchControlMode() || this.isTouchSkillInteraction());
+          } else {
+            this.openSkillTree();
+          }
         });
         this.antBarEl.appendChild(btn);
         this.antBarButtons.set(id, {
@@ -4274,15 +4258,7 @@ export class HudController {
   private isTouchSkillInteraction(pointerType?: string): boolean {
     if (this.touchSkillMode) return true;
     if (pointerType === 'touch' || pointerType === 'pen') return true;
-    if (isMobileDevice()) return true;
-    if (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|wv\)/i.test(navigator.userAgent || '')) {
-      return true;
-    }
-    if (typeof window.matchMedia === 'function') {
-      if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches) return true;
-      if ((navigator.maxTouchPoints || 0) > 0 && !window.matchMedia('(pointer: fine)').matches) return true;
-    }
-    return false;
+    return isTouchPrimaryDevice();
   }
 
   closeSkillTree() {
@@ -4330,9 +4306,11 @@ export class HudController {
       this.lastBoughtNodeId = nodeId;
       this.engine.audio.playUpgrade();
       if (this.mode === 'classic') {
-        if (nodeId === 'warrior_unlock') this.engine.selectAnt('warrior');
-        if (nodeId === 'scout_unlock') this.engine.selectAnt('scout');
-        if (nodeId === 'queen_unlock') this.engine.selectAnt('queen');
+        if (!this.engine.isTouchControlMode() && !this.isTouchSkillInteraction()) {
+          if (nodeId === 'warrior_unlock') this.engine.selectAnt('warrior');
+          if (nodeId === 'scout_unlock') this.engine.selectAnt('scout');
+          if (nodeId === 'queen_unlock') this.engine.selectAnt('queen');
+        }
         this.engine.syncWorldUpgrades();
         this.sync();
       } else {

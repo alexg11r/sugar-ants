@@ -130,11 +130,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   guideTabBlocks: { ru: '🪨 Породы', en: '🪨 Rocks' },
   guideTabFinds: { ru: '💎 Находки', en: '💎 Finds' },
   guideTabTips: { ru: '🧭 Советы', en: '🧭 Tips' },
-  touchModeLaunch: { ru: 'Запуск', en: 'Launch' },
-  touchModePan: { ru: 'Камера', en: 'Pan' },
   tipSettings: { ru: 'Настройки и саундтрек', en: 'Settings & Soundtrack' },
   tipCenterCam: { ru: 'Центрировать камеру', en: 'Center Camera' },
-  tipTouchPan: { ru: 'Режим камеры (1 палец двигает карту)', en: 'Camera Pan mode (1-finger drag)' },
   tipZoomIn: { ru: 'Приблизить', en: 'Zoom In' },
   tipZoomOut: { ru: 'Отдалить', en: 'Zoom Out' },
   autoShort: { ru: '🤖 Авто', en: '🤖 Auto' },
@@ -158,11 +155,11 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   introBeat3Small: { ru: 'РАСКРОЙ ТАЙНУЮ КАРТИНУ', en: 'UNCOVER THE HIDDEN ARTWORK' },
 
   // Tutorial Hints
-  hintLaunchTouch: { ru: 'Тапни или потяни от гнезда — выпустить муравья', en: 'Tap or drag from the nest to launch an ant' },
+  hintLaunchTouch: { ru: 'Выбери муравья внизу, затем тапни или потяни по карте', en: 'Select an ant below, then tap or drag to launch' },
   hintLaunchDesktop: { ru: 'Нажми или потяни — выпустить муравья', en: 'Click or drag to launch an ant' },
   hintZoomTouch: { ru: 'Щипок двумя пальцами — зум камеры', en: 'Pinch with two fingers to zoom camera' },
   hintZoomDesktop: { ru: 'Колесо мыши — приблизить / отдалить', en: 'Scroll wheel to zoom in / out' },
-  hintPanTouch: { ru: 'Два пальца или кнопка ✋ — двигать камеру', en: 'Two fingers or ✋ button to pan camera' },
+  hintPanTouch: { ru: 'Проведи пальцем по карте — двигать камеру', en: 'Drag with 1 finger to pan the camera' },
   hintPanDesktop: { ru: 'ПКМ или WASD / стрелки — двигать камеру', en: 'Right-Click or WASD / Arrows to pan' },
 
   // Sugar Found Celebration & Epic Clear
@@ -488,8 +485,6 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
     en: 'Sleeping subterranean predators in rock (applies on new maps)'
   },
   newUnlockHeading: { ru: '✨ Новое в колонии!', en: '✨ New Colony Unlocks!' },
-  toastTouchPanOn: { ru: '✋ Режим камеры: 1 палец двигает карту', en: '✋ Camera Mode: 1-finger drags the map' },
-  toastTouchPanOff: { ru: '🐜 Режим запуска: касание выпускает муравья', en: '🐜 Launch Mode: tap to deploy ants' },
   toastCrushed: { ru: '💥 Раздавлено муравьёв: {n} (кулдаун 1 мин)', en: '💥 Crushed {n} ants (1 min cooldown)' },
   toastCrushEmpty: { ru: 'На карте нет активных муравьёв', en: 'No active ants on the map right now' },
   toastCrushCd: { ru: '💥 Раздавить всех перезаряжается: {time}', en: '💥 Crush All recharging: {time}' },

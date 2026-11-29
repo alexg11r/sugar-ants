@@ -1,7 +1,7 @@
 import { ANT_TYPES, QUEEN_AURA_RADIUS } from '../core/ants';
 import { MeditativeAudio } from '../core/audio';
 import { subscribeBackgroundTick } from '../core/bgTicker';
-import { getOptimalDpr, isMobileDevice } from '../core/device';
+import { getOptimalDpr, isMobileDevice, isTouchPrimaryDevice } from '../core/device';
 import { LEVELS } from '../core/levels';
 import { ParticleSystem } from '../core/particles';
 import { computeReachableMask, computeReachableWithDist, isReachableTerrainSquare } from '../core/reachability';
@@ -73,7 +73,7 @@ export interface MpMatchState {
   players: MpPlayerInfo[];
   localSp: number;
   nodeRanks: Record<string, number>;
-  selectedAnt: PlayableAntId;
+  selectedAnt: PlayableAntId | null;
   compassCd: number;
   sugarFound: boolean;
   winnerId: string | null;
@@ -169,7 +169,7 @@ export class MultiplayerEngine {
   private bloomW = 1;
   private bloomH = 1;
   private lastRebuildMs = 0;
-  touchPanMode = false;
+  private usedTouchInput = false;
 
   private viewW = 1;
   private viewH = 1;
@@ -246,7 +246,7 @@ export class MultiplayerEngine {
       players,
       localSp: 3, // Generous start so every player can immediately explore skills!
       nodeRanks: { worker_root: 1 },
-      selectedAnt: 'worker',
+      selectedAnt: this.isTouchControlMode() ? null : 'worker',
       compassCd: 0,
       sugarFound: false,
       winnerId: null,
@@ -328,6 +328,7 @@ export class MultiplayerEngine {
     if (typeof opts.startingSp === 'number') {
       this.state.localSp = opts.startingSp;
     }
+    this.updateCanvasCursor();
 
     this.ants = [];
     this.scentTrail = [];
@@ -767,14 +768,70 @@ export class MultiplayerEngine {
     };
   }
 
-  selectAnt(type: PlayableAntId) {
+  isTouchControlMode(): boolean {
+    return isTouchPrimaryDevice() || this.usedTouchInput;
+  }
+
+  markTouchInput() {
+    this.usedTouchInput = true;
+  }
+
+  private updateCanvasCursor() {
+    if (this.state.pingMode) {
+      this.canvas.style.cursor = 'cell';
+    } else if (this.state.selectedAnt === null) {
+      this.canvas.style.cursor = 'grab';
+    } else {
+      this.canvas.style.cursor = 'crosshair';
+    }
+  }
+
+  selectAnt(type: PlayableAntId, allowDeselect = false) {
     if (!this.isAntUnlocked(type)) return;
+    if (allowDeselect && this.state.selectedAnt === type) {
+      this.state.selectedAnt = null;
+      this.isAiming = false;
+      this.aimPreview = null;
+      this.updateCanvasCursor();
+      this.callbacks.onHudSync();
+      return;
+    }
+    if (this.isTouchControlMode()) {
+      if (type === 'compass' && this.state.compassCd > 0) {
+        const sec = Math.ceil(this.state.compassCd);
+        this.callbacks.onToast(`Ищейка перезаряжается: ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+        this.state.selectedAnt = null;
+        this.state.pingMode = false;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+        return;
+      }
+      const me = this.getLocalPlayer();
+      if (me && type !== 'compass' && this.countAnts(me.id, type) >= this.getCap(type)) {
+        this.callbacks.onToast(`Лимит «${ANT_TYPES[type].name}» достигнут (увеличь в ♦ Навыках)`);
+        this.state.selectedAnt = null;
+        this.state.pingMode = false;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+        return;
+      }
+    }
     this.state.selectedAnt = type;
+    this.state.pingMode = false;
+    this.isAiming = false;
+    this.aimPreview = null;
+    this.updateCanvasCursor();
     this.callbacks.onHudSync();
   }
 
   togglePingMode() {
     this.state.pingMode = !this.state.pingMode;
+    if (this.state.pingMode && this.isTouchControlMode()) {
+      this.state.selectedAnt = null;
+    }
+    this.isAiming = false;
+    this.aimPreview = null;
+    this.updateCanvasCursor();
     this.callbacks.onHudSync();
     if (this.state.pingMode) {
       this.callbacks.onToast('📍 Нажмите на карту, чтобы поставить маяк для команды!');
@@ -1248,6 +1305,7 @@ export class MultiplayerEngine {
     // Map Ping mode!
     if (this.state.pingMode) {
       this.state.pingMode = false;
+      this.updateCanvasCursor();
       const colorHex = PLAYER_COLORS[me.colorIndex % PLAYER_COLORS.length].hex;
       this.pings.push({ x: wx, y: wy, nick: me.nick, colorHex, life: 6.0, maxLife: 6.0 });
       this.transport?.send({ type: 'ping', playerId: me.id, nick: me.nick, colorHex, x: wx, y: wy });
@@ -1258,14 +1316,25 @@ export class MultiplayerEngine {
     }
 
     const type = this.state.selectedAnt;
+    if (!type) return;
     if (type === 'compass' && this.state.compassCd > 0) {
       const sec = Math.ceil(this.state.compassCd);
       this.callbacks.onToast(`Ищейка перезаряжается: ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+      if (this.isTouchControlMode()) {
+        this.state.selectedAnt = null;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+      }
       return;
     }
 
     if (this.countAnts(me.id, type) >= this.getCap(type)) {
       this.callbacks.onToast(`Лимит «${ANT_TYPES[type].name}» достигнут (увеличь в ♦ Навыках)`);
+      if (this.isTouchControlMode()) {
+        this.state.selectedAnt = null;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+      }
       return;
     }
 
@@ -1293,6 +1362,12 @@ export class MultiplayerEngine {
     this.audio.ensureStarted();
     if (type === 'compass') this.audio.playCompassLaunch();
     else this.audio.playSpawn();
+
+    // On mobile/touch: auto-deselect back to Pan mode as soon as you run out of this ant!
+    if (this.isTouchControlMode() && (type === 'compass' || this.countAnts(me.id, type) >= this.getCap(type))) {
+      this.state.selectedAnt = null;
+      this.updateCanvasCursor();
+    }
     this.callbacks.onHudSync();
   }
 
@@ -2193,13 +2268,6 @@ export class MultiplayerEngine {
     return null;
   }
 
-  setTouchPanMode(enabled: boolean) {
-    this.touchPanMode = enabled;
-    this.isAiming = false;
-    this.aimPreview = null;
-    this.canvas.style.cursor = enabled ? 'grab' : 'crosshair';
-  }
-
   zoomBy(factor: number) {
     this.camera.zoom = Math.max(1.0, Math.min(28, this.camera.zoom * factor));
   }
@@ -2554,6 +2622,11 @@ export class MultiplayerEngine {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.active) return;
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        this.usedTouchInput = true;
+      } else if (e.pointerType === 'mouse') {
+        this.usedTouchInput = false;
+      }
       this.canvas.setPointerCapture(e.pointerId);
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -2569,7 +2642,7 @@ export class MultiplayerEngine {
         return;
       }
 
-      if (e.button === 1 || e.button === 2 || (this.touchPanMode && !this.state.pingMode)) {
+      if (e.button === 1 || e.button === 2 || (!this.state.pingMode && this.state.selectedAnt === null)) {
         this.isDraggingCam = true;
         this.lastDragX = e.clientX;
         this.lastDragY = e.clientY;

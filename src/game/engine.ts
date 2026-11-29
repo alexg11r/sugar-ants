@@ -2,7 +2,7 @@ import { ANT_TYPES, AntManager } from '../core/ants';
 import { MeditativeAudio } from '../core/audio';
 import { subscribeBackgroundTick } from '../core/bgTicker';
 import { isDemoVersion } from '../core/buildConfig';
-import { getOptimalDpr } from '../core/device';
+import { getOptimalDpr, isTouchPrimaryDevice } from '../core/device';
 import { getCanvasRenderScale } from '../core/display';
 import { loc, t } from '../core/i18n';
 import { LEVELS } from '../core/levels';
@@ -62,15 +62,15 @@ export class GameEngine {
   readonly callbacks: EngineCallbacks;
 
   world: World;
-  selectedAnt: PlayableAntId = 'worker';
+  selectedAnt: PlayableAntId | null = isTouchPrimaryDevice() ? null : 'worker';
   camera: Camera = { x: 200, y: 125, zoom: 3.5 };
   paused = true; // Starts paused while Main Menu is open
   /** True while the opaque Map Intro plays — suppresses background canvas work so the intro stays locked at 60 FPS! */
   introActive = false;
   /** Tracks which 10% excavation milestones have triggered the Crystal Echo Blessing (1..9) */
   private crystalEchoDecile = 0;
-  /** Mobile 1-finger camera pan toggle (false = 1-finger launches ants, true = 1-finger drags camera) */
-  touchPanMode = false;
+  /** Dynamically tracks touch input on hybrid screens (always true on mobile/tablet/Android WebView) */
+  private usedTouchInput = false;
   /** Pheromone beacon guiding free Workers & Queen Brood gently for 30s (2 min cooldown)! */
   beacon: PheromoneBeacon | null = null;
   beaconMode = false;
@@ -124,6 +124,8 @@ export class GameEngine {
   private isDraggingCam = false;
   private lastDragX = 0;
   private lastDragY = 0;
+  private panDownScreen: { x: number; y: number } | null = null;
+  private panMoved = false;
   private pinchStartDist = 0;
   private pinchStartZoom = 1;
 
@@ -154,7 +156,11 @@ export class GameEngine {
     if (restored) {
       this.world = restored.world;
       this.ants.restoreState(restored.ants, restored.compassCooldown);
-      this.selectedAnt = this.skillTree.isAntUnlocked(restored.selectedAnt) ? restored.selectedAnt : 'worker';
+      this.selectedAnt = isTouchPrimaryDevice()
+        ? null
+        : this.skillTree.isAntUnlocked(restored.selectedAnt)
+          ? restored.selectedAnt
+          : 'worker';
       this.camera = { ...restored.camera };
       this.beacon = restored.beacon ? { ...restored.beacon } : null;
       this.beaconCooldown = restored.beaconCooldown;
@@ -190,6 +196,7 @@ export class GameEngine {
     }
 
     this.bindEvents();
+    this.updateCanvasCursor();
   }
 
   private tryRestoreSavedRun(): {
@@ -292,7 +299,7 @@ export class GameEngine {
         world: this.world.exportSnapshot(),
         ants: this.ants.ants.map((a) => ({ ...a })),
         compassCooldown: this.ants.compassCooldown,
-        selectedAnt: this.selectedAnt,
+        selectedAnt: this.selectedAnt || 'worker',
         camera: { ...this.camera },
         beacon: this.beacon ? { ...this.beacon } : null,
         beaconCooldown: this.beaconCooldown,
@@ -338,18 +345,33 @@ export class GameEngine {
     return { levelId: level.id, levelName: loc(level.name, level.nameEn), digPct };
   }
 
-  setTouchPanMode(enabled: boolean) {
-    this.touchPanMode = enabled;
-    if (enabled) this.beaconMode = false;
-    this.isAimingAnt = false;
-    this.aimPreview = null;
-    this.canvas.style.cursor = enabled ? 'grab' : 'crosshair';
+  isTouchControlMode(): boolean {
+    return isTouchPrimaryDevice() || this.usedTouchInput;
+  }
+
+  markTouchInput() {
+    this.usedTouchInput = true;
+  }
+
+  private isAntDepleted(type: PlayableAntId, stats = this.skillTree.getColonyStats()): boolean {
+    if (type === 'compass') return this.ants.compassCooldown > 0;
+    return this.ants.countPlayerByType(type) >= this.ants.getMaxActive(type, stats);
+  }
+
+  private updateCanvasCursor() {
+    if (this.beaconMode) {
+      this.canvas.style.cursor = 'cell';
+    } else if (this.selectedAnt === null) {
+      this.canvas.style.cursor = 'grab';
+    } else {
+      this.canvas.style.cursor = 'crosshair';
+    }
   }
 
   toggleBeaconMode() {
     if (this.beaconMode) {
       this.beaconMode = false;
-      this.canvas.style.cursor = this.touchPanMode ? 'grab' : 'crosshair';
+      this.updateCanvasCursor();
       this.callbacks.onHudSync();
       return;
     }
@@ -364,10 +386,12 @@ export class GameEngine {
       return;
     }
     this.beaconMode = true;
-    this.touchPanMode = false;
+    if (this.isTouchControlMode()) {
+      this.selectedAnt = null;
+    }
     this.isAimingAnt = false;
     this.aimPreview = null;
-    this.canvas.style.cursor = 'cell';
+    this.updateCanvasCursor();
     this.callbacks.onToast(t('toastBeaconPlace'));
     this.callbacks.onHudSync();
   }
@@ -375,7 +399,7 @@ export class GameEngine {
   clearBeacon() {
     this.beacon = null;
     this.beaconMode = false;
-    this.canvas.style.cursor = this.touchPanMode ? 'grab' : 'crosshair';
+    this.updateCanvasCursor();
     this.callbacks.onHudSync();
   }
 
@@ -638,9 +662,10 @@ export class GameEngine {
     const level = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
     if (resetSkills) {
       this.skillTree.resetTreeForNewLevel(level.id);
-      this.selectedAnt = 'worker';
+      this.selectedAnt = this.isTouchControlMode() ? null : 'worker';
     } else {
       this.skillTree.recordLevelStart(level.id);
+      if (this.isTouchControlMode()) this.selectedAnt = null;
     }
     const artDef = this.pickUncollectedArtifact(level.id);
     this.world = new World(
@@ -677,6 +702,7 @@ export class GameEngine {
     this.fireworkAccum = 0;
     this.autoSaveAccum = 0;
     this.hasActiveRun = true;
+    this.updateCanvasCursor();
     this.resetCamera();
     this.callbacks.onHudSync();
 
@@ -689,9 +715,45 @@ export class GameEngine {
     }
   }
 
-  selectAnt(type: PlayableAntId) {
+  selectAnt(type: PlayableAntId, allowDeselect = false) {
     if (!this.skillTree.isAntUnlocked(type)) return;
+    if (allowDeselect && this.selectedAnt === type) {
+      this.selectedAnt = null;
+      this.isAimingAnt = false;
+      this.aimPreview = null;
+      this.updateCanvasCursor();
+      this.callbacks.onHudSync();
+      return;
+    }
+    if (this.isTouchControlMode()) {
+      const stats = this.skillTree.getColonyStats();
+      if (type === 'compass' && this.ants.compassCooldown > 0) {
+        const sec = Math.ceil(this.ants.compassCooldown);
+        const m = Math.floor(sec / 60);
+        const s = String(sec % 60).padStart(2, '0');
+        this.callbacks.onToast(t('toastBloodhoundCd', { time: `${m}:${s}` }));
+        this.selectedAnt = null;
+        this.beaconMode = false;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+        return;
+      }
+      if (type !== 'compass' && this.ants.countPlayerByType(type) >= this.ants.getMaxActive(type, stats)) {
+        const cfg = ANT_TYPES[type];
+        const cap = this.ants.getMaxActive(type, stats);
+        this.callbacks.onToast(t('toastAntCap', { name: loc(cfg.name, cfg.nameEn), cap }));
+        this.selectedAnt = null;
+        this.beaconMode = false;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+        return;
+      }
+    }
     this.selectedAnt = type;
+    this.beaconMode = false;
+    this.isAimingAnt = false;
+    this.aimPreview = null;
+    this.updateCanvasCursor();
     this.callbacks.onHudSync();
   }
 
@@ -735,6 +797,8 @@ export class GameEngine {
   }
 
   private deployAntAt(wx: number, wy: number, angleOverride?: number) {
+    if (!this.selectedAnt) return;
+    const antType = this.selectedAnt;
     this.markInteracted();
 
     const stats = this.skillTree.getColonyStats();
@@ -753,23 +817,28 @@ export class GameEngine {
           ? Math.atan2(wy - spawn.y, wx - spawn.x)
           : -Math.PI * 0.5 + (Math.random() - 0.5) * 1.4;
 
-    const res = this.ants.spawnAnt(this.selectedAnt, spawn.x, spawn.y, angle, stats);
+    const res = this.ants.spawnAnt(antType, spawn.x, spawn.y, angle, stats);
     if (res.ok) {
       this.hasActiveRun = true;
       this.lastLaunchWorld = { x: spawn.x, y: spawn.y };
-      const rgb = ANT_TYPES[this.selectedAnt].rgb;
+      const rgb = ANT_TYPES[antType].rgb;
       this.particles.spawn(spawn.x, spawn.y, rgb[0], rgb[1], rgb[2], 5, 16, 0.5, 1.4);
-      this.skillTree.recordAntSpawn(this.selectedAnt);
-      this.runSpawnsByType[this.selectedAnt] = (this.runSpawnsByType[this.selectedAnt] || 0) + 1;
-      if (this.selectedAnt === 'phantom') {
+      this.skillTree.recordAntSpawn(antType);
+      this.runSpawnsByType[antType] = (this.runSpawnsByType[antType] || 0) + 1;
+      if (antType === 'phantom') {
         this.skillTree.unlockAchievement('secret_ant_summon');
       }
-      if (this.selectedAnt === 'compass') {
+      if (antType === 'compass') {
         this.audio.playCompassLaunch();
         this.skillTree.unlockAchievement('use_compass');
         this.callbacks.onToast(t('toastBloodhoundGo'));
       } else {
         this.audio.playSpawn();
+      }
+      // On mobile/touch: auto-deselect back to Pan mode as soon as you run out of this ant!
+      if (this.isTouchControlMode() && this.isAntDepleted(antType, stats)) {
+        this.selectedAnt = null;
+        this.updateCanvasCursor();
       }
       this.callbacks.onHudSync();
     } else if (res.reason === 'cooldown') {
@@ -777,10 +846,20 @@ export class GameEngine {
       const m = Math.floor(sec / 60);
       const s = String(sec % 60).padStart(2, '0');
       this.callbacks.onToast(t('toastBloodhoundCd', { time: `${m}:${s}` }));
+      if (this.isTouchControlMode()) {
+        this.selectedAnt = null;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+      }
     } else {
-      const cfg = ANT_TYPES[this.selectedAnt];
-      const cap = this.ants.getMaxActive(this.selectedAnt, stats);
+      const cfg = ANT_TYPES[antType];
+      const cap = this.ants.getMaxActive(antType, stats);
       this.callbacks.onToast(t('toastAntCap', { name: loc(cfg.name, cfg.nameEn), cap }));
+      if (this.isTouchControlMode()) {
+        this.selectedAnt = null;
+        this.updateCanvasCursor();
+        this.callbacks.onHudSync();
+      }
     }
   }
 
@@ -1361,6 +1440,11 @@ export class GameEngine {
               this.skillTree.unlockAchievement('use_compass');
               this.callbacks.onToast(t('toastBloodhoundGo'));
             }
+            if (this.isTouchControlMode() && this.selectedAnt === antType && this.isAntDepleted(antType, stats)) {
+              this.selectedAnt = null;
+              this.updateCanvasCursor();
+              this.callbacks.onHudSync();
+            }
           }
           break;
         }
@@ -1716,6 +1800,11 @@ export class GameEngine {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.paused) return;
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        this.usedTouchInput = true;
+      } else if (e.pointerType === 'mouse') {
+        this.usedTouchInput = false;
+      }
       this.canvas.setPointerCapture(e.pointerId);
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1723,6 +1812,7 @@ export class GameEngine {
         this.isAimingAnt = false;
         this.aimPreview = null;
         this.isDraggingCam = true;
+        this.panMoved = true;
         const pts = Array.from(this.activePointers.values());
         this.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         this.pinchStartZoom = this.camera.zoom;
@@ -1731,10 +1821,13 @@ export class GameEngine {
         return;
       }
 
-      if (e.button === 1 || e.button === 2 || (this.touchPanMode && !this.beaconMode)) {
+      // Default pan mode whenever no ant & no beacon is selected (or on middle/right mouse drag)
+      if (e.button === 1 || e.button === 2 || (!this.beaconMode && this.selectedAnt === null)) {
         this.isDraggingCam = true;
         this.lastDragX = e.clientX;
         this.lastDragY = e.clientY;
+        this.panDownScreen = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+        this.panMoved = false;
         return;
       }
 
@@ -1751,7 +1844,7 @@ export class GameEngine {
           maxDuration: bDur
         };
         this.beaconMode = false;
-        this.canvas.style.cursor = 'crosshair';
+        this.updateCanvasCursor();
         this.audio.ensureStarted();
         this.audio.playBeaconPlace();
         this.particles.spawn(cx, cy, 66, 245, 197, 16, 26, 0.95, 1.9);
@@ -1822,6 +1915,13 @@ export class GameEngine {
 
       if (this.isDraggingCam) {
         this.cameraEaseTarget = null;
+        if (
+          this.panDownScreen &&
+          !this.panMoved &&
+          Math.hypot(e.clientX - this.panDownScreen.x, e.clientY - this.panDownScreen.y) >= 10
+        ) {
+          this.panMoved = true;
+        }
         const dx = e.clientX - this.lastDragX;
         const dy = e.clientY - this.lastDragY;
         if (Math.hypot(dx, dy) > 4) this.callbacks.onPanInteract();
@@ -1833,7 +1933,7 @@ export class GameEngine {
         return;
       }
 
-      if (this.isAimingAnt && this.aimOriginWorld && this.aimDownScreen) {
+      if (this.isAimingAnt && this.aimOriginWorld && this.aimDownScreen && this.selectedAnt) {
         const dragScreenDist = Math.hypot(
           e.clientX - this.aimDownScreen.x,
           e.clientY - this.aimDownScreen.y
@@ -1856,6 +1956,25 @@ export class GameEngine {
     });
 
     const endPointer = (e: PointerEvent) => {
+      // Allow tapping captured Subterranean Outposts directly even while in default pan mode!
+      if (
+        this.isDraggingCam &&
+        this.panDownScreen &&
+        !this.panMoved &&
+        e.type === 'pointerup' &&
+        this.activePointers.size === 1
+      ) {
+        const wPos = this.screenToWorld(e.clientX, e.clientY);
+        const outpostHitR = Math.max(8, 18 / Math.max(0.35, this.camera.zoom));
+        const clickedOutpost = this.world.outposts.find(
+          (o) => o.captured && Math.hypot(o.x - wPos.x, o.y - wPos.y) <= outpostHitR
+        );
+        if (clickedOutpost) {
+          this.markInteracted();
+          this.callbacks.onOutpostClicked?.(clickedOutpost);
+        }
+      }
+
       if (this.isAimingAnt && this.aimOriginWorld) {
         if (this.aimDragged && this.aimPreview) {
           // Released after dragging: launch strictly along aimed arrow!
@@ -1878,6 +1997,8 @@ export class GameEngine {
       }
       if (this.activePointers.size === 0) {
         this.isDraggingCam = false;
+        this.panDownScreen = null;
+        this.panMoved = false;
       }
     };
 
