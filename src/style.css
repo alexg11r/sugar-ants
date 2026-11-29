@@ -2954,6 +2954,63 @@ body,
     inset 0 0 12px color-mix(in srgb, var(--node-color) 28%, transparent);
 }
 
+.st-node.shape-diamond {
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
+  border-width: 2.5px;
+  border-color: color-mix(in srgb, var(--node-color) 75%, #ffe680);
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.64),
+    0 0 18px color-mix(in srgb, var(--node-glow) 90%, rgba(255, 224, 102, 0.35)),
+    inset 0 0 12px color-mix(in srgb, var(--node-color) 32%, rgba(255, 232, 128, 0.16));
+}
+
+.st-node.shape-diamond:hover,
+.st-node.shape-diamond.selected {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.16);
+}
+
+.st-node.shape-diamond:active {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.04);
+}
+
+.st-node.shape-diamond > svg {
+  width: 27px;
+  height: 27px;
+  transform: rotate(-45deg);
+}
+
+.st-node.shape-diamond:hover svg,
+.st-node.shape-diamond.selected svg {
+  animation: none;
+  transform: rotate(-45deg) scale(1.1);
+}
+
+.st-node.shape-diamond .st-node-lock,
+.st-node.shape-diamond .st-node-rank {
+  transform: rotate(-45deg);
+  bottom: -8px;
+  right: -8px;
+}
+
+.st-nodes.st-entering .st-node.shape-diamond {
+  animation: st-diamond-enter 0.32s cubic-bezier(0.22, 1.35, 0.36, 1) backwards;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+@keyframes st-diamond-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(45deg) scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(45deg) scale(1);
+  }
+}
+
 /* Tactile hover & selection animations! */
 .st-node:hover,
 .st-node.selected {
@@ -5664,5 +5721,307 @@ body,
   }
   .st-canvas-wrap {
     transform: scale(0.55);
+  }
+}
+
+/* =========================================================
+   v1.5.0: BLESSINGS ALTAR, OVERDRIVE PULSE, EXCLUDED SKILL
+   ========================================================= */
+.pill-bless {
+  border-color: rgba(255, 226, 106, 0.44);
+  background: linear-gradient(135deg, rgba(255, 212, 72, 0.16), rgba(190, 125, 255, 0.12));
+  color: #fff3b0;
+}
+
+.pill-bless:hover {
+  border-color: rgba(255, 226, 106, 0.82);
+  box-shadow: 0 0 14px rgba(255, 216, 76, 0.28);
+}
+
+.menu-blessings-pill {
+  border-color: rgba(255, 226, 106, 0.42);
+  background: linear-gradient(135deg, rgba(255, 214, 72, 0.15), rgba(18, 18, 34, 0.72));
+  color: #fff2ad;
+}
+
+.menu-blessings-pill:hover {
+  border-color: rgba(255, 226, 106, 0.85);
+}
+
+.overdrive-fab {
+  border-color: rgba(255, 216, 72, 0.48);
+  background: linear-gradient(160deg, rgba(64, 44, 12, 0.84), rgba(16, 18, 14, 0.92));
+}
+
+.overdrive-fab.overdrive-active {
+  border-color: #ffe26a;
+  box-shadow: 0 0 22px rgba(255, 216, 72, 0.65);
+  animation: beacon-pulse 1s ease-in-out infinite;
+}
+
+.blessing-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--bl-accent, #ffe26a) 32%, transparent);
+  background: linear-gradient(145deg, rgba(16, 26, 22, 0.82), rgba(8, 16, 13, 0.92));
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.blessing-card.owned {
+  border-color: color-mix(in srgb, var(--bl-accent, #ffe26a) 72%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--bl-accent, #ffe26a) 22%, transparent);
+}
+
+.blessing-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--bl-accent, #ffe26a) 16%, rgba(8, 18, 14, 0.85));
+  border: 1px solid color-mix(in srgb, var(--bl-accent, #ffe26a) 45%, transparent);
+}
+
+.artifact-buff-pill {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe899;
+  background: rgba(255, 216, 72, 0.14);
+  border: 1px solid rgba(255, 216, 72, 0.36);
+}
+
+.st-node.state-excluded {
+  opacity: 0.26;
+  filter: grayscale(0.85);
+  border-style: dashed;
+}
+
+.st-node.state-excluded::after {
+  content: '✕';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 900;
+  color: rgba(255, 110, 120, 0.85);
+  pointer-events: none;
+}
+
+/* =========================================================
+   SKIN-DYNAMIC UI THEMES (Alien Swarm & Cosmic Fleet!)
+   ========================================================= */
+body[data-skin="alien"] {
+  --bg-void: #13091a;
+  --bg-glass: rgba(24, 11, 30, 0.84);
+  --bg-glass-strong: rgba(28, 12, 34, 0.96);
+  --border-subtle: rgba(192, 110, 255, 0.24);
+  --border-bright: rgba(178, 255, 88, 0.48);
+  --text-main: #f4ecff;
+  --text-muted: #b89ec9;
+  --accent-emerald: #b4ff42;
+  --accent-amber: #ff7c3a;
+  --accent-cyan: #52e8ff;
+  --accent-magenta: #ff42b8;
+}
+
+body[data-skin="alien"] .hud-top,
+body[data-skin="alien"] .dock-inner,
+body[data-skin="alien"] .modal-card,
+body[data-skin="alien"] .st-tooltip,
+body[data-skin="alien"] .st-general-panel,
+body[data-skin="alien"] .beacon-fab,
+body[data-skin="alien"] .auto-popover {
+  background: linear-gradient(155deg, rgba(34, 14, 42, 0.9), rgba(14, 8, 22, 0.94));
+  border-color: rgba(176, 255, 78, 0.34);
+  box-shadow: 0 10px 30px rgba(10, 2, 18, 0.72), inset 0 1px 0 rgba(214, 120, 255, 0.16);
+}
+
+body[data-skin="alien"] .menu-title-frame {
+  border-color: rgba(178, 255, 82, 0.48);
+  background: linear-gradient(160deg, rgba(38, 14, 48, 0.78), rgba(14, 8, 22, 0.88));
+  box-shadow: 0 0 38px rgba(196, 72, 255, 0.25), inset 0 0 24px rgba(178, 255, 82, 0.1);
+}
+
+body[data-skin="alien"] .mbtn,
+body[data-skin="alien"] .mbtn-mini,
+body[data-skin="alien"] .mbtn-util,
+body[data-skin="alien"] .pill-btn,
+body[data-skin="alien"] .icon-btn,
+body[data-skin="alien"] .menu-corner-btn,
+body[data-skin="alien"] .menu-lang-btn {
+  border-color: rgba(198, 108, 255, 0.32);
+  background: linear-gradient(145deg, rgba(38, 15, 48, 0.78), rgba(18, 9, 26, 0.88));
+}
+
+body[data-skin="alien"] .mbtn-play,
+body[data-skin="alien"] .action-btn.primary {
+  background: linear-gradient(135deg, #98f038, #3ee892);
+  color: #12081a;
+  border-color: rgba(218, 255, 130, 0.75);
+}
+
+body[data-skin="alien"] .upgrade-btn {
+  border-color: rgba(178, 255, 82, 0.5);
+  background: linear-gradient(135deg, rgba(164, 62, 255, 0.24), rgba(148, 245, 66, 0.16));
+}
+
+body[data-skin="cosmic"] {
+  --bg-void: #070d20;
+  --bg-glass: rgba(10, 19, 44, 0.84);
+  --bg-glass-strong: rgba(10, 20, 48, 0.96);
+  --border-subtle: rgba(96, 200, 255, 0.24);
+  --border-bright: rgba(130, 232, 255, 0.55);
+  --text-main: #eaf4ff;
+  --text-muted: #8ea9cc;
+  --accent-emerald: #48e5ff;
+  --accent-amber: #ffd24d;
+  --accent-cyan: #72f0ff;
+  --accent-magenta: #a878ff;
+}
+
+body[data-skin="cosmic"] .hud-top,
+body[data-skin="cosmic"] .dock-inner,
+body[data-skin="cosmic"] .modal-card,
+body[data-skin="cosmic"] .st-tooltip,
+body[data-skin="cosmic"] .st-general-panel,
+body[data-skin="cosmic"] .beacon-fab,
+body[data-skin="cosmic"] .auto-popover {
+  background: linear-gradient(155deg, rgba(13, 26, 58, 0.9), rgba(7, 13, 32, 0.95));
+  border-color: rgba(112, 224, 255, 0.36);
+  box-shadow: 0 10px 32px rgba(3, 8, 24, 0.74), inset 0 1px 0 rgba(160, 235, 255, 0.18);
+}
+
+body[data-skin="cosmic"] .menu-title-frame {
+  border-color: rgba(115, 226, 255, 0.52);
+  background: linear-gradient(160deg, rgba(16, 32, 72, 0.82), rgba(7, 13, 32, 0.9));
+  box-shadow: 0 0 40px rgba(72, 210, 255, 0.24), inset 0 0 24px rgba(168, 120, 255, 0.12);
+}
+
+body[data-skin="cosmic"] .mbtn,
+body[data-skin="cosmic"] .mbtn-mini,
+body[data-skin="cosmic"] .mbtn-util,
+body[data-skin="cosmic"] .pill-btn,
+body[data-skin="cosmic"] .icon-btn,
+body[data-skin="cosmic"] .menu-corner-btn,
+body[data-skin="cosmic"] .menu-lang-btn {
+  border-color: rgba(102, 206, 255, 0.32);
+  background: linear-gradient(145deg, rgba(15, 30, 68, 0.8), rgba(8, 16, 38, 0.9));
+}
+
+body[data-skin="cosmic"] .mbtn-play,
+body[data-skin="cosmic"] .action-btn.primary {
+  background: linear-gradient(135deg, #56d8ff, #9b7bff);
+  color: #060e24;
+  border-color: rgba(175, 240, 255, 0.78);
+}
+
+body[data-skin="cosmic"] .upgrade-btn {
+  border-color: rgba(115, 228, 255, 0.55);
+  background: linear-gradient(135deg, rgba(72, 214, 255, 0.22), rgba(155, 123, 255, 0.2));
+}
+
+/* =========================================================
+   v1.5.0 SKILL TREE AUTO-FIT & NON-CLIPPING COMPACT LAYOUT
+   ========================================================= */
+.st-layout {
+  width: min(1160px, 97vw);
+  height: min(680px, 94dvh);
+  gap: 16px;
+  padding: 14px;
+}
+
+.st-general-panel {
+  width: 158px;
+  padding: 12px 12px 14px;
+  gap: 10px;
+  max-height: 100%;
+  overflow: visible;
+  scrollbar-width: none;
+}
+
+.st-general-panel::-webkit-scrollbar,
+.st-general-nodes::-webkit-scrollbar {
+  display: none;
+}
+
+.st-general-nodes {
+  display: grid;
+  grid-template-columns: repeat(2, 54px);
+  gap: 10px;
+  justify-content: center;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+
+.st-general-nodes::before {
+  display: none;
+}
+
+.st-node.st-general-node {
+  width: 52px;
+  height: 52px;
+}
+
+.st-viewport {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.st-canvas-wrap {
+  width: 512px;
+  height: 512px;
+  flex-shrink: 0;
+  transform: scale(var(--st-scale, 1));
+  transform-origin: center center;
+}
+
+@media (max-width: 820px) {
+  .st-layout {
+    flex-direction: column;
+    height: 96dvh;
+    gap: 8px;
+    padding: 46px 8px 10px;
+  }
+  .st-general-panel {
+    width: 100%;
+    padding: 8px 10px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .st-general-nodes {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+  }
+  .st-node.st-general-node {
+    width: 44px;
+    height: 44px;
+  }
+  .st-viewport {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  .st-canvas-wrap {
+    transform: scale(var(--st-scale, 0.65));
   }
 }

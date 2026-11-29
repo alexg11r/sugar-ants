@@ -10,7 +10,11 @@ export const enum CellType {
   Artifact = 8,       // Secret collectible artifact (e.g. Креветочка Руся) -> permanent +1 SP!
   ExplosiveSpore = 9, // Volatile subterranean spore bulb -> blasts a neat cavern!
   SugarDust = 10,     // Golden crystal vein -> triggers 15s ×1.6 Sugar Rush!
-  AncientCocoon = 11  // Silk pod -> hatches 3 free allied bonus ants deep in the tunnel!
+  AncientCocoon = 11, // Silk pod -> hatches 3 free allied bonus ants deep in the tunnel!
+  QuartzVein = 12,    // HP 14 (Lvl 3+) - luminous quartz that flashes open wide fog-of-war!
+  CrackedBasalt = 13, // HP 28 (Lvl 6+) - fractured basalt that cracks adjacent blocks when broken!
+  MagmaObsidian = 14, // HP 48 (Lvl 8+) - molten obsidian that sears neighboring blocks when broken!
+  EnergyGeode = 15    // HP 7  (Lvl 5+) - cuts Bloodhound & Beacon cooldowns by 50%!
 }
 
 export type Language = 'ru' | 'en';
@@ -82,14 +86,79 @@ export interface Ant {
   wallSlideDir?: number;
   /** True when currently inside a Queen's tiny royal buff aura */
   queenBuffed?: boolean;
-  /** True for Warrior clones spawned by Evolved Warriors (max 2 per parent Warrior, half strength, distinct skin) */
+  /** True for Warrior wall-hugging flankers spawned by Evolved Warriors (max 2 per parent Warrior, 1/3 strength) */
   isWarriorClone?: boolean;
-  /** ID of the summoned Evolved Warrior that spawned this clone */
+  /** ID of the summoned Evolved Warrior that spawned this flanker */
   parentWarriorId?: number;
+  /** True once a Warrior has already split into 2 opposite-direction wall flankers on its first wall hit */
+  hasSplitOnWall?: boolean;
+  /** Wall-hugger contour follow side (+1 or -1) for Evolved Warrior flankers */
+  wallHugDir?: number;
+  /** True once a wall-hugging flanker ran out of breakable wall blocks and detached (halving strength again!) */
+  detachedFromWall?: boolean;
+  /** Seconds elapsed without finding a breakable block along the wall contour */
+  wallDryTimer?: number;
+  /** If spawned automatically by a captured Subterranean Outpost, stores its outpost ID (does NOT count toward normal cap!) */
+  fromOutpostId?: number;
+  /** Temporary Phase Surge buff timer granted by passing through a Phase Ant Quantum Rift */
+  phaseSurgeTimer?: number;
   /** Per-ant cooldown timer for evolution triggers or Phase Ant quantum blink */
   evoCooldown?: number;
-  /** Per-ant timer for Phase Ant Quantum Sparks mutation (40 SP) */
+  /** Per-ant timer for Phase Ant Quantum Sparks mutation (30 SP) */
   sparkTimer?: number;
+  /** On a Worker Rider (50 SP alt-evo): ID of the allied host ant currently being ridden */
+  ridingAntId?: number;
+  /** True while a Worker Rider is mounted on this ant (+25% all stats & evolution power!) */
+  riderBuffed?: boolean;
+}
+
+export interface SubterraneanParasite {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  awake: boolean;
+  kind: 'sludge' | 'tick';
+  regrowTimer: number;
+  eatTimer: number;
+  poisonTimer: number;
+  poisonDps: number;
+  hitFlash: number;
+  pulsePhase: number;
+  dead: boolean;
+}
+
+export type OutpostAntChoice = 'worker' | 'warrior' | 'scout' | 'phantom';
+
+export interface SubterraneanOutpost {
+  id: number;
+  x: number;
+  y: number;
+  captured: boolean;
+  assignedAnt: OutpostAntChoice | null;
+  spawnTimer: number;
+  pulsePhase: number;
+}
+
+export interface AcidGlobule {
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  vx: number;
+  vy: number;
+  life: number;
+  dmg: number;
+  poisonDps: number;
+  targetParasiteId?: number;
+}
+
+export interface QuantumRift {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
 }
 
 export interface ScentPoint {
@@ -121,7 +190,7 @@ export interface Particle {
 }
 
 export type SkillBranch = 'worker' | 'warrior' | 'scout' | 'queen' | 'colony' | 'phantom';
-export type SkillShape = 'square' | 'circle';
+export type SkillShape = 'square' | 'circle' | 'diamond';
 export type SkillIcon =
   | 'ant'
   | 'sword'
@@ -160,7 +229,23 @@ export interface SkillNodeDef {
   requires: string[];
   /** Optional 0-based level index that must be completed before this evolution can be purchased */
   requiredLevelIndex?: number;
+  /** Optional 0-based level index that must be 100%-CLEARED to reveal & unlock this hidden Mastery skill! */
+  requiredClearLevelIndex?: number;
+  /** Optional mutually-exclusive sibling node ID (choosing one locks out the other for the current run!) */
+  exclusiveWith?: string;
 }
+
+export type BlessingId =
+  | 'blessing_overdrive_pulse'
+  | 'blessing_magnetic_sp'
+  | 'blessing_outpost_early'
+  | 'blessing_crystal_echo'
+  | 'blessing_spore_chain'
+  | 'blessing_golden_veins'
+  | 'blessing_parasite_radar'
+  | 'blessing_ancient_memory'
+  | 'blessing_royal_harvest'
+  | 'blessing_titan_jaws';
 
 export type MutationId =
   | 'start_sp_3'
@@ -171,7 +256,14 @@ export type MutationId =
   | 'fast_metabolism'
   | 'twin_workers'
   | 'compass_cd'
-  | 'crystal_luck';
+  | 'crystal_luck'
+  | 'outpost_echo'
+  | 'venom_surge'
+  | 'quantum_trail'
+  | 'seismic_steps'
+  | 'parasite_bane'
+  | 'beacon_surge'
+  | 'double_cocoon';
 
 export interface MutationDef {
   id: MutationId;
@@ -213,6 +305,8 @@ export interface GameSettings {
   displayMode: DisplayMode;
   resolution: ResolutionId;
   selectedSkin: AntSkinId;
+  /** Enables sleeping subterranean parasites on Level 4+ (default true; can be toggled for pure zen mode) */
+  parasitesEnabled?: boolean;
 }
 
 export interface ArtifactDef {
@@ -224,6 +318,9 @@ export interface ArtifactDef {
   descriptionEn: string;
   accent: string;
   rgb: [number, number, number];
+  /** Small permanent ant buff granted once this secret artifact is collected! */
+  buffRu?: string;
+  buffEn?: string;
 }
 
 export interface LevelRecord {
@@ -275,10 +372,14 @@ export interface SaveState {
   mutations: MutationId[];
   artifacts: string[];
   achievements: string[];
-  /** Spendable Sugar Currency (max 10: 8 from level Sugars + 2 from Telegram/Boosty achievements) */
+  /** Spendable Sugar Currency (max 12: 10 from level Sugars + 2 from Telegram/Boosty achievements) */
   sugarCurrency: number;
   sugarCurrencyLevels: string[];
   sugarCurrencyClaims: string[];
+  /** Spendable Blessings earned by 100%-clearing maps (+1 per map) & permanently unlocked Blessing mechanics */
+  blessingPoints: number;
+  blessingClaimedLevels: string[];
+  unlockedBlessings: BlessingId[];
   unlockedSkins: AntSkinId[];
   secretAntUnlocked: boolean;
   career: CareerStats;
@@ -313,6 +414,12 @@ export interface LevelDefinition {
   difficultyLabel?: 'hard' | 'extreme';
   /** Multiplier applied to terrain block HP (SoftSoil/Clay/Stone/Obsidian); e.g. 1.5 on Levels 7 & 8 */
   rockHpMult?: number;
+  /** Optional 0-based level index (e.g. 8 for Map 9) that unlocks extra subterranean outposts or giant mechanics */
+  outpostCount?: number;
+  /** Number of sleeping subterranean parasites spawned on this map (Level 4+) */
+  parasiteCount?: number;
+  /** Minimum level index (0-based) helper metadata */
+  levelIndex?: number;
   palette: LevelPalette;
   generateArt: (w: number, h: number) => Uint8Array;
 }

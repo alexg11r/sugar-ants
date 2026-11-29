@@ -11,7 +11,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'The legendary little coral shrimp curled up among emerald prisms. Her whiskers bring eternal luck to the colony!',
     accent: '#ff7a8a',
-    rgb: [255, 122, 138]
+    rgb: [255, 122, 138],
+    buffRu: '+12% к урону Рабочих',
+    buffEn: '+12% Worker damage'
   },
   {
     id: 'cosmic_candy',
@@ -23,7 +25,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'A sweet crystalline comet shard that drifted through starlight for millions of years.',
     accent: '#5ce8ff',
-    rgb: [92, 232, 255]
+    rgb: [92, 232, 255],
+    buffRu: '+12% к урону Разведчиков',
+    buffEn: '+12% Scout damage'
   },
   {
     id: 'amber_seal',
@@ -35,7 +39,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'An ancient droplet of solar amber bearing the crest of the very first ant sovereign.',
     accent: '#ffb84d',
-    rgb: [255, 184, 77]
+    rgb: [255, 184, 77],
+    buffRu: '+10% к урону Воинов и +0.25 к радиусу удара',
+    buffEn: '+10% Warrior damage & +0.25 cleave radius'
   },
   {
     id: 'moon_bell',
@@ -47,7 +53,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'A delicate amethyst chime humming softly in the hush of subterranean pillars.',
     accent: '#e07bff',
-    rgb: [224, 123, 255]
+    rgb: [224, 123, 255],
+    buffRu: '+8% к частоте кладки Матки',
+    buffEn: '+8% Queen brood hatch rate'
   },
   {
     id: 'golden_sprout',
@@ -59,7 +67,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'An evergreen radiant shoot born inside the very heartwood of the Tree of Life.',
     accent: '#7aff8a',
-    rgb: [122, 255, 138]
+    rgb: [122, 255, 138],
+    buffRu: '+6% к времени жизни всех муравьёв',
+    buffEn: '+6% lifespan for all ants'
   },
   {
     id: 'frost_pearl',
@@ -71,7 +81,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'A frozen tear of the Crystal Hydra holding a tiny perpetual snowstorm inside.',
     accent: '#72f2ff',
-    rgb: [114, 242, 255]
+    rgb: [114, 242, 255],
+    buffRu: '+10% к урону кислотного яда Разведчиков',
+    buffEn: '+10% Scout acid venom DPS'
   },
   {
     id: 'ember_feather',
@@ -83,7 +95,9 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'A warm crimson-gold plume that glows steadily even in the deepest basalt dark.',
     accent: '#ff7847',
-    rgb: [255, 120, 71]
+    rgb: [255, 120, 71],
+    buffRu: '+12% к урону по подземным паразитам',
+    buffEn: '+12% damage vs subterranean parasites'
   },
   {
     id: 'abyss_compass',
@@ -95,7 +109,37 @@ export const SECRET_ARTIFACTS: ArtifactDef[] = [
     descriptionEn:
       'An ancient celestial relic from the Abyss whose needle forever points toward hidden wonders.',
     accent: '#d896ff',
-    rgb: [216, 150, 255]
+    rgb: [216, 150, 255],
+    buffRu: '-8 сек к перезарядке Ищейки',
+    buffEn: '-8s Bloodhound cooldown'
+  },
+  {
+    id: 'amber_ammonite',
+    levelId: 'dino-epoch',
+    name: 'Янтарный Аммонит',
+    nameEn: 'Amber Ammonite',
+    description:
+      'Идеальная спираль древней окаменелости из каньона гигантов — дарит колонии первобытную выносливость.',
+    descriptionEn:
+      'A pristine fossilized spiral from the canyon of giants, infusing the colony with primeval endurance.',
+    accent: '#ffbd59',
+    rgb: [255, 189, 89],
+    buffRu: '+6% к скорости бега по тоннелям',
+    buffEn: '+6% open-tunnel sprint speed'
+  },
+  {
+    id: 'xenon_core',
+    levelId: 'alien-ark',
+    name: 'Ксено-Ядро Пришельцев',
+    nameEn: 'Alien Xeno-Core',
+    description:
+      'Пульсирующая сфера внеземной энергии с борта Ковчега — навсегда усиливает стартовый потенциал колонии.',
+    descriptionEn:
+      'A pulsing sphere of extraterrestrial energy from the Ark, permanently boosting starting colony potential.',
+    accent: '#5effea',
+    rgb: [94, 255, 234],
+    buffRu: '+12% к урону Фазового и −0.3с к скачку',
+    buffEn: '+12% Phase Ant damage & -0.3s blink CD'
   }
 ];
 
@@ -191,6 +235,27 @@ export function renderArtifactSvg(id: string): string {
         <rect x="13" y="11" width="6" height="2" fill="#d896ff"/>
         <rect x="10" y="10" width="4" height="4" fill="#ffffff"/>
         <rect x="8" y="19" width="8" height="2" fill="#e5b8ff"/>
+      </svg>`;
+    case 'amber_ammonite':
+      return `<svg viewBox="0 0 24 24" shape-rendering="crispEdges">
+        <rect x="7" y="4" width="10" height="2" fill="#ffe099"/>
+        <rect x="5" y="6" width="14" height="12" fill="#d9822b"/>
+        <rect x="4" y="8" width="16" height="8" fill="#ffbd59"/>
+        <rect x="7" y="7" width="10" height="10" fill="#8f4514"/>
+        <rect x="8" y="8" width="8" height="8" fill="#ffb84d"/>
+        <rect x="10" y="10" width="5" height="5" fill="#6e300a"/>
+        <rect x="11" y="11" width="3" height="3" fill="#fff0b3"/>
+        <rect x="7" y="18" width="10" height="2" fill="#a85519"/>
+      </svg>`;
+    case 'xenon_core':
+      return `<svg viewBox="0 0 24 24" shape-rendering="crispEdges">
+        <rect x="9" y="3" width="6" height="2" fill="#9effef"/>
+        <rect x="6" y="5" width="12" height="14" fill="#143a4d"/>
+        <rect x="4" y="8" width="16" height="8" fill="#1f6a7d"/>
+        <rect x="7" y="7" width="10" height="10" fill="#2ee8d0"/>
+        <rect x="9" y="9" width="6" height="6" fill="#c77dff"/>
+        <rect x="10" y="10" width="4" height="4" fill="#ffffff"/>
+        <rect x="9" y="19" width="6" height="2" fill="#9effef"/>
       </svg>`;
     default:
       // golden_sprout

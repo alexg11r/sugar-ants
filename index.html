@@ -111,8 +111,11 @@
           <button id="btn-mutations" class="pill-btn pill-mut" title="Активные мутации">
             <span>🧬 <span id="stat-mut-count">0</span></span>
           </button>
-          <button id="btn-artifacts" class="pill-btn pill-art" title="Секретные находки (+1 стартовое очко навыков)">
-            <span>🏺 <span id="stat-artifacts-count">0/8</span></span>
+          <button id="btn-blessings" class="pill-btn pill-bless" title="Алтарь Благословений">
+            <span>✨ <span id="stat-blessings-count">0</span></span>
+          </button>
+          <button id="btn-artifacts" class="pill-btn pill-art" title="Секретные находки (+1 стартовое очко навыков и баф)">
+            <span>🏺 <span id="stat-artifacts-count">0/10</span></span>
           </button>
           <button id="btn-achievements" class="pill-btn pill-ach" title="Ачивки (+1% к скорости всех муравьёв за каждую)">
             <span>🏆 <span id="stat-ach-count">0/20</span></span>
@@ -255,7 +258,7 @@
           </div>
         </div>
 
-        <button id="btn-beacon" class="beacon-fab" title="Феромонная метка (B): 30 сек, кулдаун 2 мин">
+        <button id="btn-beacon" class="beacon-fab" title="Феромонная метка (B): 30 сек, кулдаун 1.5 мин">
           <span class="beacon-fab-key">B</span>
           <span class="beacon-fab-icon">📍</span>
           <span id="beacon-fab-label" class="beacon-fab-label">Метка</span>
@@ -267,6 +270,13 @@
           <span class="beacon-fab-icon">💥</span>
           <span id="crush-fab-label" class="beacon-fab-label">Раздавить</span>
           <span id="crush-fab-status" class="beacon-fab-status">Готов</span>
+        </button>
+
+        <button id="btn-overdrive" class="beacon-fab overdrive-fab hidden" title="Импульс колонии (V): ×2 скорость и +2 урон на 10 сек">
+          <span class="beacon-fab-key">V</span>
+          <span class="beacon-fab-icon">⚡</span>
+          <span id="overdrive-fab-label" class="beacon-fab-label">Импульс</span>
+          <span id="overdrive-fab-status" class="beacon-fab-status">Готов</span>
         </button>
       </div>
 
@@ -301,11 +311,15 @@
         <div class="menu-top-left-bar">
           <button id="menu-btn-changelog" class="menu-corner-btn" title="История обновлений">
             <span>📋</span>
-            <span id="menu-version-pill">v1.4.0</span>
+            <span id="menu-version-pill">v1.5.0</span>
           </button>
           <button id="menu-currency-pill" class="menu-corner-btn menu-currency-pill" title="Сахарная валюта — Лавка колонии">
             <span>🍬</span>
             <span id="menu-currency-val">0</span>
+          </button>
+          <button id="menu-blessings-pill" class="menu-corner-btn menu-blessings-pill" title="Алтарь Благословений (за 100% открытых карт)">
+            <span>✨</span>
+            <span id="menu-blessings-val">0</span>
           </button>
         </div>
 
@@ -367,11 +381,11 @@
             <div class="menu-subrow menu-subrow-8">
               <button id="menu-btn-levels" class="mbtn-mini">
                 <span>🗺</span><span id="menu-lbl-levels">Карты</span>
-                <small id="menu-progress-count">0/8</small>
+                <small id="menu-progress-count">0/10</small>
               </button>
               <button id="menu-btn-artifacts" class="mbtn-mini">
                 <span>🏺</span><span id="menu-art-label">Находки</span>
-                <small id="menu-art-count">0/8</small>
+                <small id="menu-art-count">0/10</small>
               </button>
               <button id="menu-btn-achievements" class="mbtn-mini">
                 <span>🏆</span><span id="menu-ach-label">Ачивки</span>
@@ -379,7 +393,7 @@
               </button>
               <button id="menu-btn-gallery" class="mbtn-mini">
                 <span>🖼</span><span id="menu-lbl-gallery">Галерея</span>
-                <small id="menu-gallery-count">0/8</small>
+                <small id="menu-gallery-count">0/10</small>
               </button>
               <button id="menu-btn-mutations" class="mbtn-mini">
                 <span>🧬</span><span id="menu-lbl-mutations">Мутации</span>
@@ -411,7 +425,7 @@
 
           <!-- Clean Minimal Footer with Full Game Hover Tooltip + Telegram -->
           <div class="menu-bottom-bar">
-            <span class="credits-author">v1.4.0 • made by <strong>GrAx</strong></span>
+            <span class="credits-author">v1.5.0 • made by <strong>GrAx</strong></span>
             <div class="menu-footer-links">
               <div class="full-game-wrap" data-external-link="boosty">
                 <button

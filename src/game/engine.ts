@@ -8,15 +8,17 @@ import { loc, t } from '../core/i18n';
 import { LEVELS } from '../core/levels';
 import { ParticleSystem } from '../core/particles';
 import { AimPreview, Camera, WorldRenderer } from '../core/renderer';
-import { Ant, AntTypeId, ArtifactDef, AutoSummonMode, CellType, LevelDefinition, PheromoneBeacon, PlayableAntId } from '../core/types';
+import { Ant, AntTypeId, ArtifactDef, AutoSummonMode, CellType, LevelDefinition, OutpostAntChoice, PheromoneBeacon, PlayableAntId, SubterraneanOutpost } from '../core/types';
 import { World, WorldSnapshot } from '../core/world';
 import { getArtifactForLevel } from './artifacts';
 import { SkillTreeManager } from './skillTree';
 
 const ACTIVE_RUN_STORAGE_KEY = isDemoVersion ? 'sugar_ants_active_run_demo_v1' : 'sugar_ants_active_run_v1';
 export const BEACON_DURATION_SEC = 30;
-export const BEACON_COOLDOWN_SEC = 120;
+export const BEACON_COOLDOWN_SEC = 90;
 export const CRUSH_COOLDOWN_SEC = 60;
+export const OVERDRIVE_DURATION_SEC = 10;
+export const OVERDRIVE_COOLDOWN_SEC = 90;
 export const BONUS_SP_INTERVAL_SEC = 300; // +1 Skill Point every 5 minutes on all maps!
 
 interface ActiveRunSnapshot {
@@ -42,6 +44,7 @@ export interface EngineCallbacks {
   onSugarFound: (level: LevelDefinition, isNewRecord: boolean) => void;
   onArtifactFound: (artifact: ArtifactDef) => void;
   onMapCleared: (level: LevelDefinition) => void;
+  onOutpostClicked?: (outpost: SubterraneanOutpost) => void;
   onToast: (message: string) => void;
   onFirstInteract: () => void;
   onZoomInteract: () => void;
@@ -62,6 +65,10 @@ export class GameEngine {
   selectedAnt: PlayableAntId = 'worker';
   camera: Camera = { x: 200, y: 125, zoom: 3.5 };
   paused = true; // Starts paused while Main Menu is open
+  /** True while the opaque Map Intro plays — suppresses background canvas work so the intro stays locked at 60 FPS! */
+  introActive = false;
+  /** Tracks which 10% excavation milestones have triggered the Crystal Echo Blessing (1..9) */
+  private crystalEchoDecile = 0;
   /** Mobile 1-finger camera pan toggle (false = 1-finger launches ants, true = 1-finger drags camera) */
   touchPanMode = false;
   /** Pheromone beacon guiding free Workers & Queen Brood gently for 30s (2 min cooldown)! */
@@ -70,6 +77,9 @@ export class GameEngine {
   beaconCooldown = 0;
   /** Cooldown in seconds for the "Crush All Ants" action (60s)! */
   crushCooldown = 0;
+  /** Colony Overdrive Pulse (Blessing unlock): 10s ×2.0 speed & +2 dmg (90s CD)! */
+  overdriveTimer = 0;
+  overdriveCooldown = 0;
   /** Remaining seconds of ×1.6 Sugar Dust Rush fever! */
   sugarRushTimer = 0;
   /** Elapsed active seconds in the current level run (for personal speed records!) */
@@ -95,6 +105,12 @@ export class GameEngine {
   private autoSaveAccum = 0;
   private autoSummonAccum = 0;
   private autoSummonCursor = 0;
+  /** 1.8s cached Smart Auto-Spawn frontier & treasures so 250+ respawning ants NEVER re-scan 2080x1360 every tick! */
+  private aiCacheWorld: World | null = null;
+  private aiCacheAtMs = 0;
+  private aiFrontierCache: { x: number; y: number }[] = [];
+  private aiTreasureCache: { x: number; y: number; val: number }[] = [];
+  private lastAnomalyToastMs = 0;
   private lastLaunchWorld: { x: number; y: number } | null = null;
   private fireworkAccum = 0;
   private sugarBurstTime = -1;
@@ -156,7 +172,17 @@ export class GameEngine {
         LEVELS.find((l) => l.id === skillTree.state.currentLevelId && skillTree.isLevelUnlocked(l.id)) ||
         LEVELS[0];
       const startArtifact = this.pickUncollectedArtifact(startLevel.id);
-      this.world = new World(startLevel, skillTree.hasMutation('far_sense'), startArtifact);
+      this.world = new World(
+        startLevel,
+        skillTree.hasMutation('far_sense'),
+        startArtifact,
+        false,
+        skillTree.state.settings.parasitesEnabled !== false,
+        this.getExtraOutpostsForLevel(startLevel),
+        skillTree.hasBlessing('blessing_spore_chain'),
+        skillTree.hasBlessing('blessing_royal_harvest')
+      );
+      this.bonusSpTimerSec = this.getBonusSpIntervalSec();
       this.syncWorldUpgrades();
       this.renderer = new WorldRenderer(this.world.width, this.world.height);
       this.resize();
@@ -190,14 +216,21 @@ export class GameEngine {
       if (!lvl || !this.skillTree.isLevelUnlocked(lvl.id)) return null;
 
       const artDef = this.pickUncollectedArtifact(lvl.id);
-      const world = World.fromSnapshot(snap.world, lvl, this.skillTree.hasMutation('far_sense'), artDef);
+      const world = World.fromSnapshot(
+        snap.world,
+        lvl,
+        this.skillTree.hasMutation('far_sense'),
+        artDef,
+        this.skillTree.state.settings.parasitesEnabled !== false,
+        this.skillTree.hasBlessing('blessing_spore_chain')
+      );
       if (!world) return null;
 
       const cam = snap.camera && Number.isFinite(snap.camera.x) && Number.isFinite(snap.camera.y) && Number.isFinite(snap.camera.zoom)
         ? {
             x: snap.camera.x,
             y: snap.camera.y,
-            zoom: Math.max(1.0, Math.min(28, snap.camera.zoom))
+            zoom: Math.max(0.32, Math.min(28, snap.camera.zoom))
           }
         : { x: world.nestX, y: world.nestY, zoom: 7.5 };
 
@@ -372,18 +405,79 @@ export class GameEngine {
     return { ok: true, count };
   }
 
-  /** Applies dynamic world-level colony upgrades (such as "Чутьё колонии" vision radius)! */
+  /** Triggers the Blessing-unlocked Colony Overdrive Pulse (10s ×2 speed & +2 dmg, 90s CD)! */
+  triggerOverdrivePulse(): boolean {
+    if (!this.skillTree.hasBlessing('blessing_overdrive_pulse')) return false;
+    if (this.overdriveTimer > 0) {
+      this.callbacks.onToast(t('toastOverdriveActive', { sec: Math.ceil(this.overdriveTimer) }));
+      return false;
+    }
+    if (this.overdriveCooldown > 0) {
+      const sec = Math.ceil(this.overdriveCooldown);
+      const time = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      this.callbacks.onToast(t('toastOverdriveCd', { time }));
+      return false;
+    }
+    this.overdriveTimer = OVERDRIVE_DURATION_SEC;
+    this.overdriveCooldown = OVERDRIVE_COOLDOWN_SEC;
+    this.cameraShake = Math.max(this.cameraShake, 3.8);
+    this.audio.ensureStarted();
+    this.audio.playOverdrivePulse();
+    for (let i = 0; i < this.ants.ants.length; i++) {
+      const a = this.ants.ants[i];
+      this.particles.spawn(a.x, a.y, 255, 224, 96, 4, 20, 0.75, 1.5);
+    }
+    this.callbacks.onToast(t('toastOverdriveGo'));
+    this.callbacks.onHudSync();
+    return true;
+  }
+
+  private getBonusSpIntervalSec(): number {
+    return this.skillTree.hasBlessing('blessing_royal_harvest') ? 210 : BONUS_SP_INTERVAL_SEC;
+  }
+
+  private getExtraOutpostsForLevel(level: LevelDefinition): number {
+    if (!this.skillTree.hasBlessing('blessing_outpost_early')) return 0;
+    const idx = level.levelIndex ?? 0;
+    if (idx >= 8) return 1;
+    if (idx >= 4) return 2;
+    return 0;
+  }
+
+  /** Applies dynamic world-level colony upgrades (such as "Чутьё колонии" vision radius & Blessings)! */
   syncWorldUpgrades() {
     const stats = this.skillTree.getColonyStats();
     const baseVision = this.skillTree.hasMutation('far_sense') ? 36 : 22;
     this.world.setRevealRadius(baseVision + stats.visionBonusPx);
+    this.world.sporeChainActive = this.skillTree.hasBlessing('blessing_spore_chain');
+  }
+
+  /** Dynamic minimum zoom so even 5× giant maps (2080×1360) can zoom all the way out cleanly! */
+  getMinZoom(): number {
+    const fit = Math.min((this.viewW * 0.88) / Math.max(1, this.world.width), (this.viewH * 0.78) / Math.max(1, this.world.height));
+    return Math.min(1.0, Math.max(0.32, fit * 0.85));
+  }
+
+  /** Assigns or switches which bonus ant type automatically spawns from a captured Subterranean Outpost! */
+  assignOutpostAnt(outpostId: number, antType: OutpostAntChoice): boolean {
+    const outpost = this.world.outposts.find((o) => o.id === outpostId && o.captured);
+    if (!outpost) return false;
+    if (outpost.assignedAnt && outpost.assignedAnt !== antType) {
+      // Kill all previous ants belonging to this outpost when switching ant type!
+      this.ants.killOutpostAnts(outpostId, this.particles);
+    }
+    outpost.assignedAnt = antType;
+    outpost.spawnTimer = 0.2;
+    this.saveRunProgress();
+    this.callbacks.onHudSync();
+    return true;
   }
 
   /** Keeps camera neatly bounded near the map artwork (tightly framed on 100% cleared maps so you can't drift far into void!) */
   clampCamera() {
     const w = this.world.width;
     const h = this.world.height;
-    const z = Math.max(1.0, this.camera.zoom);
+    const z = Math.max(this.getMinZoom(), this.camera.zoom);
     const halfViewW = (this.viewW * 0.5) / z;
     const halfViewH = (this.viewH * 0.5) / z;
 
@@ -405,7 +499,7 @@ export class GameEngine {
 
   zoomBy(factor: number) {
     this.cameraEaseTarget = null;
-    this.camera.zoom = Math.max(1.0, Math.min(28, this.camera.zoom * factor));
+    this.camera.zoom = Math.max(this.getMinZoom(), Math.min(28, this.camera.zoom * factor));
     this.clampCamera();
     this.needsPausedRender = true;
     if (this.camera.zoom >= 16) {
@@ -422,15 +516,18 @@ export class GameEngine {
       this.lastWallMs = now;
       if (this.paused || rawDt <= 0) return;
 
-      // Catch up in safe 50ms sub-steps so minimized tabs NEVER freeze ants or cooldowns!
-      let rem = Math.min(rawDt, 60);
+      // Hard frame budget prevents spiral-of-death freezes on massive 2080x1360 maps!
+      const maxSimCatchup = document.hidden ? 3.0 : 0.15;
+      let rem = Math.min(rawDt, maxSimCatchup);
+      const startMs = performance.now();
       while (rem > 0) {
         const step = Math.min(0.05, rem);
         this.update(step);
         rem -= step;
+        if (performance.now() - startMs >= 22) break;
       }
-      if (rawDt > 60) {
-        const extra = rawDt - 60;
+      if (rawDt > 3.0) {
+        const extra = rawDt - 3.0;
         this.ants.compassCooldown = Math.max(0, this.ants.compassCooldown - extra);
         this.crushCooldown = Math.max(0, this.crushCooldown - extra);
         if (!this.world.stats.mapCleared) {
@@ -473,7 +570,7 @@ export class GameEngine {
         this.needsPausedRender = true;
       } else {
         this.lastWallMs = Date.now();
-        if (this.needsPausedRender) {
+        if (this.needsPausedRender && !this.introActive) {
           this.render();
           this.needsPausedRender = false;
         }
@@ -529,7 +626,7 @@ export class GameEngine {
     this.cameraEaseTarget = {
       x: this.world.width * 0.5,
       y: this.world.height * 0.5,
-      zoom: Math.max(1.3, Math.min(4.2, fitZoom))
+      zoom: Math.max(this.getMinZoom(), Math.min(4.2, fitZoom))
     };
   }
 
@@ -546,7 +643,16 @@ export class GameEngine {
       this.skillTree.recordLevelStart(level.id);
     }
     const artDef = this.pickUncollectedArtifact(level.id);
-    this.world = new World(level, this.skillTree.hasMutation('far_sense'), artDef);
+    this.world = new World(
+      level,
+      this.skillTree.hasMutation('far_sense'),
+      artDef,
+      false,
+      this.skillTree.state.settings.parasitesEnabled !== false,
+      this.getExtraOutpostsForLevel(level),
+      this.skillTree.hasBlessing('blessing_spore_chain'),
+      this.skillTree.hasBlessing('blessing_royal_harvest')
+    );
     // Recreate WorldRenderer whenever world dimensions change (e.g. Maps 6/7/8!)
     this.renderer = new WorldRenderer(this.world.width, this.world.height);
     this.ants.clear();
@@ -559,9 +665,12 @@ export class GameEngine {
     this.beaconMode = false;
     this.beaconCooldown = 0;
     this.crushCooldown = 0;
+    this.overdriveTimer = 0;
+    this.overdriveCooldown = 0;
+    this.crystalEchoDecile = 0;
     this.sugarRushTimer = 0;
     this.runElapsedSec = 0;
-    this.bonusSpTimerSec = BONUS_SP_INTERVAL_SEC;
+    this.bonusSpTimerSec = this.getBonusSpIntervalSec();
     this.runSpawnsByType = {};
     this.runDamageByType = {};
     this.lastLaunchWorld = null;
@@ -569,7 +678,6 @@ export class GameEngine {
     this.autoSaveAccum = 0;
     this.hasActiveRun = true;
     this.resetCamera();
-    this.saveRunProgress();
     this.callbacks.onHudSync();
 
     const startSp = this.skillTree.state.skillPoints;
@@ -629,7 +737,11 @@ export class GameEngine {
   private deployAntAt(wx: number, wy: number, angleOverride?: number) {
     this.markInteracted();
 
+    const stats = this.skillTree.getColonyStats();
     let spawn = this.world.findNearestEmpty(wx, wy, 30);
+    if (!spawn && stats.beaconForwardSpawn && this.beacon && Math.hypot(wx - this.beacon.x, wy - this.beacon.y) <= 26) {
+      spawn = this.world.findNearestEmpty(this.beacon.x, this.beacon.y, 44);
+    }
     if (!spawn) {
       spawn = { x: this.world.nestX, y: this.world.nestY };
     }
@@ -641,7 +753,6 @@ export class GameEngine {
           ? Math.atan2(wy - spawn.y, wx - spawn.x)
           : -Math.PI * 0.5 + (Math.random() - 0.5) * 1.4;
 
-    const stats = this.skillTree.getColonyStats();
     const res = this.ants.spawnAnt(this.selectedAnt, spawn.x, spawn.y, angle, stats);
     if (res.ok) {
       this.hasActiveRun = true;
@@ -884,14 +995,16 @@ export class GameEngine {
       };
     }
 
-    // 3b. High-value Treasure Hunter (Artifact > SkillCrystal > ExplosiveSpore / SugarDust / AncientCocoon)
-    if (antType !== 'queen') {
-      let bestVal = 0;
-      let targetX = -1;
-      let targetY = -1;
-      for (let y = 4; y < height - 4; y += 2) {
+    // Refresh cached treasures & digging frontier at most ONCE every 1.8s (cuts Smart Auto-Spawn CPU by 50-100x on 2080x1360!)
+    const nowMs = performance.now();
+    if (this.aiCacheWorld !== w || nowMs - this.aiCacheAtMs >= 1800) {
+      this.aiCacheWorld = w;
+      this.aiCacheAtMs = nowMs;
+      const treasures: { x: number; y: number; val: number }[] = [];
+      const tStride = width >= 1400 ? 8 : width >= 900 ? 4 : 2;
+      for (let y = 4; y < height - 4; y += tStride) {
         const row = y * width;
-        for (let x = 4; x < width - 4; x += 2) {
+        for (let x = 4; x < width - 4; x += tStride) {
           const idx = row + x;
           if (interior[idx] !== 1 || revealed[idx] < 95) continue;
           const c = cells[idx] as CellType;
@@ -901,14 +1014,49 @@ export class GameEngine {
           else if (c === CellType.ExplosiveSpore) val = 65;
           else if (c === CellType.SugarDust) val = 60;
           else if (c === CellType.AncientCocoon) val = 55;
-          if (val > 0) {
-            const jittered = val + Math.random() * 14;
-            if (jittered > bestVal) {
-              bestVal = jittered;
-              targetX = x;
-              targetY = y;
-            }
+          if (val > 0) treasures.push({ x, y, val });
+        }
+      }
+      this.aiTreasureCache = treasures;
+
+      const stride = width >= 1400 ? 10 : width >= 900 ? 6 : 3;
+      const frontierList: { x: number; y: number }[] = [];
+      for (let y = 4; y < height - 4; y += stride) {
+        const row = y * width;
+        for (let x = 4; x < width - 4; x += stride) {
+          const idx = row + x;
+          if (interior[idx] !== 1 || cells[idx] !== CellType.Empty) continue;
+          const touchesSolid =
+            (interior[idx - 1] === 1 && cells[idx - 1] !== CellType.Empty && cells[idx - 1] !== CellType.HiddenArt) ||
+            (interior[idx + 1] === 1 && cells[idx + 1] !== CellType.Empty && cells[idx + 1] !== CellType.HiddenArt) ||
+            (interior[idx - width] === 1 && cells[idx - width] !== CellType.Empty && cells[idx - width] !== CellType.HiddenArt) ||
+            (interior[idx + width] === 1 && cells[idx + width] !== CellType.Empty && cells[idx + width] !== CellType.HiddenArt) ||
+            (x + 3 < width && interior[idx + 3] === 1 && cells[idx + 3] !== CellType.Empty && cells[idx + 3] !== CellType.HiddenArt) ||
+            (x - 3 >= 0 && interior[idx - 3] === 1 && cells[idx - 3] !== CellType.Empty && cells[idx - 3] !== CellType.HiddenArt) ||
+            (y + 3 < height && interior[idx + width * 3] === 1 && cells[idx + width * 3] !== CellType.Empty && cells[idx + width * 3] !== CellType.HiddenArt) ||
+            (y - 3 >= 0 && interior[idx - width * 3] === 1 && cells[idx - width * 3] !== CellType.Empty && cells[idx - width * 3] !== CellType.HiddenArt);
+          if (touchesSolid) {
+            frontierList.push({ x, y });
           }
+        }
+      }
+      this.aiFrontierCache = frontierList;
+    }
+
+    // 3b. High-value Treasure Hunter (Artifact > SkillCrystal > ExplosiveSpore / SugarDust / AncientCocoon) — O(treasures) instant!
+    if (antType !== 'queen' && this.aiTreasureCache.length > 0) {
+      let bestVal = 0;
+      let targetX = -1;
+      let targetY = -1;
+      for (let i = 0; i < this.aiTreasureCache.length; i++) {
+        const tr = this.aiTreasureCache[i];
+        const c = cells[tr.y * width + tr.x] as CellType;
+        if (c === CellType.Empty) continue;
+        const jittered = tr.val + Math.random() * 14;
+        if (jittered > bestVal) {
+          bestVal = jittered;
+          targetX = tr.x;
+          targetY = tr.y;
         }
       }
       if (targetX > 0) {
@@ -951,29 +1099,8 @@ export class GameEngine {
       }
     }
 
-    // 3d. Collect live interior digging frontier cells (Empty interior cells adjacent to diggable interior rock!)
-    const stride = width > 720 ? 4 : 3;
-    const frontier: { x: number; y: number }[] = [];
-    for (let y = 4; y < height - 4; y += stride) {
-      const row = y * width;
-      for (let x = 4; x < width - 4; x += stride) {
-        const idx = row + x;
-        if (interior[idx] !== 1 || cells[idx] !== CellType.Empty) continue;
-        // Check if adjacent (within 3px) to diggable interior solid cell
-        const touchesSolid =
-          (interior[idx - 1] === 1 && cells[idx - 1] !== CellType.Empty && cells[idx - 1] !== CellType.HiddenArt) ||
-          (interior[idx + 1] === 1 && cells[idx + 1] !== CellType.Empty && cells[idx + 1] !== CellType.HiddenArt) ||
-          (interior[idx - width] === 1 && cells[idx - width] !== CellType.Empty && cells[idx - width] !== CellType.HiddenArt) ||
-          (interior[idx + width] === 1 && cells[idx + width] !== CellType.Empty && cells[idx + width] !== CellType.HiddenArt) ||
-          (x + 3 < width && interior[idx + 3] === 1 && cells[idx + 3] !== CellType.Empty && cells[idx + 3] !== CellType.HiddenArt) ||
-          (x - 3 >= 0 && interior[idx - 3] === 1 && cells[idx - 3] !== CellType.Empty && cells[idx - 3] !== CellType.HiddenArt) ||
-          (y + 3 < height && interior[idx + width * 3] === 1 && cells[idx + width * 3] !== CellType.Empty && cells[idx + width * 3] !== CellType.HiddenArt) ||
-          (y - 3 >= 0 && interior[idx - width * 3] === 1 && cells[idx - width * 3] !== CellType.Empty && cells[idx - width * 3] !== CellType.HiddenArt);
-        if (touchesSolid) {
-          frontier.push({ x, y });
-        }
-      }
-    }
+    // 3d. Use cached digging frontier points (O(1) per spawn!)
+    const frontier = this.aiFrontierCache;
 
     if (frontier.length === 0) {
       return {
@@ -1071,11 +1198,11 @@ export class GameEngine {
     this.runElapsedSec += dt;
     this.skillTree.recordPlayTime(dt);
 
-    // Periodic +1 Skill Point every 5 minutes (300s) on ALL maps!
+    // Periodic +1 Skill Point every 5 minutes (or 3.5 minutes with Bountiful Harvest Blessing!)
     if (!this.world.stats.mapCleared) {
       this.bonusSpTimerSec -= dt;
       if (this.bonusSpTimerSec <= 0) {
-        this.bonusSpTimerSec += BONUS_SP_INTERVAL_SEC;
+        this.bonusSpTimerSec += this.getBonusSpIntervalSec();
         this.skillTree.addSkillPoints(1);
         this.audio.playCrystal();
         this.callbacks.onToast(t('toastTimedSp'));
@@ -1108,10 +1235,19 @@ export class GameEngine {
     if (this.crushCooldown > 0) {
       this.crushCooldown = Math.max(0, this.crushCooldown - dt);
     }
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+    }
+    if (this.overdriveCooldown > 0) {
+      this.overdriveCooldown = Math.max(0, this.overdriveCooldown - dt);
+    }
 
     const stats = this.skillTree.getColonyStats();
+    if (this.overdriveTimer > 0) {
+      stats.globalDmgBonus += 2;
+    }
 
-    // Pheromone Beacon active duration (base 30s) -> cooldown (base 2 min / 120s)!
+    // Pheromone Beacon active duration (base 30s) -> cooldown (base 90s)!
     if (this.beacon) {
       this.beacon.timeLeft -= dt;
       if (this.beacon.timeLeft <= 0) {
@@ -1122,6 +1258,39 @@ export class GameEngine {
       }
     } else if (this.beaconCooldown > 0) {
       this.beaconCooldown = Math.max(0, this.beaconCooldown - dt);
+    }
+
+    // Blessing: Crystal Echo — every 10% of the map excavated grants +1 SP & reveals the nearest hidden Crystal!
+    if (!this.world.stats.mapCleared && this.skillTree.hasBlessing('blessing_crystal_echo')) {
+      const decile = Math.min(9, Math.floor(this.world.getDigProgress() * 10));
+      if (decile > this.crystalEchoDecile) {
+        const gained = decile - this.crystalEchoDecile;
+        this.crystalEchoDecile = decile;
+        this.skillTree.addSkillPoints(gained);
+        const revealed = this.world.revealNearestHiddenCrystal();
+        if (revealed) {
+          this.particles.spawn(revealed.x, revealed.y, 75, 235, 255, 16, 26, 1.1, 1.8);
+        }
+        this.audio.playCrystal();
+        this.callbacks.onToast(t('toastCrystalEcho', { pct: decile * 10, n: gained }));
+        this.callbacks.onHudSync();
+      }
+    }
+
+    // Blessing: Crystal Magnet — automatically pulls in exposed Skill Crystals near dug tunnels!
+    if (stats.magneticCrystalBlessing && !this.world.stats.mapCleared) {
+      const magRes = this.world.tickCrystalMagnet(simDt);
+      if (magRes && magRes.crystalsBroken > 0) {
+        let gained = magRes.crystalsBroken * (1 + stats.crystalBonus);
+        if (stats.crystalLuckChance > 0 && Math.random() < stats.crystalLuckChance) {
+          gained += 1;
+        }
+        this.skillTree.addSkillPoints(gained);
+        this.skillTree.recordCareer({ crystalsCollected: magRes.crystalsBroken });
+        this.audio.playCrystal();
+        this.callbacks.onToast(t('toastSpGain', { n: gained }));
+        this.callbacks.onHudSync();
+      }
     }
 
     // Smooth PC keyboard camera panning (WASD / ЦФЫВ / Arrow keys!)
@@ -1143,7 +1312,7 @@ export class GameEngine {
       }
     }
 
-    const rushMult = this.sugarRushTimer > 0 ? 1.6 : 1;
+    const rushMult = Math.max(this.sugarRushTimer > 0 ? 1.6 : 1, this.overdriveTimer > 0 ? 2.0 : 1);
     const events = this.ants.update(simDt, this.world, this.particles, stats, this.beacon, rushMult);
     for (const key of Object.keys(events.damageByType) as AntTypeId[]) {
       const dmg = events.damageByType[key] || 0;
@@ -1219,7 +1388,11 @@ export class GameEngine {
       if (anomIntensity > 0.04) {
         this.audio.playMutationSpawn(anomIntensity);
       }
-      this.callbacks.onToast(t('toastQueenAnomaly'));
+      const nowMs = performance.now();
+      if (nowMs - this.lastAnomalyToastMs >= 15000) {
+        this.lastAnomalyToastMs = nowMs;
+        this.callbacks.onToast(t('toastQueenAnomaly'));
+      }
     }
     if (events.expiredPoints.length > 0) {
       const expIntensity = this.computeAntAudioIntensity(events.expiredPoints);
@@ -1240,6 +1413,16 @@ export class GameEngine {
     }
     if (events.sporeBlasts.length > 0) {
       this.skillTree.recordCareer({ sporesBlasted: events.sporeBlasts.length });
+      if (stats.sporeChainBlessing) {
+        let bonusSp = 0;
+        for (let s = 0; s < events.sporeBlasts.length; s++) {
+          if (Math.random() < 0.35) bonusSp++;
+        }
+        if (bonusSp > 0) {
+          this.skillTree.addSkillPoints(bonusSp);
+          this.callbacks.onToast(t('toastSpGain', { n: bonusSp }));
+        }
+      }
       this.audio.playSporeBlast();
       this.callbacks.onToast(t('toastSporeBlast'));
       this.callbacks.onHudSync();
@@ -1264,7 +1447,7 @@ export class GameEngine {
     }
     if (events.sugarDustHits.length > 0) {
       this.skillTree.recordCareer({ sugarDustFound: events.sugarDustHits.length });
-      this.sugarRushTimer = Math.max(this.sugarRushTimer, 15);
+      this.sugarRushTimer = Math.max(this.sugarRushTimer, stats.sugarDustDurationSec || 15);
       this.audio.playSugarDustRush();
       this.callbacks.onToast(t('toastSugarDust'));
       this.callbacks.onHudSync();
@@ -1276,6 +1459,47 @@ export class GameEngine {
       }
       this.audio.playCocoonHatch();
       this.callbacks.onToast(t('toastCocoonHatch'));
+      this.callbacks.onHudSync();
+    }
+    if (events.energyGeodeHits.length > 0) {
+      this.ants.compassCooldown *= 0.5;
+      this.beaconCooldown *= 0.5;
+      this.audio.playCrystal();
+      this.callbacks.onToast(t('toastEnergyGeode'));
+      this.callbacks.onHudSync();
+    }
+    if (events.outpostsCaptured.length > 0) {
+      this.audio.playArtifactFound();
+      this.saveRunProgress();
+      this.callbacks.onToast(t('toastOutpostCaptured'));
+      this.callbacks.onHudSync();
+    }
+    if (events.parasitesAwakened.length > 0) {
+      let seenTip = false;
+      try {
+        seenTip = localStorage.getItem('sugar_ants_parasite_tip_v1') === '1';
+      } catch {
+        seenTip = false;
+      }
+      if (!seenTip) {
+        try {
+          localStorage.setItem('sugar_ants_parasite_tip_v1', '1');
+        } catch {
+          // Ignore
+        }
+        this.callbacks.onToast(t('toastFirstParasiteTip'));
+      }
+    }
+    if (events.parasitesKilled.length > 0) {
+      let totalSp = 0;
+      for (const pk of events.parasitesKilled) totalSp += pk.spReward;
+      this.skillTree.addSkillPoints(totalSp);
+      this.audio.playSporeBlast();
+      this.audio.playCrystal();
+      this.callbacks.onToast(t('toastParasiteKilled', { sp: totalSp }));
+      this.callbacks.onHudSync();
+    }
+    if (events.antsEaten > 0) {
       this.callbacks.onHudSync();
     }
     if (events.artifactFound) {
@@ -1305,8 +1529,11 @@ export class GameEngine {
 
     // Epic 100% map-cleared finale (auto-clears cleanly at >= 99.5%): sweep stray pixels, zoom out & fireworks!
     if (!this.world.stats.mapCleared && this.world.checkAndFinishClear()) {
-      this.skillTree.recordMapClear(this.world.level.id, this.runElapsedSec);
+      const { gainedBlessing } = this.skillTree.recordMapClear(this.world.level.id, this.runElapsedSec);
       this.audio.playEpicClearFanfare();
+      if (gainedBlessing) {
+        this.callbacks.onToast(t('toastBlessingGain'));
+      }
       this.easeCameraToFullMap();
       for (let b = 0; b < 6; b++) {
         const fx = this.world.width * (0.2 + Math.random() * 0.6);
@@ -1369,11 +1596,14 @@ export class GameEngine {
       this.callbacks.onHudSync();
     }
 
-    // Periodic crash-safe mid-map autosave every 12 seconds!
+    // Periodic crash-safe mid-map autosave (deferred off simulation tick & wider interval on 5× mega-maps to prevent hitches!)
+    const saveEverySec = this.world.width * this.world.height > 400_000 ? 28 : 14;
     this.autoSaveAccum += dt;
-    if (this.autoSaveAccum >= 12) {
+    if (this.autoSaveAccum >= saveEverySec) {
       this.autoSaveAccum = 0;
-      this.saveRunProgress();
+      window.setTimeout(() => {
+        if (!this.paused) this.saveRunProgress();
+      }, 0);
     }
   }
 
@@ -1404,14 +1634,23 @@ export class GameEngine {
       this.ants.scentTrail,
       this.beacon,
       {
-        worker: this.skillTree.getRank('worker_evo') > 0,
+        worker: this.skillTree.getRank('worker_evo') > 0 || this.skillTree.getRank('worker_evo_rider') > 0,
         warrior: this.skillTree.getRank('warrior_evo') > 0,
         scout: this.skillTree.getRank('scout_evo') > 0,
-        queen: this.skillTree.getRank('queen_evo') > 0,
-        phantom: this.skillTree.getRank('phantom_evo') > 0,
+        queen: this.skillTree.getRank('queen_evo') > 0 || this.skillTree.getRank('queen_evo_matriarch') > 0,
+        queenAuraMult:
+          this.skillTree.getRank('queen_evo_matriarch') > 0
+            ? 2.4
+            : this.skillTree.getRank('queen_evo') > 0
+              ? 2.0
+              : 1.0,
+        phantom: this.skillTree.getRank('phantom_evo') > 0 || this.skillTree.getRank('phantom_evo_rift') > 0,
+        phantomSparks: this.skillTree.getRank('phantom_evo') > 0,
         phantomSparkRadius: 5.4 + this.skillTree.getRank('phantom_sparks_amp') * 1.4
       },
-      this.skillTree.state.settings.selectedSkin || 'classic'
+      this.skillTree.state.settings.selectedSkin || 'classic',
+      this.ants.acidGlobules,
+      this.ants.quantumRifts
     );
   }
 
@@ -1462,7 +1701,7 @@ export class GameEngine {
         this.cameraEaseTarget = null;
         const factor = e.deltaY < 0 ? 1.14 : 0.88;
         const before = this.screenToWorld(e.clientX, e.clientY);
-        this.camera.zoom = Math.max(1.0, Math.min(28, this.camera.zoom * factor));
+        this.camera.zoom = Math.max(this.getMinZoom(), Math.min(28, this.camera.zoom * factor));
         const after = this.screenToWorld(e.clientX, e.clientY);
         this.camera.x += before.x - after.x;
         this.camera.y += before.y - after.y;
@@ -1524,6 +1763,16 @@ export class GameEngine {
 
       // Universal tap OR drag-to-aim launch for ALL ant types!
       const wPos = this.screenToWorld(e.clientX, e.clientY);
+      // Clicking a captured Subterranean Outpost opens its bonus ant assignment picker!
+      const outpostHitR = Math.max(8, 18 / Math.max(0.35, this.camera.zoom));
+      const clickedOutpost = this.world.outposts.find(
+        (o) => o.captured && Math.hypot(o.x - wPos.x, o.y - wPos.y) <= outpostHitR
+      );
+      if (clickedOutpost) {
+        this.markInteracted();
+        this.callbacks.onOutpostClicked?.(clickedOutpost);
+        return;
+      }
       const spawn = this.world.findNearestEmpty(wPos.x, wPos.y, 30) || {
         x: this.world.nestX,
         y: this.world.nestY
@@ -1551,7 +1800,7 @@ export class GameEngine {
           const scale = dist / this.pinchStartDist;
           if (Math.abs(scale - 1) > 0.06) this.callbacks.onZoomInteract();
           const before = this.screenToWorld(midX, midY);
-          this.camera.zoom = Math.max(1.0, Math.min(28, this.pinchStartZoom * scale));
+          this.camera.zoom = Math.max(this.getMinZoom(), Math.min(28, this.pinchStartZoom * scale));
           const after = this.screenToWorld(midX, midY);
           this.camera.x += before.x - after.x;
           this.camera.y += before.y - after.y;

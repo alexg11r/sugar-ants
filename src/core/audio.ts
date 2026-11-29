@@ -231,7 +231,20 @@ export class MeditativeAudio {
 
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.gain.value = this.getSfxGainValue();
-      this.sfxBus.connect(this.masterGain);
+      // Warm cinematic low-end body & smooth dynamics limiter on SFX bus (prevents clipping & adds movie-like punch!)
+      const sfxWarmth = this.ctx.createBiquadFilter();
+      sfxWarmth.type = 'lowshelf';
+      sfxWarmth.frequency.value = 155;
+      sfxWarmth.gain.value = 4.0;
+      const sfxComp = this.ctx.createDynamicsCompressor();
+      sfxComp.threshold.value = -14;
+      sfxComp.knee.value = 16;
+      sfxComp.ratio.value = 4;
+      sfxComp.attack.value = 0.004;
+      sfxComp.release.value = 0.14;
+      this.sfxBus.connect(sfxWarmth);
+      sfxWarmth.connect(sfxComp);
+      sfxComp.connect(this.masterGain);
 
       // Pre-generate 1 second of white noise for trip-hop snares / hats / IDM clicks
       const sampleRate = this.ctx.sampleRate;
@@ -880,10 +893,66 @@ export class MeditativeAudio {
     osc.stop(now + duration + 0.05);
   }
 
+  /** Deep cinematic sub-bass impact layer for weighty, tactile SFX! */
+  private playSubImpact(startHz: number, endHz: number, dur: number, vol: number, delay = 0) {
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startHz, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(24, endHz), t + Math.min(dur * 0.7, 0.28));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(this.sfxBus);
+    osc.onended = () => {
+      try { osc.disconnect(); g.disconnect(); } catch {}
+    };
+    osc.start(t);
+    osc.stop(t + dur + 0.04);
+  }
+
+  /** Warm resonant filtered harmonic note for rich, spacious cinematic chimes! */
+  private playWarmResonantTone(
+    freq: number,
+    duration: number,
+    volume: number,
+    type: OscillatorType = 'triangle',
+    delay = 0,
+    cutoff = 1400
+  ) {
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(cutoff * 1.45, now);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(180, cutoff * 0.42), now + duration);
+    lp.Q.value = 1.4;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.016);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.sfxBus);
+    osc.onended = () => {
+      try { osc.disconnect(); lp.disconnect(); gain.disconnect(); } catch {}
+    };
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+  }
+
   playSpawn() {
     const scale = this.getCurrentTrack().scale;
     const note = scale[Math.floor(Math.random() * 5)];
-    this.playToneInternal(note, 0.35, 0.11, 'sine');
+    this.playSubImpact(120, 56, 0.16, 0.095);
+    this.playWarmResonantTone(note * 0.5, 0.36, 0.075, 'triangle', 0, 900);
+    this.playToneInternal(note, 0.38, 0.085, 'sine', 0.01);
   }
 
   /**
@@ -903,26 +972,31 @@ export class MeditativeAudio {
     const lp = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
-    // Soft organic wooden/crystalline marimba nibble tuned to current scale
+    // Deeper tactile subterranean stone/wood marimba nibble with gentle sub-thump
     const scale = this.getCurrentTrack().scale;
-    const base = (scale[Math.floor(Math.random() * 5)] || 320) * (0.96 + Math.random() * 0.08);
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(base * 1.12, t);
-    osc.frequency.exponentialRampToValueAtTime(base * 0.78, t + 0.045);
+    const base = (scale[Math.floor(Math.random() * 5)] || 290) * (0.76 + Math.random() * 0.08);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(base * 1.08, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.68, t + 0.055);
 
     lp.type = 'lowpass';
-    lp.frequency.value = 1100 + clamped * 900;
+    lp.frequency.value = 680 + clamped * 680;
+    lp.Q.value = 1.2;
 
-    const vol = 0.042 * clamped;
+    const vol = 0.052 * clamped;
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(vol, t + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.058);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.072);
 
     osc.connect(lp);
     lp.connect(gain);
     gain.connect(this.sfxBus);
+    osc.onended = () => {
+      try { osc.disconnect(); lp.disconnect(); gain.disconnect(); } catch {}
+    };
     osc.start(t);
-    osc.stop(t + 0.065);
+    osc.stop(t + 0.08);
+    this.playSubImpact(95, 48, 0.07, 0.036 * clamped);
   }
 
   /** Crisp subtle UI hover blip */
@@ -944,25 +1018,33 @@ export class MeditativeAudio {
     osc.stop(t + 0.042);
   }
 
-  /** Clean tactile UI button click */
+  /** Clean tactile cinematic UI button click */
   playUiClick() {
     this.ensureStarted();
     if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(380, t);
-    osc.frequency.exponentialRampToValueAtTime(195, t + 0.042);
+    osc.frequency.setValueAtTime(340, t);
+    osc.frequency.exponentialRampToValueAtTime(145, t + 0.05);
+    lp.type = 'lowpass';
+    lp.frequency.value = 1100;
 
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.07, t + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.08, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
 
-    osc.connect(gain);
+    osc.connect(lp);
+    lp.connect(gain);
     gain.connect(this.sfxBus);
+    osc.onended = () => {
+      try { osc.disconnect(); lp.disconnect(); gain.disconnect(); } catch {}
+    };
     osc.start(t);
-    osc.stop(t + 0.055);
+    osc.stop(t + 0.068);
+    this.playSubImpact(110, 52, 0.075, 0.065);
   }
 
   /** Original Sugar Ants studio signature: warm bioluminescent kalimba cascade as the ant draws GrAx! */
@@ -1112,20 +1194,23 @@ export class MeditativeAudio {
     });
   }
 
-  /** Magical shimmering arpeggio when discovering a Secret Collectible Artifact (e.g. Креветочка Руся!) */
+  /** Magical shimmering cinematic arpeggio when discovering a Secret Collectible Artifact */
   playArtifactFound() {
+    this.playSubImpact(150, 46, 0.72, 0.24);
     const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
     notes.forEach((f, idx) => {
-      this.playToneInternal(f, 0.95, 0.11, idx % 2 === 0 ? 'sine' : 'triangle', idx * 0.075);
+      this.playWarmResonantTone(f * 0.5, 1.2, 0.075, 'triangle', idx * 0.075, 1100);
+      this.playToneInternal(f, 1.1, 0.095, 'sine', idx * 0.075 + 0.015);
     });
   }
 
-  /** Grand euphoric iridescent fanfare when a map reaches 100% cleared! */
+  /** Grand euphoric cinematic fanfare when a map reaches 100% cleared! */
   playEpicClearFanfare() {
+    this.playSubImpact(160, 38, 1.5, 0.3);
     const chord = [261.63, 329.63, 392.0, 493.88, 587.33, 783.99, 1046.5, 1318.5];
     chord.forEach((f, idx) => {
-      this.playToneInternal(f, 2.4, 0.12, 'sine', idx * 0.085);
-      this.playToneInternal(f * 0.5, 2.0, 0.05, 'triangle', idx * 0.085 + 0.04);
+      this.playWarmResonantTone(f * 0.5, 2.6, 0.075, 'triangle', idx * 0.08, 1200);
+      this.playToneInternal(f, 2.7, 0.105, 'sine', idx * 0.085);
     });
   }
 
@@ -1137,14 +1222,18 @@ export class MeditativeAudio {
     const clamped = Math.max(0.04, Math.min(1, intensity));
     const scale = this.getCurrentTrack().scale;
     const note = scale[Math.min(scale.length - 1, 4 + Math.floor(Math.random() * 4))];
-    this.playToneInternal(note * 2, 0.45, 0.045 * clamped, 'sine');
+    this.playWarmResonantTone(note, 0.52, 0.04 * clamped, 'triangle', 0, 1400);
+    this.playToneInternal(note * 2, 0.5, 0.036 * clamped, 'sine', 0.015);
   }
 
   playCrystal() {
     const scale = this.getCurrentTrack().scale;
     const idx = Math.floor(Math.random() * (scale.length - 2));
-    this.playToneInternal(scale[idx], 0.45, 0.12, 'sine', 0);
-    this.playToneInternal(scale[idx + 2], 0.55, 0.1, 'sine', 0.08);
+    this.playSubImpact(135, 58, 0.22, 0.13);
+    this.playWarmResonantTone(scale[idx] * 0.5, 0.5, 0.08, 'triangle', 0, 1100);
+    this.playToneInternal(scale[idx], 0.55, 0.11, 'sine', 0);
+    this.playToneInternal(scale[idx + 2], 0.68, 0.095, 'sine', 0.075);
+    this.playToneInternal(scale[idx + 2] * 2, 0.42, 0.038, 'sine', 0.11);
   }
 
   /** Grand Cinematic "Found a Diamond!" Sugar discovery fanfare: crystal glint + seismic drop + harp sweep + grand chord swell! */
@@ -1191,8 +1280,54 @@ export class MeditativeAudio {
 
   playUpgrade() {
     const scale = this.getCurrentTrack().scale;
-    this.playToneInternal(scale[3], 0.28, 0.11, 'triangle', 0);
-    this.playToneInternal(scale[5], 0.42, 0.13, 'sine', 0.07);
+    this.playSubImpact(140, 52, 0.26, 0.15);
+    this.playWarmResonantTone(scale[3] * 0.5, 0.45, 0.09, 'triangle', 0, 1200);
+    this.playWarmResonantTone(scale[3], 0.38, 0.095, 'triangle', 0.015, 1800);
+    this.playToneInternal(scale[5], 0.58, 0.115, 'sine', 0.07);
+    this.playToneInternal(scale[5] * 1.5, 0.42, 0.045, 'sine', 0.12);
+  }
+
+  /** Deep resonant golden chord when unlocking a permanent Colony Blessing */
+  playBlessingUnlock() {
+    this.ensureStarted();
+    this.playSubImpact(155, 42, 0.85, 0.26);
+    const notes = [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((f, idx) => {
+      this.playWarmResonantTone(f * 0.5, 1.4, 0.075, 'triangle', idx * 0.065, 1300);
+      this.playToneInternal(f, 1.5, 0.088, 'sine', idx * 0.065 + 0.015);
+    });
+  }
+
+  /** Cinematic bass-drop + rising harmonic surge when activating Colony Overdrive Pulse! */
+  playOverdrivePulse() {
+    this.ensureStarted();
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    this.playSubImpact(180, 36, 0.78, 0.3);
+    const t = this.ctx.currentTime;
+    const sweep = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    sweep.type = 'sawtooth';
+    sweep.frequency.setValueAtTime(110, t);
+    sweep.frequency.exponentialRampToValueAtTime(440, t + 0.42);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(320, t);
+    lp.frequency.exponentialRampToValueAtTime(2400, t + 0.42);
+    lp.Q.value = 3.2;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    sweep.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxBus);
+    sweep.onended = () => {
+      try { sweep.disconnect(); lp.disconnect(); g.disconnect(); } catch {}
+    };
+    sweep.start(t);
+    sweep.stop(t + 0.7);
+    [440, 554.37, 659.25, 880].forEach((f, idx) => {
+      this.playToneInternal(f, 0.68, 0.07, 'sine', 0.08 + idx * 0.045);
+    });
   }
 
   /** Subtle shimmering chime when Queen mutation spawns a special ant (camera-proximity scaled!) */
@@ -1200,9 +1335,10 @@ export class MeditativeAudio {
     if (intensity <= 0.04) return;
     const clamped = Math.max(0.04, Math.min(1, intensity));
     const scale = this.getCurrentTrack().scale;
-    this.playToneInternal(scale[4], 0.35, 0.075 * clamped, 'sine', 0);
-    this.playToneInternal(scale[6], 0.45, 0.065 * clamped, 'sine', 0.07);
-    this.playToneInternal(scale[7] || scale[6] * 1.2, 0.55, 0.055 * clamped, 'triangle', 0.14);
+    this.playSubImpact(125, 58, 0.2, 0.08 * clamped);
+    this.playToneInternal(scale[4], 0.42, 0.075 * clamped, 'sine', 0);
+    this.playToneInternal(scale[6], 0.52, 0.065 * clamped, 'sine', 0.07);
+    this.playToneInternal(scale[7] || scale[6] * 1.2, 0.6, 0.055 * clamped, 'triangle', 0.14);
   }
 
   /** Very quiet, gentle descending sigh when a summoned ant's lifespan ends (ONLY when close & visible!) */
@@ -1213,84 +1349,112 @@ export class MeditativeAudio {
     this.lastExpireSound = now;
     const clamped = Math.max(0.04, Math.min(1, intensity));
     const scale = this.getCurrentTrack().scale;
-    this.playToneInternal(scale[2] * 0.5, 0.24, 0.042 * clamped, 'sine', 0);
-    this.playToneInternal(scale[0] * 0.5, 0.32, 0.035 * clamped, 'sine', 0.08);
+    this.playToneInternal(scale[2] * 0.5, 0.28, 0.042 * clamped, 'sine', 0);
+    this.playToneInternal(scale[0] * 0.5, 0.36, 0.035 * clamped, 'sine', 0.08);
   }
 
-  /** Warm golden ping when launching the Bloodhound (Ищейка) ant */
+  /** Warm golden cinematic sonar ping when launching the Bloodhound (Ищейка) ant */
   playCompassLaunch() {
     const scale = this.getCurrentTrack().scale;
-    this.playToneInternal(scale[3], 0.35, 0.09, 'sine', 0);
-    this.playToneInternal(scale[5] * 1.5, 0.6, 0.07, 'sine', 0.06);
+    this.playSubImpact(140, 52, 0.35, 0.18);
+    this.playWarmResonantTone(scale[3] * 0.5, 0.65, 0.09, 'triangle', 0, 1000);
+    this.playToneInternal(scale[3], 0.45, 0.095, 'sine', 0.01);
+    this.playToneInternal(scale[5] * 1.5, 0.85, 0.08, 'sine', 0.07);
   }
 
-  /** Juicy soft seismic pop when an Explosive Spore blasts open a mini cavern! */
+  /** Deep seismic rumble + shimmering overtone when an Explosive Spore or Beetle detonates! */
   playSporeBlast() {
     this.ensureStarted();
     if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(170, t);
-    osc.frequency.exponentialRampToValueAtTime(42, t + 0.24);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.22, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-    osc.connect(g);
-    g.connect(this.sfxBus);
-    osc.start(t);
-    osc.stop(t + 0.3);
-    this.playToneInternal(440, 0.26, 0.06, 'triangle', 0.02);
-    this.playToneInternal(659.25, 0.34, 0.045, 'sine', 0.06);
+    // Deep cinematic sub drop
+    this.playSubImpact(175, 34, 0.52, 0.28);
+    // Filtered seismic noise burst
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(920, t);
+      lp.frequency.exponentialRampToValueAtTime(160, t + 0.34);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.exponentialRampToValueAtTime(0.14, t + 0.012);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      src.connect(lp);
+      lp.connect(ng);
+      ng.connect(this.sfxBus);
+      src.onended = () => {
+        try { src.disconnect(); lp.disconnect(); ng.disconnect(); } catch {}
+      };
+      src.start(t);
+      src.stop(t + 0.4);
+    }
+    this.playWarmResonantTone(220, 0.38, 0.08, 'triangle', 0.02, 1100);
+    this.playToneInternal(659.25, 0.44, 0.045, 'sine', 0.06);
   }
 
-  /** Sparkling upward rush chime when Sugar Dust triggers colony speed fever! */
+  /** Sparkling upward rush chime with sub-swell when Sugar Dust triggers colony speed fever! */
   playSugarDustRush() {
+    this.playSubImpact(130, 58, 0.38, 0.16);
     const notes = [440, 554.37, 659.25, 880, 1108.73];
     notes.forEach((f, idx) => {
-      this.playToneInternal(f, 0.45, 0.075, 'sine', idx * 0.05);
+      this.playWarmResonantTone(f * 0.5, 0.5, 0.055, 'triangle', idx * 0.05, 1400);
+      this.playToneInternal(f, 0.58, 0.075, 'sine', idx * 0.05);
     });
   }
 
-  /** Organic shimmering hatch chime when an Ancient Cocoon frees 3 allied ants! */
+  /** Organic shimmering hatch chime when an Ancient Cocoon frees allied ants! */
   playCocoonHatch() {
+    this.playSubImpact(125, 50, 0.32, 0.15);
     const notes = [329.63, 440, 587.33, 783.99];
     notes.forEach((f, idx) => {
-      this.playToneInternal(f, 0.42, 0.075, idx % 2 === 0 ? 'triangle' : 'sine', idx * 0.055);
+      this.playWarmResonantTone(f, 0.52, 0.08, idx % 2 === 0 ? 'triangle' : 'sine', idx * 0.055, 1600);
     });
   }
 
-  /** Subtle warm pheromone pulse when placing a Pheromone Beacon */
+  /** Deep resonant sonar pheromone pulse when placing a Pheromone Beacon */
   playBeaconPlace() {
-    this.playToneInternal(493.88, 0.22, 0.07, 'sine', 0);
-    this.playToneInternal(739.99, 0.32, 0.06, 'sine', 0.045);
+    this.playSubImpact(135, 52, 0.32, 0.17);
+    this.playWarmResonantTone(246.94, 0.48, 0.085, 'triangle', 0, 1000);
+    this.playToneInternal(493.88, 0.38, 0.075, 'sine', 0.01);
+    this.playToneInternal(739.99, 0.52, 0.065, 'sine', 0.055);
   }
 
-  /** Juicy soft squish + scatter sweep when crushing all active ants */
+  /** Heavy cinematic thud + low-passed crunch when crushing all active ants */
   playCrushAll() {
     this.ensureStarted();
     if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
     const t = this.ctx.currentTime;
+    this.playSubImpact(165, 34, 0.42, 0.28);
     const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(220, t);
-    osc.frequency.exponentialRampToValueAtTime(52, t + 0.16);
+    osc.frequency.setValueAtTime(190, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(680, t);
+    lp.frequency.exponentialRampToValueAtTime(140, t + 0.24);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-    osc.connect(g);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    osc.connect(lp);
+    lp.connect(g);
     g.connect(this.sfxBus);
+    osc.onended = () => {
+      try { osc.disconnect(); lp.disconnect(); g.disconnect(); } catch {}
+    };
     osc.start(t);
-    osc.stop(t + 0.22);
-    this.playToneInternal(145, 0.16, 0.09, 'triangle', 0.03);
+    osc.stop(t + 0.3);
+    this.playWarmResonantTone(145, 0.28, 0.09, 'triangle', 0.03, 520);
   }
 
-  /** Bubbly toxic-lime burst when an Evolved Scout triggers a poison collision blast */
+  /** Rich bubbly acid-sizzle burst when an Evolved Scout triggers a poison collision blast */
   playPoisonBlast(intensity = 0.7) {
     if (intensity <= 0.04) return;
-    this.playToneInternal(310, 0.14, 0.055 * intensity, 'triangle', 0);
-    this.playToneInternal(620, 0.18, 0.04 * intensity, 'sine', 0.03);
+    this.playSubImpact(130, 56, 0.16, 0.09 * intensity);
+    this.playWarmResonantTone(280, 0.22, 0.06 * intensity, 'triangle', 0, 1200);
+    this.playToneInternal(560, 0.24, 0.042 * intensity, 'sine', 0.03);
   }
 }

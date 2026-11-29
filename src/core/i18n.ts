@@ -203,6 +203,12 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
     ru: '🔒 Найдите сахар на {n}-м уровне («{name}»)',
     en: '🔒 Find Sugar on Level {n} ("{name}")'
   },
+  stSecretCat: { ru: 'Тайный навык мастерства', en: 'Hidden Mastery Skill' },
+  stSecretTitle: { ru: '??? (Засекреченный навык)', en: '??? (Sealed Mastery Skill)' },
+  stSecretDesc: {
+    ru: '🔒 Заблокировано. Полностью очистите {n}-ю карту («{name}») на 100%, чтобы раскрыть этот навык и его эффект!',
+    en: '🔒 Sealed. Clear Map {n} ("{name}") to 100% to reveal this hidden skill and its effect!'
+  },
   stAvailableSp: { ru: 'Доступно очков', en: 'Available SP' },
   stLearn: { ru: 'Изучить', en: 'Unlock' },
   stUpgrade: { ru: 'Улучшить', en: 'Upgrade' },
@@ -223,13 +229,13 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   // Modal: Gallery
   galleryTitle: { ru: '🖼 Галерея картин ({n}/{total})', en: '🖼 Artwork Gallery ({n}/{total})' },
   gallerySummary: {
-    ru: 'Находите сахар или очищайте карты на 100%, чтобы открывать картины в коллекции и сохранять их в высоком качестве PNG!',
-    en: 'Find Sugar or 100% clear maps to unlock artworks in your collection and export them as crisp high-res PNGs!'
+    ru: 'Очищайте карты на 100%, чтобы открывать картины в коллекции и сохранять их в высоком качестве PNG!',
+    en: 'Clear maps to 100% to unlock artworks in your collection and export them as crisp high-res PNGs!'
   },
   galleryClearedBadge: { ru: '✨ Переливающийся шедевр (100%)', en: '✨ Iridescent Masterpiece (100%)' },
   galleryDiscoveredBadge: { ru: '🧊 Картина открыта', en: '🧊 Artwork Discovered' },
   galleryLockedTitle: { ru: '??? (Скрытая картина)', en: '??? (Hidden Artwork)' },
-  galleryLockedHint: { ru: 'Найдите сахар на карте «{name}», чтобы открыть её в галерее', en: 'Find Sugar on "{name}" to unlock this artwork' },
+  galleryLockedHint: { ru: 'Очистите карту «{name}» на 100%, чтобы открыть её в галерее', en: 'Clear "{name}" to 100% to unlock this artwork in the Gallery' },
   gallerySavePng: { ru: '⬇ Сохранить PNG', en: '⬇ Save PNG' },
   galleryPreview: { ru: '🔍 Открыть', en: '🔍 View' },
   gallerySavedToast: { ru: '🖼 Картина «{name}» сохранена в PNG!', en: '🖼 Saved "{name}" as PNG!' },
@@ -248,7 +254,7 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   statSpores: { ru: 'Взрывных спор', en: 'Explosive Spores' },
   statDust: { ru: 'Сахарной пыли', en: 'Sugar Dust Veins' },
   statCocoons: { ru: 'Древних коконов', en: 'Ancient Cocoons' },
-  statSpeedBonus: { ru: 'Бонус скорости', en: 'Speed Bonus' },
+  statSpeedBonus: { ru: 'Бонус урона (ачивки)', en: 'Damage Bonus (ach.)' },
   statStartSpBonus: { ru: 'Старт. очки (находки)', en: 'Start SP (artifacts)' },
   statClearedMaps: { ru: 'Карт на 100%', en: '100% Cleared Maps' },
   recordsTitle: { ru: 'Личные рекорды по картам', en: 'Personal Records by Map' },
@@ -278,13 +284,13 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   artifactHiddenOn: { ru: 'Спрятано в породе на карте «{name}»', en: 'Hidden deep inside "{name}"' },
 
   achTitle: { ru: '🏆 Ачивки ({n}/{total})', en: '🏆 Achievements ({n}/{total})' },
-  achSpeedTitle: { ru: 'Бонус скорости всех муравьёв', en: 'All-Ant Speed Bonus' },
-  achSpeedPill: { ru: '⚡ +{n}% к скорости', en: '⚡ +{n}% Speed' },
+  achSpeedTitle: { ru: 'Бонус урона всех муравьёв', en: 'All-Ant Damage Bonus' },
+  achSpeedPill: { ru: '⚔ +{n}% к урону', en: '⚔ +{n}% Damage' },
   achSummaryDesc: {
-    ru: 'Каждая открытая ачивка навсегда добавляет <strong>+1% к скорости всех муравьёв</strong> (в Классике и Коопе).',
-    en: 'Every unlocked achievement permanently grants <strong>+1% speed to all ants</strong> (in Classic & Co-op).'
+    ru: 'Каждая открытая ачивка навсегда добавляет <strong>+1% к урону всех муравьёв</strong> (в Классике и Коопе).',
+    en: 'Every unlocked achievement permanently grants <strong>+1% damage to all ants</strong> (in Classic & Co-op).'
   },
-  achUnlockedToast: { ru: '🏆 Ачивка: {name} (+1% к скорости!)', en: '🏆 Achievement: {name} (+1% Speed!)' },
+  achUnlockedToast: { ru: '🏆 Ачивка: {name} (+1% к урону!)', en: '🏆 Achievement: {name} (+1% Damage!)' },
 
   mutTitle: { ru: '🧬 Мутации колонии', en: '🧬 Colony Mutations' },
   mutEmptyTitle: { ru: 'Пока нет мутаций', en: 'No Mutations Yet' },
@@ -368,8 +374,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   shopTitle: { ru: '🛍 Лавка колонии', en: '🛍 Colony Shop' },
   shopBalance: { ru: 'Сахарная валюта', en: 'Sugar Currency' },
   shopHint: {
-    ru: 'Получайте +1 🍬 за первый найденный сахар на каждой карте (до 8) и +2 🍬 за переход в Telegram и Boosty (всего до 10).',
-    en: 'Earn +1 🍬 per unique map Sugar found (up to 8) plus +2 🍬 from Telegram & Boosty achievements (10 max).'
+    ru: 'Получайте +1 🍬 за первый найденный сахар на каждой карте (до 10) и +2 🍬 за переход в Telegram и Boosty (всего до 12).',
+    en: 'Earn +1 🍬 per unique map Sugar found (up to 10) plus +2 🍬 from Telegram & Boosty achievements (12 max).'
   },
   shopSectionSkins: { ru: '🎨 Скины муравьёв (косметика с предпросмотром)', en: '🎨 Ant Skins (Cosmetic with Live Preview)' },
   shopSectionAnts: { ru: '🌀 Секретный муравей', en: '🌀 Secret Ant' },
@@ -381,8 +387,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   shopSkinCosmicDesc: { ru: 'Футуристичный звёздный корпус, неоновый визор, энергетические крылья и плазменный след.', en: 'Futuristic starship carapace, neon optic visor, holographic fins & plasma thrusters.' },
   shopPhaseName: { ru: 'Фазовый муравей', en: 'Phase Ant' },
   shopPhaseDesc: {
-    ru: 'Секретный квантовый муравей (лимит 2, клавиша 6): раз в 6 сек телепортируется сквозь породу с фазовым импульсом на входе и выходе.',
-    en: 'Secret quantum ant (cap 2, hotkey 6): blinks through solid rock every 6s with a phase pulse on departure & arrival.'
+    ru: 'Секретный квантовый муравей (лимит 2, клавиша 6): раз в 6с телепортируется сквозь породу и оставляет на 5с Квантовый Разлом (+40% скорости и +1 урона на 4с для пролетающих Разведчиков и Рабочих!).',
+    en: 'Secret quantum ant (cap 2, key 6): blinks through rock every 6s and leaves a 5s Quantum Rift (+40% speed & +1 damage for 4s to passing Scouts & Workers!).'
   },
   shopEquipped: { ru: '✓ Выбран', en: '✓ Equipped' },
   shopEquip: { ru: 'Надеть', en: 'Equip' },
@@ -430,12 +436,12 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   toastLevelStart: { ru: 'Уровень: {name}', en: 'Map: {name}' },
   toastResumeRun: { ru: '▶ Продолжаем: {name} ({pct}%)', en: '▶ Resuming: {name} ({pct}%)' },
   toastBeaconMove: {
-    ru: '📍 Нажми на карту — поставить метку на 30 сек (кулдаун 2 мин)',
-    en: '📍 Tap the map to place a 30s Beacon (2 min cooldown)'
+    ru: '📍 Нажми на карту — поставить метку на 30 сек (кулдаун 1.5 мин)',
+    en: '📍 Tap the map to place a 30s Beacon (1.5 min cooldown)'
   },
   toastBeaconPlace: {
-    ru: '📍 Нажми на карту — поставить феромонную метку на 30 сек',
-    en: '📍 Tap the map to place a Pheromone Beacon for 30s'
+    ru: '📍 Нажми на карту — поставить умную феромонную метку (обходит стены!)',
+    en: '📍 Tap the map to place a smart Flow-Field Beacon (routes around walls!)'
   },
   toastBeaconActive: {
     ru: '📍 Метка активна ещё {sec}с — рабочие и выводок идут к ней!',
@@ -467,11 +473,82 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   toastSporeBlast: { ru: '💥 Взрывная спора расчистила пещеру!', en: '💥 Explosive Spore blasted open a cavern!' },
   toastSugarDust: { ru: '✨ Сахарная пыль! Скорость роя ×1.6 на 15 сек!', en: '✨ Sugar Dust! Colony speed ×1.6 for 15s!' },
   toastCocoonHatch: { ru: '🥚 Древний кокон! Освобождены 3 союзных муравья!', en: '🥚 Ancient Cocoon! 3 allied ants freed!' },
+  toastEnergyGeode: { ru: '⚡ Энерго-жеода! Кулдаун Ищейки и Маяка сокращён вдвое!', en: '⚡ Energy Geode! Bloodhound & Beacon cooldowns cut in half!' },
+  toastOutpostCaptured: { ru: '🏰 Подземный форпост захвачен! Нажмите на него, чтобы выбрать доп. муравьёв!', en: '🏰 Subterranean Outpost captured! Click it to assign bonus ants!' },
+  toastParasiteKilled: { ru: '👾 Подземный паразит уничтожен! ♦ +{sp} очк. навыков!', en: '👾 Subterranean Parasite defeated! ♦ +{sp} SP!' },
+  toastOutpostAssigned: { ru: '🏰 Форпост настроен: +{n} «{name}» автоматически!', en: '🏰 Outpost assigned: +{n} "{name}" spawning automatically!' },
+  outpostTitle: { ru: '🏰 Подземный форпост', en: '🏰 Subterranean Outpost' },
+  outpostDesc: {
+    ru: 'Выберите класс ДОПОЛНИТЕЛЬНЫХ муравьёв, которые будут автоматически спавниться из этого форпоста (не занимают основной лимит колонии!):',
+    en: 'Choose which ADDITIONAL ant class automatically spawns from this Outpost (does NOT count toward your colony cap!):'
+  },
+  setParasitesTitle: { ru: '👾 Подземные паразиты (Ур. 4+)', en: '👾 Subterranean Parasites (Lvl 4+)' },
+  setParasitesDesc: {
+    ru: 'Спящие паразиты в породе (применяется на новых картах)',
+    en: 'Sleeping subterranean predators in rock (applies on new maps)'
+  },
+  newUnlockHeading: { ru: '✨ Новое в колонии!', en: '✨ New Colony Unlocks!' },
   toastTouchPanOn: { ru: '✋ Режим камеры: 1 палец двигает карту', en: '✋ Camera Mode: 1-finger drags the map' },
   toastTouchPanOff: { ru: '🐜 Режим запуска: касание выпускает муравья', en: '🐜 Launch Mode: tap to deploy ants' },
   toastCrushed: { ru: '💥 Раздавлено муравьёв: {n} (кулдаун 1 мин)', en: '💥 Crushed {n} ants (1 min cooldown)' },
   toastCrushEmpty: { ru: 'На карте нет активных муравьёв', en: 'No active ants on the map right now' },
   toastCrushCd: { ru: '💥 Раздавить всех перезаряжается: {time}', en: '💥 Crush All recharging: {time}' },
+
+  // Blessings Altar, Overdrive Pulse & Branching Evolutions
+  blessingsTitle: { ru: '✨ Алтарь Благословений', en: '✨ Altar of Blessings' },
+  blessingsBtn: { ru: 'Благословения', en: 'Blessings' },
+  tipBlessings: {
+    ru: 'Алтарь Благословений (+1 ✨ за каждую карту на 100%)',
+    en: 'Altar of Blessings (+1 ✨ per 100% cleared map)'
+  },
+  blessingsSummaryTitle: { ru: 'Доступно благословений: ✨ {n}', en: 'Available Blessings: ✨ {n}' },
+  blessingsSummaryDesc: {
+    ru: 'Полная очистка любой карты на 100% навсегда даёт +1 ✨ Благословение. Тратьте их, чтобы открыть новые полезные механики колонии!',
+    en: 'Clearing any map to 100% permanently awards +1 ✨ Blessing. Spend them to unlock powerful new colony mechanics!'
+  },
+  blessingUnlock: { ru: 'Открыть • ✨ {cost}', en: 'Unlock • ✨ {cost}' },
+  blessingOwned: { ru: '✓ Активно навсегда', en: '✓ Active Forever' },
+  toastBlessingGain: {
+    ru: '✨ +1 Благословение за 100% карты! Откройте новую механику в Алтаре!',
+    en: '✨ +1 Blessing for 100% map clear! Unlock a new mechanic in the Altar!'
+  },
+  toastBlessingUnlocked: {
+    ru: '✨ Благословение открыто: «{name}»!',
+    en: '✨ Blessing unlocked: "{name}"!'
+  },
+  toastNeedBlessing: {
+    ru: 'Нужно ✨ {cost} Благословение (откройте ещё одну карту на 100%)',
+    en: 'Need ✨ {cost} Blessing (clear another map to 100%)'
+  },
+  overdriveLabel: { ru: 'Импульс', en: 'Overdrive' },
+  tipOverdrive: {
+    ru: 'Импульс колонии (V): ×2.0 скорость и +2 урон на 10 сек (кулдаун 90с)',
+    en: 'Colony Overdrive Pulse (V): ×2.0 speed & +2 damage for 10s (90s CD)'
+  },
+  toastOverdriveGo: {
+    ru: '⚡ ИМПУЛЬС КОЛОНИИ! Скорость ×2.0 и +2 урона на 10 сек!',
+    en: '⚡ COLONY OVERDRIVE! ×2.0 speed & +2 damage for 10s!'
+  },
+  toastOverdriveActive: {
+    ru: '⚡ Импульс активен ещё {sec}с!',
+    en: '⚡ Overdrive active for {sec}s more!'
+  },
+  toastOverdriveCd: {
+    ru: '⚡ Импульс перезаряжается: {time}',
+    en: '⚡ Overdrive recharging: {time}'
+  },
+  stExcluded: {
+    ru: '✕ Выбрана альтернативная ветка мутации',
+    en: '✕ Alternative mutation path chosen'
+  },
+  toastCrystalEcho: {
+    ru: '🔮 Кристальный отголосок ({pct}%): ♦ +{n} и подсвечен ближайший кристалл!',
+    en: '🔮 Crystal Echo ({pct}%): ♦ +{n} & nearest hidden Crystal revealed!'
+  },
+  toastFirstParasiteTip: {
+    ru: '👾 Проснулся подземный паразит! Он засыпает тоннели и ест муравьёв — лучше всего с ними справляется Воин!',
+    en: '👾 A Subterranean Parasite awakened! It refills tunnels & eats ants — Warriors counter them best!'
+  },
 
   // Multiplayer HUD & Lobby
   mpHudExit: { ru: 'Выйти в меню', en: 'Exit to Menu' },

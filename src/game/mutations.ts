@@ -14,8 +14,8 @@ export const MUTATIONS: MutationDef[] = [
     id: 'queen_anomaly',
     name: 'Королевская аномалия',
     nameEn: 'Royal Anomaly',
-    description: 'Матка с шансом 5% может выпустить вместо маленького муравья любого другого (со сроком жизни как у маленького).',
-    descriptionEn: 'Queens have a 5% chance to hatch a bonus Worker, Warrior, or Scout instead of Brood (free slot!).',
+    description: 'Матка с шансом 2% может выпустить вместо маленького муравья любого другого (со сроком жизни как у маленького).',
+    descriptionEn: 'Queens have a 2% chance to hatch a bonus Worker, Warrior, or Scout instead of Brood (free slot!).',
     accent: '#e04bff',
     icon: '♛'
   },
@@ -81,6 +81,69 @@ export const MUTATIONS: MutationDef[] = [
     descriptionEn: 'Every broken crystal has a 25% chance to yield +1 extra Skill Point.',
     accent: '#7ae7ff',
     icon: '◈'
+  },
+  {
+    id: 'outpost_echo',
+    name: 'Эхо Аванпоста',
+    nameEn: 'Outpost Echo',
+    description: 'Подземные форпосты рождают дополнительных муравьёв на 35% быстрее, а Маяк действует на 25% дольше.',
+    descriptionEn: 'Subterranean Outposts spawn bonus ants 35% faster, and Pheromone Beacons last 25% longer.',
+    accent: '#ffb84d',
+    icon: '🏰'
+  },
+  {
+    id: 'venom_surge',
+    name: 'Кислотный шквал',
+    nameEn: 'Venom Surge',
+    description: 'Кислотный яд Разведчиков наносит на 40% больше урона породе и подземным паразитам.',
+    descriptionEn: 'Scout acid venom deals 40% higher corrosion damage to both rock and subterranean parasites.',
+    accent: '#9eff45',
+    icon: '☣'
+  },
+  {
+    id: 'quantum_trail',
+    name: 'Квантовый след',
+    nameEn: 'Quantum Trail',
+    description: 'Все муравьи на 22% быстрее бегут по уже прорытым тоннелям, а Разломы Фазового действуют дольше.',
+    descriptionEn: 'All ants sprint 22% faster through open dug tunnels, and Phase Ant Rifts linger longer.',
+    accent: '#82f5ff',
+    icon: '✦'
+  },
+  {
+    id: 'seismic_steps',
+    name: 'Сейсмический шаг',
+    nameEn: 'Seismic Steps',
+    description: 'Каждый 10-й разрушенный блок вызывает микро-толчок, раскалывающий соседние блоки вокруг.',
+    descriptionEn: 'Every 10th broken block emits a micro-tremor that fractures surrounding blocks.',
+    accent: '#ff9642',
+    icon: '🌋'
+  },
+  {
+    id: 'parasite_bane',
+    name: 'Охотник на паразитов',
+    nameEn: 'Parasite Bane',
+    description: 'Все боевые муравьи и яд наносят +50% урона подземным паразитам, а за их убийство даётся +1 дополнительное ♦!',
+    descriptionEn: 'Combat ants & venom deal +50% damage to subterranean parasites, and kills award +1 extra ♦ SP!',
+    accent: '#ff5288',
+    icon: '🗡'
+  },
+  {
+    id: 'beacon_surge',
+    name: 'Зов феромона',
+    nameEn: 'Pheromone Surge',
+    description: 'Муравьи в радиусе 20 пикс. вокруг активного Маяка получают +1 к урону и +25% к скорости укусов!',
+    descriptionEn: 'Ants within 20 px of an active Beacon gain +1 damage and +25% bite speed!',
+    accent: '#42f5c5',
+    icon: '📡'
+  },
+  {
+    id: 'double_cocoon',
+    name: 'Двойная кладка',
+    nameEn: 'Twin Brood Pods',
+    description: 'Древние коконы освобождают сразу 5 союзных муравьёв вместо 3, а Сахарная пыль длится 22 сек!',
+    descriptionEn: 'Ancient Cocoons hatch 5 allied bonus ants instead of 3, and Sugar Dust Rush lasts 22s!',
+    accent: '#d67bff',
+    icon: '🥚'
   }
 ];
 
@@ -209,6 +272,51 @@ export function renderMutationSvg(id: MutationId): string {
       </svg>`;
 
     case 'crystal_luck':
+    case 'outpost_echo':
+      return `<svg class="mut-svg mut-svg-sp" viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="18" stroke="#ffb84d" stroke-opacity="0.32" stroke-width="1.4" stroke-dasharray="4 4" class="mut-spin-slow"/>
+        <rect x="13" y="18" width="22" height="18" rx="3" fill="#ffb84d" fill-opacity="0.25" stroke="#ffe099" stroke-width="1.8"/>
+        <path d="M13 18 L13 11 L18 11 L18 15 L21.5 15 L21.5 11 L26.5 11 L26.5 15 L30 15 L30 11 L35 11 L35 18" stroke="#ffe099" stroke-width="1.8" stroke-linejoin="round"/>
+        <circle cx="24" cy="27" r="4" fill="#fff2b8" class="mut-pulse"/>
+      </svg>`;
+    case 'venom_surge':
+      return `<svg class="mut-svg mut-svg-acid" viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="17" fill="#9eff45" fill-opacity="0.14" stroke="#9eff45" stroke-width="1.6" stroke-dasharray="5 3" class="mut-spin-med"/>
+        <path d="M24 9 C24 9 14 21 14 28 A10 10 0 0 0 34 28 C34 21 24 9 24 9 Z" fill="#9eff45" fill-opacity="0.35" stroke="#e4ffb8" stroke-width="1.8"/>
+        <circle cx="21" cy="27" r="2.2" fill="#ffffff"/>
+        <circle cx="27" cy="30" r="1.6" fill="#d8ff80"/>
+      </svg>`;
+    case 'quantum_trail':
+      return `<svg class="mut-svg mut-svg-sense" viewBox="0 0 48 48" fill="none">
+        <ellipse cx="24" cy="24" rx="18" ry="9" stroke="#82f5ff" stroke-width="1.6" class="mut-spin-slow"/>
+        <ellipse cx="24" cy="24" rx="18" ry="9" transform="rotate(60 24 24)" stroke="#c77dff" stroke-width="1.5" class="mut-spin-med"/>
+        <circle cx="24" cy="24" r="5" fill="#82f5ff" fill-opacity="0.45" stroke="#ffffff" stroke-width="1.6" class="mut-pulse"/>
+      </svg>`;
+    case 'seismic_steps':
+      return `<svg class="mut-svg mut-svg-acid" viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="18" stroke="#ff9642" stroke-opacity="0.34" stroke-width="1.5" stroke-dasharray="5 3" class="mut-spin-slow"/>
+        <path d="M10 30 L18 16 L24 26 L31 12 L38 30 Z" fill="#ff9642" fill-opacity="0.28" stroke="#ffd28a" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M8 35 H40" stroke="#ff9642" stroke-width="2" stroke-linecap="round" class="mut-pulse"/>
+      </svg>`;
+    case 'parasite_bane':
+      return `<svg class="mut-svg mut-svg-acid" viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="17" stroke="#ff5288" stroke-opacity="0.35" stroke-width="1.4" class="mut-pulse"/>
+        <path d="M14 34 L34 14 M28 14 H34 V20" stroke="#ffb3cc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M16 16 L32 32" stroke="#ff5288" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="24" cy="24" r="4" fill="#ff5288" fill-opacity="0.45" stroke="#ffffff" stroke-width="1.4"/>
+      </svg>`;
+    case 'beacon_surge':
+      return `<svg class="mut-svg mut-svg-sense" viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="17" stroke="#42f5c5" stroke-opacity="0.28" stroke-width="1.4" class="mut-sonar-1"/>
+        <circle cx="24" cy="24" r="10" stroke="#7dffda" stroke-width="1.6" class="mut-sonar-2"/>
+        <circle cx="24" cy="24" r="4.5" fill="#42f5c5" stroke="#ffffff" stroke-width="1.4"/>
+      </svg>`;
+    case 'double_cocoon':
+      return `<svg class="mut-svg mut-svg-queen" viewBox="0 0 48 48" fill="none">
+        <ellipse cx="18" cy="25" rx="8" ry="12" fill="#d67bff" fill-opacity="0.28" stroke="#f0c2ff" stroke-width="1.7"/>
+        <ellipse cx="30" cy="23" rx="8" ry="12" fill="#7dffb2" fill-opacity="0.25" stroke="#b8ffda" stroke-width="1.7"/>
+        <circle cx="24" cy="24" r="3" fill="#ffffff" class="mut-pulse"/>
+      </svg>`;
     default:
       // Twin shimmering prism crystals with twinkling sparkle glints!
       return `<svg class="mut-svg mut-svg-crystal" viewBox="0 0 48 48" fill="none">

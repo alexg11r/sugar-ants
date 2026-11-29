@@ -1,10 +1,21 @@
 import {
+  BeaconFlowField,
+  computeBeaconFlowField,
   computeInteriorMask,
   computeReachableMask,
   computeReachableWithDist,
-  isReachableTerrainSquare
+  isReachableTerrainSquare,
+  sampleBeaconFlowAngle
 } from './reachability';
-import { ArtifactDef, CellType, LevelDefinition, WorldStats } from './types';
+import {
+  ArtifactDef,
+  CellType,
+  LevelDefinition,
+  PheromoneBeacon,
+  SubterraneanOutpost,
+  SubterraneanParasite,
+  WorldStats
+} from './types';
 
 export interface WorldSnapshot {
   v: 1;
@@ -25,6 +36,8 @@ export interface WorldSnapshot {
   revealedRle: string;
   artExposedRle: string;
   damagedHp: [number, number][];
+  parasites?: SubterraneanParasite[];
+  outposts?: SubterraneanOutpost[];
 }
 
 const HEX = '0123456789abcdef';
@@ -83,6 +96,10 @@ export interface DigResult {
   sporeBlasts: { x: number; y: number }[];
   sugarDustHits: { x: number; y: number }[];
   cocoonHatches: { x: number; y: number }[];
+  energyGeodeHits: { x: number; y: number }[];
+  quartzFlashes: { x: number; y: number }[];
+  outpostsCaptured: SubterraneanOutpost[];
+  parasitesAwakened?: { x: number; y: number }[];
 }
 
 export const BLOCK_HP: Record<number, number> = {
@@ -97,7 +114,11 @@ export const BLOCK_HP: Record<number, number> = {
   [CellType.Artifact]: 6,
   [CellType.ExplosiveSpore]: 5,
   [CellType.SugarDust]: 6,
-  [CellType.AncientCocoon]: 7
+  [CellType.AncientCocoon]: 7,
+  [CellType.QuartzVein]: 14,
+  [CellType.CrackedBasalt]: 28,
+  [CellType.MagmaObsidian]: 48,
+  [CellType.EnergyGeode]: 7
 };
 
 export class World {
@@ -138,10 +159,35 @@ export class World {
   artifactY = -1;
   artifactExposed = false;
 
+  /** Sleeping subterranean parasites (Level 4+) that slowly refill tunnels & eat careless ants */
+  parasites: SubterraneanParasite[] = [];
+  /** Dormant Subterranean Outposts (Maps 9 & 10) that spawn bonus ants once captured */
+  outposts: SubterraneanOutpost[] = [];
+  parasitesEnabled = true;
+  extraOutposts = 0;
+  sporeChainActive = false;
+  royalHarvestActive = false;
+  private magnetAccum = 0;
+  /** The single Skill Crystal currently being fractured by the Crystal Magnet blessing (ONLY this crystal highlights!) */
+  magnetTargetCoord: { x: number; y: number } | null = null;
+  private sporeChainDepth = 0;
+  /** Fast coordinate index of placed Skill Crystals so Crystal Magnet & Crystal Echo are O(crystals) instead of scanning 2.8M pixels! */
+  crystalCoords: { x: number; y: number }[] = [];
+
+  /** Cached BFS Flow-Field guiding ants smoothly around HiddenArt walls toward the active Beacon */
+  beaconFlowField: BeaconFlowField | null = null;
+  private beaconFlowKey = '';
+  private beaconFlowRefreshAccum = 0;
+
   stats: WorldStats;
   /** Incremented whenever cells, HP, exposure or fog change (used by renderer to skip redundant pixel rebuilds!) */
   visualVersion = 1;
-  /** Tight bounding box of cells modified since the last texture upload (200x faster on huge 930x608 maps!) */
+  /** 64x64 dirty-tile grid: updating 2 distant ants on a 2080x1360 map only touches 2 tiles (8K px) instead of 2M px! */
+  readonly dirtyTileSize = 64;
+  readonly dirtyTilesX: number;
+  readonly dirtyTilesY: number;
+  private dirtyTiles: Uint8Array;
+  private dirtyTileCount = 0;
   private dirtyMinX = 0;
   private dirtyMinY = 0;
   private dirtyMaxX = -1;
@@ -156,13 +202,24 @@ export class World {
     level: LevelDefinition,
     farSenseMutation = false,
     artifactToSpawn: ArtifactDef | null = null,
-    skipGenerate = false
+    skipGenerate = false,
+    parasitesEnabled = true,
+    extraOutposts = 0,
+    sporeChainActive = false,
+    royalHarvestActive = false
   ) {
     this.level = level;
     this.width = level.width;
     this.height = level.height;
+    this.dirtyTilesX = Math.ceil(this.width / this.dirtyTileSize);
+    this.dirtyTilesY = Math.ceil(this.height / this.dirtyTileSize);
+    this.dirtyTiles = new Uint8Array(this.dirtyTilesX * this.dirtyTilesY);
     this.revealRadius = farSenseMutation ? 36 : 22;
     this.artifactDef = artifactToSpawn;
+    this.parasitesEnabled = parasitesEnabled;
+    this.extraOutposts = extraOutposts;
+    this.sporeChainActive = sporeChainActive;
+    this.royalHarvestActive = royalHarvestActive;
 
     const size = this.width * this.height;
     this.cells = new Uint8Array(size);
@@ -207,7 +264,10 @@ export class World {
       (type === CellType.SoftSoil ||
         type === CellType.Clay ||
         type === CellType.Stone ||
-        type === CellType.Obsidian)
+        type === CellType.Obsidian ||
+        type === CellType.QuartzVein ||
+        type === CellType.CrackedBasalt ||
+        type === CellType.MagmaObsidian)
     ) {
       return Math.min(254, Math.round(base * mult));
     }
@@ -220,6 +280,23 @@ export class World {
     const cy0 = Math.max(0, Math.min(this.height - 1, Math.floor(y0)));
     const cx1 = Math.max(0, Math.min(this.width - 1, Math.ceil(x1)));
     const cy1 = Math.max(0, Math.min(this.height - 1, Math.ceil(y1)));
+    if (cx1 < cx0 || cy1 < cy0) return;
+
+    const ts = this.dirtyTileSize;
+    const tx0 = (cx0 / ts) | 0;
+    const ty0 = (cy0 / ts) | 0;
+    const tx1 = Math.min(this.dirtyTilesX - 1, (cx1 / ts) | 0);
+    const ty1 = Math.min(this.dirtyTilesY - 1, (cy1 / ts) | 0);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      const row = ty * this.dirtyTilesX;
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (this.dirtyTiles[row + tx] === 0) {
+          this.dirtyTiles[row + tx] = 1;
+          this.dirtyTileCount++;
+        }
+      }
+    }
+
     if (this.dirtyMaxX < 0) {
       this.dirtyMinX = cx0;
       this.dirtyMinY = cy0;
@@ -235,6 +312,7 @@ export class World {
 
   markFullDirty() {
     this.dirtyFull = true;
+    this.dirtyTileCount = 0;
     this.dirtyMinX = 0;
     this.dirtyMinY = 0;
     this.dirtyMaxX = this.width - 1;
@@ -244,6 +322,8 @@ export class World {
   consumeDirtyRect(): { full: boolean; minX: number; minY: number; maxX: number; maxY: number } | null {
     if (this.dirtyFull) {
       this.dirtyFull = false;
+      this.dirtyTiles.fill(0);
+      this.dirtyTileCount = 0;
       this.dirtyMinX = 0;
       this.dirtyMinY = 0;
       this.dirtyMaxX = -1;
@@ -251,6 +331,8 @@ export class World {
       return { full: true, minX: 0, minY: 0, maxX: this.width - 1, maxY: this.height - 1 };
     }
     if (this.dirtyMaxX < 0) return null;
+    this.dirtyTiles.fill(0);
+    this.dirtyTileCount = 0;
     const out = {
       full: false,
       minX: this.dirtyMinX,
@@ -261,6 +343,95 @@ export class World {
     this.dirtyMaxX = -1;
     this.dirtyMaxY = -1;
     return out;
+  }
+
+  hasDirtyTiles(): boolean {
+    return this.dirtyFull || this.dirtyTileCount > 0;
+  }
+
+  /** Consumes ONLY the individually dirty 64x64 tiles so scattered ants NEVER trigger a full-map texture upload! */
+  consumeDirtyTiles(): { full: boolean; tiles: { x0: number; y0: number; x1: number; y1: number }[] } | null {
+    return this.consumeDirtyTilesBudgeted(0, 0, this.width - 1, this.height - 1, 99999);
+  }
+
+  /**
+   * Viewport-prioritized, frame-budgeted 64x64 tile consumer:
+   * Updates visible camera tiles FIRST and caps per-frame tile uploads so even 700 ants digging across 2080x1360
+   * can NEVER stall a single frame! Unconsumed dirty tiles stay queued and flush seamlessly on subsequent frames.
+   */
+  consumeDirtyTilesBudgeted(
+    visMinX: number,
+    visMinY: number,
+    visMaxX: number,
+    visMaxY: number,
+    maxTiles = 24
+  ): { full: boolean; tiles: { x0: number; y0: number; x1: number; y1: number }[]; remaining: number } | null {
+    if (this.dirtyFull) {
+      this.dirtyFull = false;
+      this.dirtyTiles.fill(0);
+      this.dirtyTileCount = 0;
+      this.dirtyMaxX = -1;
+      this.dirtyMaxY = -1;
+      return { full: true, tiles: [], remaining: 0 };
+    }
+    if (this.dirtyTileCount === 0) return null;
+    const tiles: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const ts = this.dirtyTileSize;
+    const txN = this.dirtyTilesX;
+    const tyN = this.dirtyTilesY;
+    const maxW = this.width - 1;
+    const maxH = this.height - 1;
+
+    const vtx0 = Math.max(0, Math.min(txN - 1, (Math.max(0, visMinX) / ts) | 0));
+    const vty0 = Math.max(0, Math.min(tyN - 1, (Math.max(0, visMinY) / ts) | 0));
+    const vtx1 = Math.max(0, Math.min(txN - 1, (Math.min(maxW, visMaxX) / ts) | 0));
+    const vty1 = Math.max(0, Math.min(tyN - 1, (Math.min(maxH, visMaxY) / ts) | 0));
+
+    // Pass 1: consume dirty tiles inside the active camera viewport FIRST!
+    for (let ty = vty0; ty <= vty1 && tiles.length < maxTiles; ty++) {
+      const row = ty * txN;
+      for (let tx = vtx0; tx <= vtx1 && tiles.length < maxTiles; tx++) {
+        if (this.dirtyTiles[row + tx] === 1) {
+          this.dirtyTiles[row + tx] = 0;
+          this.dirtyTileCount = Math.max(0, this.dirtyTileCount - 1);
+          const x0 = tx * ts;
+          const y0 = ty * ts;
+          tiles.push({
+            x0,
+            y0,
+            x1: Math.min(maxW, x0 + ts - 1),
+            y1: Math.min(maxH, y0 + ts - 1)
+          });
+        }
+      }
+    }
+
+    // Pass 2: use leftover frame budget to catch up off-screen dirty tiles smoothly
+    if (tiles.length < maxTiles && this.dirtyTileCount > 0) {
+      for (let ty = 0; ty < tyN && tiles.length < maxTiles; ty++) {
+        const row = ty * txN;
+        for (let tx = 0; tx < txN && tiles.length < maxTiles; tx++) {
+          if (this.dirtyTiles[row + tx] === 1) {
+            this.dirtyTiles[row + tx] = 0;
+            this.dirtyTileCount = Math.max(0, this.dirtyTileCount - 1);
+            const x0 = tx * ts;
+            const y0 = ty * ts;
+            tiles.push({
+              x0,
+              y0,
+              x1: Math.min(maxW, x0 + ts - 1),
+              y1: Math.min(maxH, y0 + ts - 1)
+            });
+          }
+        }
+      }
+    }
+
+    if (this.dirtyTileCount === 0) {
+      this.dirtyMaxX = -1;
+      this.dirtyMaxY = -1;
+    }
+    return { full: false, tiles, remaining: this.dirtyTileCount };
   }
 
   /** Exports a compact (~12-25 KB) pixel-exact snapshot for mid-map progress persistence! */
@@ -294,7 +465,9 @@ export class World {
       cellsRle: encodeNibbleRle(this.cells, 0),
       revealedRle: encodeNibbleRle(this.revealedMask, 4),
       artExposedRle: encodeNibbleRle(this.artExposed, 0),
-      damagedHp
+      damagedHp,
+      parasites: this.parasites.map((p) => ({ ...p })),
+      outposts: this.outposts.map((o) => ({ ...o }))
     };
   }
 
@@ -303,13 +476,15 @@ export class World {
     snap: WorldSnapshot,
     level: LevelDefinition,
     farSenseMutation: boolean,
-    artifactDef: ArtifactDef | null
+    artifactDef: ArtifactDef | null,
+    parasitesEnabled = true,
+    sporeChainActive = false
   ): World | null {
     if (snap.v !== 1 || snap.width !== level.width || snap.height !== level.height) {
       return null;
     }
 
-    const w = new World(level, farSenseMutation, artifactDef, true);
+    const w = new World(level, farSenseMutation, artifactDef, true, parasitesEnabled, 0, sporeChainActive);
     if (!decodeNibbleRle(snap.cellsRle, w.cells, false)) return null;
     if (!decodeNibbleRle(snap.revealedRle, w.revealedMask, true)) return null;
     if (!decodeNibbleRle(snap.artExposedRle, w.artExposed, false)) return null;
@@ -323,6 +498,13 @@ export class World {
     w.artifactY = snap.artifactY;
     w.artifactExposed = Boolean(snap.artifactExposed);
     w.stats = { ...snap.stats };
+    w.parasites = Array.isArray(snap.parasites) ? snap.parasites.map((p) => ({ ...p })) : [];
+    w.outposts = Array.isArray(snap.outposts)
+      ? snap.outposts.map((o) => ({
+          ...o,
+          assignedAnt: (o.assignedAnt as string) === 'queen' ? null : o.assignedAnt
+        }))
+      : [];
 
     const width = w.width;
     const height = w.height;
@@ -382,8 +564,23 @@ export class World {
       }
     }
     w.markFullDirty();
+    w.rebuildCrystalIndex();
     w.visualVersion++;
     return w;
+  }
+
+  private rebuildCrystalIndex() {
+    this.crystalCoords = [];
+    const w = this.width;
+    const h = this.height;
+    for (let y = 4; y < h - 4; y += 2) {
+      const row = y * w;
+      for (let x = 4; x < w - 4; x += 2) {
+        if (this.cells[row + x] === CellType.SkillCrystal && this.interiorMask[row + x] === 1) {
+          this.crystalCoords.push({ x, y });
+        }
+      }
+    }
   }
 
   private setBlock(idx: number, type: CellType) {
@@ -445,14 +642,27 @@ export class World {
           depthFactor * (1.15 + (diff - 1) * 0.35) +
           (diff - 1) * 0.42;
 
+        const lvlIdx = this.level.levelIndex ?? 0;
         if (distFromNest < softPocket) {
           this.setBlock(idx, CellType.SoftSoil);
         } else if (hardness > 1.75) {
-          this.setBlock(idx, CellType.Obsidian);
+          if (lvlIdx >= 7 && n2 > 0.45 && (hash & 7) < 3) {
+            this.setBlock(idx, CellType.MagmaObsidian);
+          } else {
+            this.setBlock(idx, CellType.Obsidian);
+          }
         } else if (hardness > 1.05) {
-          this.setBlock(idx, CellType.Stone);
+          if (lvlIdx >= 5 && n1 > 0.65 && (hash & 7) < 3) {
+            this.setBlock(idx, CellType.CrackedBasalt);
+          } else {
+            this.setBlock(idx, CellType.Stone);
+          }
         } else if (hardness > 0.35) {
-          this.setBlock(idx, CellType.Clay);
+          if (lvlIdx >= 2 && Math.abs(n1 - n2) < 0.16 && distFromNest > softPocket + 10) {
+            this.setBlock(idx, CellType.QuartzVein);
+          } else {
+            this.setBlock(idx, CellType.Clay);
+          }
         } else {
           this.setBlock(idx, CellType.SoftSoil);
         }
@@ -489,13 +699,11 @@ export class World {
     // Reveal vision around initial nest
     this.revealCircle(this.nestX, this.nestY, nestRadius + this.revealRadius);
 
-    // 3b. BFS Flood-Fill Reachability + Exact Path Distance + Watertight Interior Mask from Nest:
-    // reachableMask (3x3 clearance) keeps Sugar/Artifacts/Crystals safely away from walls;
-    // interiorMask (4-connected up to 1px HiddenArt face) defines the EXACT playable cavity!
-    const reach = computeReachableWithDist(this.cells, w, h, [{ x: this.nestX, y: this.nestY }]);
-    this.reachableMask = reach.reachable;
-    this.interiorMask = computeInteriorMask(this.cells, w, h, [{ x: this.nestX, y: this.nestY }]);
-    const distMap = reach.dist;
+    // 3b. Guarantee minimum >=3px corridor width across ALL playable pockets (never touching the outer watertight shell!)
+    const { reachable, interior, dist } = this.widenNarrowArtPassages();
+    this.reachableMask = reachable;
+    this.interiorMask = interior;
+    const distMap = dist;
 
     // 4. Place the Sugar Cube RANDOMLY across different far compass sectors on EVERY map start,
     // strictly FAR from the Nest (high Euclidean & BFS path distance!) and avoiding the previous run's direction!
@@ -701,8 +909,11 @@ export class World {
       }
     }
 
-    const targetCrystalCount = this.level.crystalCount + (isFirstMap ? 4 : 0);
-    for (let attempt = 0; attempt < 2600 && placedCrystals < targetCrystalCount; attempt++) {
+    const isMegaMap = this.level.id === 'dino-epoch' || this.level.id === 'alien-ark';
+    const baseCrystals = isMegaMap ? Math.round(this.level.crystalCount * 0.7) : this.level.crystalCount;
+    const targetCrystalCount = baseCrystals + (isFirstMap ? 4 : 0);
+    const maxCrystalAttempts = Math.max(2600, targetCrystalCount * 24);
+    for (let attempt = 0; attempt < maxCrystalAttempts && placedCrystals < targetCrystalCount; attempt++) {
       const cx = Math.floor(w * 0.08 + Math.random() * (w * 0.84));
       const cy = Math.floor(h * 0.08 + Math.random() * (h * 0.84));
       if (this.reachableMask[cy * w + cx] !== 1) continue;
@@ -713,13 +924,107 @@ export class World {
       }
     }
     this.stats.totalCrystals = placedCrystals;
+    this.rebuildCrystalIndex();
 
     // 5b. Place Hidden Underground Finds (scaled gently with map area & difficulty!)
     const areaScale = Math.max(1, Math.sqrt((w * h) / (440 * 280)));
     const extraFinds = Math.round((diff - 1) * 3.5 + (areaScale - 1) * 7);
+    const lvlIdx = this.level.levelIndex ?? 0;
+    const harvestMult = this.royalHarvestActive ? 1.35 : 1.0;
     this.placeSpecialFinds(CellType.ExplosiveSpore, 9 + extraFinds, 24);
-    this.placeSpecialFinds(CellType.SugarDust, 7 + Math.floor(extraFinds * 0.8), 26);
-    this.placeSpecialFinds(CellType.AncientCocoon, 6 + Math.floor(extraFinds * 0.8), 28);
+    this.placeSpecialFinds(CellType.SugarDust, Math.round((7 + Math.floor(extraFinds * 0.8)) * harvestMult), 26);
+    this.placeSpecialFinds(CellType.AncientCocoon, Math.round((6 + Math.floor(extraFinds * 0.8)) * harvestMult), 28);
+    if (lvlIdx >= 4) {
+      this.placeSpecialFinds(CellType.EnergyGeode, 5 + Math.floor(extraFinds * 0.65), 32);
+    }
+
+    // 5c. Place Dormant Subterranean Outposts (Maps 9 & 10 — plus early Outposts with Forward Outposts Blessing!)
+    this.outposts = [];
+    const targetOutposts = (this.level.outpostCount || 0) + this.extraOutposts;
+    if (targetOutposts > 0) {
+      const quadAngles = [Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.75, -Math.PI * 0.25];
+      let nextOutpostId = 1;
+      for (let qi = 0; qi < targetOutposts; qi++) {
+        const baseAng = quadAngles[qi % quadAngles.length];
+        let placed = false;
+        for (let attempt = 0; attempt < 600; attempt++) {
+          const ang = baseAng + (Math.random() - 0.5) * 0.95;
+          const frac = 0.28 + Math.random() * 0.28;
+          const ox = Math.round(this.nestX + Math.cos(ang) * (w * frac));
+          const oy = Math.round(this.nestY + Math.sin(ang) * (h * frac));
+          if (Math.hypot(ox - this.nestX, oy - this.nestY) < Math.min(w, h) * 0.22) continue;
+          if (Math.hypot(ox - this.sugarX, oy - this.sugarY) < 42) continue;
+          if (this.outposts.some((o) => Math.hypot(o.x - ox, o.y - oy) < Math.min(w, h) * 0.24)) continue;
+          if (!isReachableTerrainSquare(this.cells, this.reachableMask, w, h, ox, oy, 5)) continue;
+          this.outposts.push({
+            id: nextOutpostId++,
+            x: ox,
+            y: oy,
+            captured: false,
+            assignedAnt: null,
+            spawnTimer: 1.5,
+            pulsePhase: Math.random() * Math.PI * 2
+          });
+          placed = true;
+          break;
+        }
+        if (!placed) {
+          // Fallback scan anywhere reachable away from Nest
+          for (let attempt = 0; attempt < 500; attempt++) {
+            const ox = Math.floor(w * 0.14 + Math.random() * (w * 0.72));
+            const oy = Math.floor(h * 0.14 + Math.random() * (h * 0.72));
+            if (Math.hypot(ox - this.nestX, oy - this.nestY) < Math.min(w, h) * 0.18) continue;
+            if (this.outposts.some((o) => Math.hypot(o.x - ox, o.y - oy) < 80)) continue;
+            if (!isReachableTerrainSquare(this.cells, this.reachableMask, w, h, ox, oy, 4)) continue;
+            this.outposts.push({
+              id: nextOutpostId++,
+              x: ox,
+              y: oy,
+              captured: false,
+              assignedAnt: null,
+              spawnTimer: 1.5,
+              pulsePhase: Math.random() * Math.PI * 2
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    // 5d. Place Sleeping Subterranean Parasites (Level 4+ when enabled in settings!)
+    this.parasites = [];
+    const targetParasites = this.parasitesEnabled ? (this.level.parasiteCount || 0) : 0;
+    if (targetParasites > 0) {
+      let nextPId = 1;
+      for (let attempt = 0; attempt < targetParasites * 280 && this.parasites.length < targetParasites; attempt++) {
+        const px = Math.floor(w * 0.1 + Math.random() * (w * 0.8));
+        const py = Math.floor(h * 0.1 + Math.random() * (h * 0.8));
+        if (Math.hypot(px - this.nestX, py - this.nestY) < 58) continue;
+        if (Math.hypot(px - this.sugarX, py - this.sugarY) < 26) continue;
+        if (this.outposts.some((o) => Math.hypot(o.x - px, o.y - py) < 34)) continue;
+        if (this.parasites.some((p) => Math.hypot(p.x - px, p.y - py) < 42)) continue;
+        if (!isReachableTerrainSquare(this.cells, this.reachableMask, w, h, px, py, 4)) continue;
+        const isTick = lvlIdx >= 5 && nextPId % 2 === 0;
+        const baseHp = isTick ? 155 : 115;
+        const scaledHp = lvlIdx >= 7 ? Math.round(baseHp * 1.25) : baseHp;
+        this.parasites.push({
+          id: nextPId++,
+          x: px,
+          y: py,
+          hp: scaledHp,
+          maxHp: scaledHp,
+          awake: false,
+          kind: isTick ? 'tick' : 'sludge',
+          regrowTimer: 2.5 + Math.random() * 1.5,
+          eatTimer: 1.8 + Math.random() * 1.0,
+          poisonTimer: 0,
+          poisonDps: 0,
+          hitFlash: 0,
+          pulsePhase: Math.random() * Math.PI * 2,
+          dead: false
+        });
+      }
+    }
 
     // 6. Count interior breakable blocks & mark initial border edges (strictly inside playable cavity!)
     for (let y = 0; y < h; y++) {
@@ -739,6 +1044,166 @@ export class World {
         }
       }
     }
+  }
+
+  /**
+   * Ensures EVERY playable pocket inside `interiorMask` is connected to the Nest via passages at least 3px wide
+   * (zero 1px or 2px pinch bottlenecks!), while strictly preserving the outer watertight frame (0 border leaks!).
+   */
+  private widenNarrowArtPassages(): { reachable: Uint8Array; interior: Uint8Array; dist: Int32Array } {
+    const w = this.width;
+    const h = this.height;
+    const total = w * h;
+    const cells = this.cells;
+
+    // 1. Identify exterior pixels outside the watertight outer silhouette
+    const exterior = new Uint8Array(total);
+    const q = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+    const tryExt = (x: number, y: number) => {
+      const idx = y * w + x;
+      if (exterior[idx] === 0 && cells[idx] !== CellType.HiddenArt) {
+        exterior[idx] = 1;
+        q[tail++] = idx;
+      }
+    };
+    for (let x = 0; x < w; x++) { tryExt(x, 0); tryExt(x, h - 1); }
+    for (let y = 1; y < h - 1; y++) { tryExt(0, y); tryExt(w - 1, y); }
+    while (head < tail) {
+      const idx = q[head++];
+      const x = idx % w;
+      const y = (idx / w) | 0;
+      if (x > 0) tryExt(x - 1, y);
+      if (x < w - 1) tryExt(x + 1, y);
+      if (y > 0) tryExt(x, y - 1);
+      if (y < h - 1) tryExt(x, y + 1);
+    }
+
+    // 2. Mark the sacred outer watertight shell (all HiddenArt pixels 8-adjacent to exterior — NEVER erased!)
+    const sacredArt = new Uint8Array(total);
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        if (cells[idx] !== CellType.HiddenArt) continue;
+        let touchesExt = false;
+        for (let dy = -1; dy <= 1 && !touchesExt; dy++) {
+          const nr = (y + dy) * w;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (exterior[nr + x + dx] === 1) { touchesExt = true; break; }
+          }
+        }
+        if (touchesExt) sacredArt[idx] = 1;
+      }
+    }
+
+    let interior = computeInteriorMask(cells, w, h, [{ x: this.nestX, y: this.nestY }]);
+    let reach = computeReachableWithDist(cells, w, h, [{ x: this.nestX, y: this.nestY }]);
+    const parent = new Int32Array(total);
+    const visited = new Uint8Array(total);
+    const traced = new Uint8Array(total);
+
+    for (let pass = 0; pass < 6; pass++) {
+      // Collect any 3x3-clear interior cells trapped behind a <3px pinch!
+      const trapped: number[] = [];
+      for (let y = 2; y < h - 2; y++) {
+        const row = y * w;
+        for (let x = 2; x < w - 2; x++) {
+          const idx = row + x;
+          if (interior[idx] !== 1 || reach.reachable[idx] === 1) continue;
+          let clear3 = true;
+          for (let dy = -1; dy <= 1 && clear3; dy++) {
+            const nr = (y + dy) * w;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (cells[nr + x + dx] === CellType.HiddenArt) { clear3 = false; break; }
+            }
+          }
+          if (clear3) trapped.push(idx);
+        }
+      }
+      if (trapped.length === 0) break;
+
+      // Multi-source 4-connected BFS from all reachable cells through interiorMask to find exact shortest pinch necks!
+      visited.fill(0);
+      parent.fill(-1);
+      traced.fill(0);
+      head = 0;
+      tail = 0;
+      for (let i = 0; i < total; i++) {
+        if (reach.reachable[i] === 1) {
+          visited[i] = 1;
+          q[tail++] = i;
+        }
+      }
+      while (head < tail) {
+        const idx = q[head++];
+        const x = idx % w;
+        const y = (idx / w) | 0;
+        const checkN = (nx: number, ny: number) => {
+          const nIdx = ny * w + nx;
+          if (visited[nIdx] === 0 && interior[nIdx] === 1) {
+            visited[nIdx] = 1;
+            parent[nIdx] = idx;
+            q[tail++] = nIdx;
+          }
+        };
+        if (x > 1) checkN(x - 1, y);
+        if (x < w - 2) checkN(x + 1, y);
+        if (y > 1) checkN(x, y - 1);
+        if (y < h - 2) checkN(x, y + 1);
+      }
+
+      let carved = 0;
+      const tryCarve = (cx: number, cy: number) => {
+        if (cx <= 2 || cx >= w - 3 || cy <= 2 || cy >= h - 3) return;
+        const nIdx = cy * w + cx;
+        if (cells[nIdx] === CellType.HiddenArt && sacredArt[nIdx] === 0 && exterior[nIdx] === 0) {
+          this.setBlock(nIdx, CellType.SoftSoil);
+          if (this.stats.totalArt > 0) this.stats.totalArt--;
+          carved++;
+        }
+      };
+
+      for (let ti = 0; ti < trapped.length; ti++) {
+        let cur = trapped[ti];
+        while (cur >= 0 && reach.reachable[cur] === 0 && traced[cur] === 0) {
+          traced[cur] = 1;
+          const x = cur % w;
+          const y = (cur / w) | 0;
+          // Check if this step on the corridor is pinched (<3px wide)
+          let hasArtNeighbor = false;
+          for (let dy = -1; dy <= 1 && !hasArtNeighbor; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (cells[(y + dy) * w + (x + dx)] === CellType.HiddenArt) { hasArtNeighbor = true; break; }
+            }
+          }
+          if (hasArtNeighbor) {
+            // Widen the narrow neck smoothly up to 3px (if one side is sacred outer rim, shave 2px on the opposite interior side!)
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                tryCarve(x + dx, y + dy);
+              }
+            }
+            // If still adjacent to sacred outer frame, also nudge 1 extra pixel inward away from sacred rim
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (sacredArt[(y + dy) * w + (x + dx)] === 1) {
+                  tryCarve(x - dx * 2, y - dy * 2);
+                }
+              }
+            }
+          }
+          cur = parent[cur];
+        }
+      }
+
+      if (carved === 0) break;
+      interior = computeInteriorMask(cells, w, h, [{ x: this.nestX, y: this.nestY }]);
+      reach = computeReachableWithDist(cells, w, h, [{ x: this.nestX, y: this.nestY }]);
+    }
+
+    return { reachable: reach.reachable, interior, dist: reach.dist };
   }
 
   private tryPlaceCrystal(cx: number, cy: number): boolean {
@@ -787,14 +1252,21 @@ export class World {
     const rCeil = Math.ceil(radius);
     const rSq = radius * radius;
     const innerR = radius * 0.55;
+    const innerRSq = innerR * innerR;
+    const invSpan = 1 / Math.max(1, radius - innerR);
     const w = this.width;
     const h = this.height;
     const x0 = Math.max(0, Math.floor(cx - rCeil));
     const x1 = Math.min(w - 1, Math.ceil(cx + rCeil));
     const y0 = Math.max(0, Math.floor(cy - rCeil));
     const y1 = Math.min(h - 1, Math.ceil(cy + rCeil));
+    const rev = this.revealedMask;
 
     let changed = false;
+    let cMinX = x1;
+    let cMinY = y1;
+    let cMaxX = x0;
+    let cMaxY = y0;
     for (let y = y0; y <= y1; y++) {
       const dy = y - cy;
       const dySq = dy * dy;
@@ -803,22 +1275,27 @@ export class World {
         const dx = x - cx;
         const dSq = dx * dx + dySq;
         if (dSq <= rSq) {
-          const d = Math.sqrt(dSq);
-          let val = 255;
-          if (d > innerR) {
-            const t = 1 - (d - innerR) / Math.max(1, radius - innerR);
-            val = Math.round(Math.max(0, Math.min(1, t * t)) * 255);
-          }
           const idx = row + x;
-          if (val > this.revealedMask[idx]) {
-            this.revealedMask[idx] = val;
+          const prev = rev[idx];
+          if (prev === 255) continue;
+          let val = 255;
+          if (dSq > innerRSq) {
+            const t = 1 - (Math.sqrt(dSq) - innerR) * invSpan;
+            val = t <= 0 ? 0 : (t * t * 255 + 0.5) | 0;
+          }
+          if (val > prev) {
+            rev[idx] = val;
             changed = true;
+            if (x < cMinX) cMinX = x;
+            if (y < cMinY) cMinY = y;
+            if (x > cMaxX) cMaxX = x;
+            if (y > cMaxY) cMaxY = y;
           }
         }
       }
     }
     if (changed) {
-      this.markDirtyRect(x0, y0, x1, y1);
+      this.markDirtyRect(cMinX, cMinY, cMaxX, cMaxY);
       this.visualVersion++;
     }
   }
@@ -828,7 +1305,10 @@ export class World {
       cell === CellType.SoftSoil ||
       cell === CellType.Clay ||
       cell === CellType.Stone ||
-      cell === CellType.Obsidian
+      cell === CellType.Obsidian ||
+      cell === CellType.QuartzVein ||
+      cell === CellType.CrackedBasalt ||
+      cell === CellType.MagmaObsidian
     );
   }
 
@@ -939,7 +1419,10 @@ export class World {
       artRevealed: 0,
       sporeBlasts: [],
       sugarDustHits: [],
-      cocoonHatches: []
+      cocoonHatches: [],
+      energyGeodeHits: [],
+      quartzFlashes: [],
+      outpostsCaptured: []
     };
 
     const rCeil = Math.ceil(radius);
@@ -1009,6 +1492,7 @@ export class World {
 
     if (revealedNewTunnel) {
       this.revealCircle(cx, cy, this.revealRadius);
+      this.checkOutpostAndParasiteProximity(cx, cy, result);
     }
     if (result.dugCount > 0 || result.damagedCount > 0 || result.artRevealed > 0 || result.sugarHit) {
       this.markDirtyRect(cx - rCeil - 2, cy - rCeil - 2, cx + rCeil + 2, cy + rCeil + 2);
@@ -1068,23 +1552,20 @@ export class World {
       artRevealed: 0,
       sporeBlasts: [],
       sugarDustHits: [],
-      cocoonHatches: []
+      cocoonHatches: [],
+      energyGeodeHits: [],
+      quartzFlashes: [],
+      outpostsCaptured: []
     };
     if (this.poisonEntries.size === 0) return result;
 
     const w = this.width;
     let changed = false;
-    let pMinX = w;
-    let pMinY = this.height;
-    let pMaxX = -1;
-    let pMaxY = -1;
+    // Mark each changed poisoned pixel's OWN 64x64 tile directly (NEVER merge scattered Scouts across a 2080x1360 map into one giant rect!)
     const trackP = (idx: number) => {
       const px = idx % w;
       const py = (idx / w) | 0;
-      if (px < pMinX) pMinX = px;
-      if (py < pMinY) pMinY = py;
-      if (px > pMaxX) pMaxX = px;
-      if (py > pMaxY) pMaxY = py;
+      this.markDirtyRect(px - 1, py - 1, px + 1, py + 1);
     };
 
     for (const [idx, entry] of this.poisonEntries) {
@@ -1116,6 +1597,7 @@ export class World {
           this.poisonMask[idx] = 0;
           this.breakCellByType(x, y, cell, result);
           this.revealCircle(x, y, this.revealRadius);
+          this.checkOutpostAndParasiteProximity(x, y, result);
           trackP(idx);
           changed = true;
           continue;
@@ -1131,7 +1613,6 @@ export class World {
     }
 
     if (changed) {
-      if (pMaxX >= 0) this.markDirtyRect(pMinX - 2, pMinY - 2, pMaxX + 2, pMaxY + 2);
       this.visualVersion++;
     }
     return result;
@@ -1148,6 +1629,18 @@ export class World {
       this.breakSugarDustCluster(x, y, result);
     } else if (cell === CellType.AncientCocoon) {
       this.breakCocoonCluster(x, y, result);
+    } else if (cell === CellType.EnergyGeode) {
+      this.breakEnergyGeodeCluster(x, y, result);
+    } else if (cell === CellType.QuartzVein) {
+      this.destroyCell(x, y, result);
+      this.revealCircle(x, y, this.revealRadius + 24);
+      result.quartzFlashes.push({ x, y });
+    } else if (cell === CellType.CrackedBasalt) {
+      this.destroyCell(x, y, result);
+      this.fractureNeighbors(x, y, 10, false, result);
+    } else if (cell === CellType.MagmaObsidian) {
+      this.destroyCell(x, y, result);
+      this.fractureNeighbors(x, y, 14, true, result);
     } else {
       this.destroyCell(x, y, result);
     }
@@ -1219,42 +1712,47 @@ export class World {
   private breakSporeCluster(sx: number, sy: number, result: DigResult) {
     if (!this.clearCluster(sx, sy, CellType.ExplosiveSpore, result)) return;
     result.sporeBlasts.push({ x: sx, y: sy });
-
-    // Organic cavern blast (radius ~9.2px) strictly contained inside interiorMask & blocked by HiddenArt walls!
-    const blastR = 9.2;
-    const rCeil = Math.ceil(blastR);
-    for (let dy = -rCeil; dy <= rCeil; dy++) {
-      for (let dx = -rCeil; dx <= rCeil; dx++) {
-        const x = sx + dx;
-        const y = sy + dy;
-        if (!this.inBounds(x, y)) continue;
-        const idx = y * this.width + x;
-        const jitter = (this.noise[idx] / 255) * 2.1;
-        if (Math.hypot(dx, dy) + jitter > blastR) continue;
-        const c = this.cells[idx] as CellType;
-        if (c === CellType.Empty) continue;
-        if (c !== CellType.HiddenArt && this.interiorMask[idx] !== 1) continue;
-        if (this.hasArtBetween(sx, sy, x, y)) continue;
-        if (c === CellType.HiddenArt) {
-          if (!this.artExposed[idx]) {
-            this.artExposed[idx] = 1;
-            this.stats.revealedArt++;
-            result.artRevealed++;
+    if (this.sporeChainDepth >= 3) return;
+    this.sporeChainDepth++;
+    try {
+      // Organic cavern blast (radius ~9.2px, or +45% wider with Chain Spores Blessing!)
+      const blastR = this.sporeChainActive ? 13.3 : 9.2;
+      const rCeil = Math.ceil(blastR);
+      for (let dy = -rCeil; dy <= rCeil; dy++) {
+        for (let dx = -rCeil; dx <= rCeil; dx++) {
+          const x = sx + dx;
+          const y = sy + dy;
+          if (!this.inBounds(x, y)) continue;
+          const idx = y * this.width + x;
+          const jitter = (this.noise[idx] / 255) * 2.1;
+          if (Math.hypot(dx, dy) + jitter > blastR) continue;
+          const c = this.cells[idx] as CellType;
+          if (c === CellType.Empty) continue;
+          if (c !== CellType.HiddenArt && this.interiorMask[idx] !== 1) continue;
+          if (this.hasArtBetween(sx, sy, x, y)) continue;
+          if (c === CellType.HiddenArt) {
+            if (!this.artExposed[idx]) {
+              this.artExposed[idx] = 1;
+              this.stats.revealedArt++;
+              result.artRevealed++;
+            }
+            continue;
           }
-          continue;
-        }
-        if (c === CellType.Sugar) {
-          this.exposeSugarChamber();
-          if (!this.stats.sugarFound) {
-            this.stats.sugarFound = true;
-            result.sugarHit = true;
+          if (c === CellType.Sugar) {
+            this.exposeSugarChamber();
+            if (!this.stats.sugarFound) {
+              this.stats.sugarFound = true;
+              result.sugarHit = true;
+            }
+            continue;
           }
-          continue;
+          this.breakCellByType(x, y, c, result);
         }
-        this.breakCellByType(x, y, c, result);
       }
+      this.revealCircle(sx, sy, this.revealRadius + 10);
+    } finally {
+      this.sporeChainDepth--;
     }
-    this.revealCircle(sx, sy, this.revealRadius + 10);
   }
 
   private breakSugarDustCluster(sx: number, sy: number, result: DigResult) {
@@ -1267,6 +1765,250 @@ export class World {
     if (this.clearCluster(sx, sy, CellType.AncientCocoon, result)) {
       result.cocoonHatches.push({ x: sx, y: sy });
     }
+  }
+
+  private breakEnergyGeodeCluster(sx: number, sy: number, result: DigResult) {
+    if (this.clearCluster(sx, sy, CellType.EnergyGeode, result)) {
+      result.energyGeodeHits.push({ x: sx, y: sy });
+    }
+  }
+
+  /** Cracked Basalt / Magma Obsidian shatter effect: damages adjacent breakable blocks without chain-looping */
+  private fractureNeighbors(cx: number, cy: number, dmg: number, includeDiagonals: boolean, result: DigResult) {
+    const dirs: [number, number][] = includeDiagonals
+      ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+      : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const w = this.width;
+    for (let i = 0; i < dirs.length; i++) {
+      const nx = cx + dirs[i][0];
+      const ny = cy + dirs[i][1];
+      if (!this.inBounds(nx, ny)) continue;
+      const idx = ny * w + nx;
+      if (this.interiorMask[idx] !== 1) continue;
+      const c = this.cells[idx] as CellType;
+      if (!this.isTerrain(c)) continue;
+      const dealt = Math.min(this.hp[idx], dmg);
+      result.damageDealt += dealt;
+      if (this.hp[idx] > dmg) {
+        this.hp[idx] -= dmg;
+        result.damagedCount++;
+      } else {
+        this.destroyCell(nx, ny, result);
+      }
+    }
+  }
+
+  /** Wakes sleeping parasites & captures dormant Subterranean Outposts when tunnels reach them! */
+  checkOutpostAndParasiteProximity(cx: number, cy: number, result?: DigResult) {
+    for (let i = 0; i < this.parasites.length; i++) {
+      const p = this.parasites[i];
+      if (p.dead || p.awake) continue;
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      if (dx * dx + dy * dy <= 7.5 * 7.5) {
+        p.awake = true;
+        this.revealCircle(p.x, p.y, 18);
+        if (result) {
+          if (!result.parasitesAwakened) result.parasitesAwakened = [];
+          result.parasitesAwakened.push({ x: p.x, y: p.y });
+        }
+      }
+    }
+    for (let i = 0; i < this.outposts.length; i++) {
+      const o = this.outposts[i];
+      if (o.captured) continue;
+      const dx = o.x - cx;
+      const dy = o.y - cy;
+      if (dx * dx + dy * dy <= 8.5 * 8.5) {
+        o.captured = true;
+        // Carve a neat welcoming chamber around the newly captured Subterranean Outpost!
+        const r = 6.5;
+        const rCeil = Math.ceil(r);
+        for (let oy = -rCeil; oy <= rCeil; oy++) {
+          for (let ox = -rCeil; ox <= rCeil; ox++) {
+            if (ox * ox + oy * oy > r * r) continue;
+            const tx = o.x + ox;
+            const ty = o.y + oy;
+            if (!this.inBounds(tx, ty)) continue;
+            const idx = ty * this.width + tx;
+            if (this.interiorMask[idx] !== 1) continue;
+            const c = this.cells[idx] as CellType;
+            if (c === CellType.Empty || c === CellType.HiddenArt || c === CellType.Sugar || c === CellType.Artifact) continue;
+            if (this.hasArtBetween(o.x, o.y, tx, ty)) continue;
+            if (result) {
+              this.breakCellByType(tx, ty, c, result);
+            } else {
+              this.cells[idx] = CellType.Empty;
+              this.hp[idx] = 0;
+              this.maxHp[idx] = 0;
+              this.isEdge[idx] = 0;
+              if (this.isTerrain(c)) this.stats.dugBreakable++;
+            }
+          }
+        }
+        this.revealCircle(o.x, o.y, this.revealRadius + 16);
+        this.markDirtyRect(o.x - 10, o.y - 10, o.x + 10, o.y + 10);
+        this.visualVersion++;
+        if (result) result.outpostsCaptured.push(o);
+      }
+    }
+  }
+
+  /** Awake parasites slowly refill nearby empty tunnels with Soft Soil (never blocking Nest, Outposts, Sugar, or Art!) */
+  regrowSoilNear(cx: number, cy: number, maxCells = 2): number {
+    if (this.stats.mapCleared) return 0;
+    const w = this.width;
+    let regrown = 0;
+    for (let attempt = 0; attempt < 22 && regrown < maxCells; attempt++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 2.0 + Math.random() * 6.5;
+      const rx = Math.round(cx + Math.cos(ang) * dist);
+      const ry = Math.round(cy + Math.sin(ang) * dist);
+      if (!this.inBounds(rx, ry)) continue;
+      if (Math.hypot(rx - this.nestX, ry - this.nestY) < 12) continue;
+      if (Math.hypot(rx - this.sugarX, ry - this.sugarY) < 8) continue;
+      if (this.outposts.some((o) => Math.hypot(o.x - rx, o.y - ry) < 10)) continue;
+      const idx = ry * w + rx;
+      if (this.interiorMask[idx] !== 1 || this.cells[idx] !== CellType.Empty) continue;
+      if (this.hasArtBetween(cx, cy, rx, ry)) continue;
+      this.setBlock(idx, CellType.SoftSoil);
+      this.isEdge[idx] = 1;
+      if (this.stats.dugBreakable > 0) this.stats.dugBreakable--;
+      this.markDirtyRect(rx - 2, ry - 2, rx + 2, ry + 2);
+      regrown++;
+    }
+    if (regrown > 0) this.visualVersion++;
+    return regrown;
+  }
+
+  /** Maintains a BFS Flow-Field routing ants cleanly AROUND HiddenArt walls to the active Beacon! */
+  updateBeaconFlowField(beacon: PheromoneBeacon | null, dt: number) {
+    if (!beacon) {
+      this.beaconFlowField = null;
+      this.beaconFlowKey = '';
+      this.beaconFlowRefreshAccum = 0;
+      return;
+    }
+    const key = `${Math.round(beacon.x)},${Math.round(beacon.y)}`;
+    this.beaconFlowRefreshAccum += dt;
+    if (!this.beaconFlowField || this.beaconFlowKey !== key || this.beaconFlowRefreshAccum >= 3.5) {
+      this.beaconFlowField = computeBeaconFlowField(
+        this.cells,
+        this.interiorMask,
+        this.width,
+        this.height,
+        beacon.x,
+        beacon.y
+      );
+      this.beaconFlowKey = key;
+      this.beaconFlowRefreshAccum = 0;
+    }
+  }
+
+  sampleBeaconAngle(x: number, y: number): number | null {
+    if (!this.beaconFlowField) return null;
+    return sampleBeaconFlowAngle(this.beaconFlowField, x, y);
+  }
+
+  /** Blessing "Crystal Magnet": locks onto ONE revealed Skill Crystal near tunnels, highlights ONLY it, and fractures it 50% faster (every 1.7s)! */
+  tickCrystalMagnet(dt: number): DigResult | null {
+    const w = this.width;
+    // Validate existing locked target crystal
+    if (this.magnetTargetCoord) {
+      const idx = this.magnetTargetCoord.y * w + this.magnetTargetCoord.x;
+      if (this.cells[idx] !== CellType.SkillCrystal || this.revealedMask[idx] < 200 || this.interiorMask[idx] !== 1) {
+        this.magnetTargetCoord = null;
+      }
+    }
+    // Acquire a new single target crystal if none is locked yet
+    if (!this.magnetTargetCoord) {
+      for (let i = this.crystalCoords.length - 1; i >= 0; i--) {
+        const pt = this.crystalCoords[i];
+        const idx = pt.y * w + pt.x;
+        if (this.cells[idx] !== CellType.SkillCrystal) {
+          this.crystalCoords.splice(i, 1);
+          continue;
+        }
+        if (this.revealedMask[idx] >= 200 && this.interiorMask[idx] === 1) {
+          this.magnetTargetCoord = { x: pt.x, y: pt.y };
+          break;
+        }
+      }
+    }
+    if (!this.magnetTargetCoord) return null;
+
+    this.magnetAccum += dt;
+    if (this.magnetAccum < 1.7) return null;
+    this.magnetAccum = 0;
+
+    const target = this.magnetTargetCoord;
+    const res = this.dig(target.x, target.y, 1.1, 1, target.x, target.y);
+    if (this.cells[target.y * w + target.x] !== CellType.SkillCrystal) {
+      this.magnetTargetCoord = null;
+    }
+    return res;
+  }
+
+  /** Blessing "Crystal Echo": reveals the nearest still-hidden Skill Crystal through the fog! */
+  revealNearestHiddenCrystal(): { x: number; y: number } | null {
+    const w = this.width;
+    let best: { x: number; y: number } | null = null;
+    let bestDistSq = Infinity;
+    for (let i = this.crystalCoords.length - 1; i >= 0; i--) {
+      const pt = this.crystalCoords[i];
+      const idx = pt.y * w + pt.x;
+      if (this.cells[idx] !== CellType.SkillCrystal) {
+        this.crystalCoords.splice(i, 1);
+        continue;
+      }
+      if (this.revealedMask[idx] >= 180) continue;
+      const dx = pt.x - this.nestX;
+      const dy = pt.y - this.nestY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = pt;
+      }
+    }
+    if (best) {
+      this.revealCircle(best.x, best.y, 18);
+      this.visualVersion++;
+    }
+    return best;
+  }
+
+  /** Finds up to `count` nearest breakable terrain blocks with clear line-of-sight (used by Evolved Scout Acid Globules!) */
+  findNearestBreakables(cx: number, cy: number, maxR: number, count: number): { x: number; y: number }[] {
+    const found: { x: number; y: number }[] = [];
+    const w = this.width;
+    const minSepSq = 3.5 * 3.5;
+    for (let r = 3; r <= maxR && found.length < count; r += 3) {
+      const samples = Math.min(20, Math.max(10, Math.round(r * 1.4)));
+      const offset = Math.random() * Math.PI * 2;
+      for (let i = 0; i < samples && found.length < count; i++) {
+        const a = offset + (i / samples) * Math.PI * 2;
+        const tx = Math.round(cx + Math.cos(a) * r);
+        const ty = Math.round(cy + Math.sin(a) * r);
+        if (!this.inBounds(tx, ty)) continue;
+        const idx = ty * w + tx;
+        if (this.interiorMask[idx] !== 1) continue;
+        const c = this.cells[idx] as CellType;
+        if (c === CellType.Empty || c === CellType.HiddenArt || c === CellType.Sugar) continue;
+        let tooClose = false;
+        for (let k = 0; k < found.length; k++) {
+          const dx = found[k].x - tx;
+          const dy = found[k].y - ty;
+          if (dx * dx + dy * dy < minSepSq) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+        if (this.hasArtBetween(cx, cy, tx, ty)) continue;
+        found.push({ x: tx, y: ty });
+      }
+    }
+    return found;
   }
 
   /** Immediately illuminates a generous scenic chamber around Sugar so close-up zoom is never dark! */
@@ -1391,6 +2133,7 @@ export class World {
 
     this.stats.mapCleared = true;
     this.cleanupSpots = [];
+    for (const p of this.parasites) p.dead = true;
     this.poisonEntries.clear();
     this.poisonMask.fill(0);
     this.isEdge.fill(0);

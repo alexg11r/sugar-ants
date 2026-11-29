@@ -209,6 +209,122 @@ function drawPolyline(
   }
 }
 
+/** Filled crisp pixel disk for sculpted relief, bone joints & watertight corners */
+function drawThickDisk(mask: Uint8Array, w: number, h: number, cx: number, cy: number, r: number) {
+  const rCeil = Math.ceil(r);
+  const rSq = r * r;
+  const icx = Math.round(cx);
+  const icy = Math.round(cy);
+  for (let dy = -rCeil; dy <= rCeil; dy++) {
+    for (let dx = -rCeil; dx <= rCeil; dx++) {
+      if (dx * dx + dy * dy <= rSq) {
+        px(mask, w, h, icx + dx, icy + dy);
+      }
+    }
+  }
+}
+
+/** Tapered sculptural pixel stroke (variable radius r0 -> r1 for organic relief, ribs, roots & armor!) */
+function drawThickLine(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  r0: number,
+  r1 = r0
+) {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(dist * 1.35));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = x0 + (x1 - x0) * t;
+    const y = y0 + (y1 - y0) * t;
+    const r = r0 + (r1 - r0) * t;
+    if (r <= 0.75) {
+      px(mask, w, h, x, y);
+    } else {
+      drawThickDisk(mask, w, h, x, y, r);
+    }
+  }
+}
+
+/** Tapered sculptural cubic Bezier curve for thick relief artwork (ribs, horns, flames, alien crests!) */
+function drawThickBezier(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  cx0: number,
+  cy0: number,
+  cx1: number,
+  cy1: number,
+  x1: number,
+  y1: number,
+  r0: number,
+  r1 = r0
+) {
+  const approxLen =
+    Math.hypot(cx0 - x0, cy0 - y0) +
+    Math.hypot(cx1 - cx0, cy1 - cy0) +
+    Math.hypot(x1 - cx1, y1 - cy1);
+  const steps = Math.max(20, Math.ceil(approxLen * 1.4));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const mt = 1 - t;
+    const bx = mt * mt * mt * x0 + 3 * mt * mt * t * cx0 + 3 * mt * t * t * cx1 + t * t * t * x1;
+    const by = mt * mt * mt * y0 + 3 * mt * mt * t * cy0 + 3 * mt * t * t * cy1 + t * t * t * y1;
+    const r = r0 + (r1 - r0) * t;
+    if (r <= 0.75) px(mask, w, h, bx, by);
+    else drawThickDisk(mask, w, h, bx, by, r);
+  }
+}
+
+/** Mirrored tapered sculptural Bezier around cx */
+function drawMirrorThickBezier(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  cx: number,
+  x0: number,
+  y0: number,
+  c0x: number,
+  c0y: number,
+  c1x: number,
+  c1y: number,
+  x1: number,
+  y1: number,
+  r0: number,
+  r1 = r0
+) {
+  drawThickBezier(mask, w, h, cx + x0, y0, cx + c0x, c0y, cx + c1x, c1y, cx + x1, y1, r0, r1);
+  drawThickBezier(mask, w, h, cx - x0, y0, cx - c0x, c0y, cx - c1x, c1y, cx - x1, y1, r0, r1);
+}
+
+/** 100% 4-connected watertight sculpted outer polygon boundary with optional rocky bevel variation! */
+function drawWatertightFrame(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  pts: [number, number][],
+  baseRadius = 2.0,
+  sculptRidge = false
+) {
+  if (pts.length < 3) return;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    const rA = sculptRidge ? baseRadius + (i % 3) * 0.55 : baseRadius;
+    const rB = sculptRidge ? baseRadius + ((i + 1) % 3) * 0.55 : baseRadius;
+    drawThickLine(mask, w, h, x0, y0, x1, y1, Math.max(1.35, rA), Math.max(1.35, rB));
+    // Extra 4-connected bold seal pass guarantees zero diagonal pixel gaps at any angle!
+    drawCrispLine(mask, w, h, x0, y0, x1, y1, true);
+  }
+}
+
 /** Tiny crisp 4-point sparkle star */
 function drawStar(mask: Uint8Array, w: number, h: number, cx: number, cy: number, r = 3) {
   drawCrispLine(mask, w, h, cx - r, cy, cx + r, cy);
@@ -221,8 +337,8 @@ function drawStar(mask: Uint8Array, w: number, h: number, cx: number, cy: number
   }
 }
 
-/** Delicate notched outer medallion frame with wide interior sanctuary (100% 4-connected watertight at any map scale!) */
-function drawNotchedMedallion(
+/** Legacy notched outer medallion helper (retained for reference; all 10 maps now use custom non-oval silhouettes!) */
+export function drawNotchedMedallion(
   mask: Uint8Array,
   w: number,
   h: number,
@@ -301,154 +417,170 @@ function generatePrismArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 440, h / 280);
 
-  // LAYER 4: Grand notched outer medallion
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.445, h * 0.445, true, false);
+  // LAYER 4: Non-oval Sculpted Emerald Cut-Prism & Cathedral Lantern Silhouette!
+  const hw = w * 0.452;
+  const hh = h * 0.448;
+  const prismPts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.24, cy - hh * 0.88],
+    [cx + hw * 0.56, cy - hh * 0.96],
+    [cx + hw * 0.82, cy - hh * 0.72],
+    [cx + hw * 0.96, cy - hh * 0.34],
+    [cx + hw * 1.0, cy],
+    [cx + hw * 0.94, cy + hh * 0.38],
+    [cx + hw * 0.78, cy + hh * 0.76],
+    [cx + hw * 0.44, cy + hh * 0.92],
+    [cx + hw * 0.16, cy + hh * 0.90],
+    [cx, cy + hh * 1.0],
+    [cx - hw * 0.16, cy + hh * 0.90],
+    [cx - hw * 0.44, cy + hh * 0.92],
+    [cx - hw * 0.78, cy + hh * 0.76],
+    [cx - hw * 0.94, cy + hh * 0.38],
+    [cx - hw * 1.0, cy],
+    [cx - hw * 0.96, cy - hh * 0.34],
+    [cx - hw * 0.82, cy - hh * 0.72],
+    [cx - hw * 0.56, cy - hh * 0.96],
+    [cx - hw * 0.24, cy - hh * 0.88]
+  ];
+  drawWatertightFrame(mask, w, h, prismPts, 2.0 * s, true);
+  // Sculpted emerald crystal corner finials tucked cleanly inside the prism facets
+  for (const side of [-1, 1]) {
+    drawThickLine(mask, w, h, cx + side * hw * 0.82, cy - hh * 0.72, cx + side * hw * 0.72, cy - hh * 0.56, 1.8 * s, 0.9 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.78, cy + hh * 0.76, cx + side * hw * 0.68, cy + hh * 0.60, 1.8 * s, 0.9 * s);
+  }
+  drawThickLine(mask, w, h, cx, cy - hh * 0.98, cx, cy - hh * 0.84, 1.8 * s, 0.9 * s);
+  drawThickLine(mask, w, h, cx, cy + hh * 0.98, cx, cy + hh * 0.84, 1.8 * s, 0.9 * s);
 
   // LAYER 1 (Immediate Center Discovery — right above & below nest!):
-  // Dotted silk thread hanging down to a delicate antique key (cleanly above nest!)
-  drawDottedLine(mask, w, h, cx, cy - 66 * s, cx, cy - 30 * s, 3.2 * s);
-  drawArc(mask, w, h, cx, cy - 25 * s, 5 * s, 5 * s, 0, Math.PI * 2, true);
-  drawCrispLine(mask, w, h, cx, cy - 20 * s, cx, cy - 11.5 * s, true);
-  drawCrispLine(mask, w, h, cx, cy - 15.5 * s, cx + 4.5 * s, cy - 15.5 * s);
-  drawCrispLine(mask, w, h, cx, cy - 12.5 * s, cx + 3.5 * s, cy - 12.5 * s);
+  // Dotted silk thread hanging down to a sculpted antique key (cleanly above nest!)
+  drawDottedLine(mask, w, h, cx, cy - 64 * s, cx, cy - 34 * s, 3.8 * s);
+  drawArc(mask, w, h, cx, cy - 26 * s, 5.5 * s, 5.5 * s, 0, Math.PI * 2, true);
+  drawThickLine(mask, w, h, cx, cy - 20 * s, cx, cy - 13 * s, 1.2 * s, 1.0 * s);
+  drawCrispLine(mask, w, h, cx, cy - 16.5 * s, cx + 5 * s, cy - 16.5 * s);
+  drawCrispLine(mask, w, h, cx, cy - 13.5 * s, cx + 3.8 * s, cy - 13.5 * s);
 
-  // Faceted glowing prism-heart right below the nest!
-  drawPolyline(
-    mask,
-    w,
-    h,
-    [
-      [cx, cy + 16 * s],
-      [cx + 14 * s, cy + 31 * s],
-      [cx, cy + 50 * s],
-      [cx - 14 * s, cy + 31 * s]
-    ],
-    true,
-    true
-  );
-  // Crisp inner prism facets
-  drawCrispLine(mask, w, h, cx - 14 * s, cy + 31 * s, cx + 14 * s, cy + 31 * s);
-  drawCrispLine(mask, w, h, cx, cy + 16 * s, cx - 5 * s, cy + 31 * s);
-  drawCrispLine(mask, w, h, cx, cy + 16 * s, cx + 5 * s, cy + 31 * s);
-  drawCrispLine(mask, w, h, cx - 5 * s, cy + 31 * s, cx, cy + 50 * s);
-  drawCrispLine(mask, w, h, cx + 5 * s, cy + 31 * s, cx, cy + 50 * s);
+  // Sculpted glowing faceted prism-heart right below the nest!
+  drawThickLine(mask, w, h, cx, cy + 16 * s, cx + 15 * s, cy + 32 * s, 1.6 * s, 1.3 * s);
+  drawThickLine(mask, w, h, cx + 15 * s, cy + 32 * s, cx, cy + 52 * s, 1.3 * s, 1.6 * s);
+  drawThickLine(mask, w, h, cx, cy + 52 * s, cx - 15 * s, cy + 32 * s, 1.6 * s, 1.3 * s);
+  drawThickLine(mask, w, h, cx - 15 * s, cy + 32 * s, cx, cy + 16 * s, 1.3 * s, 1.6 * s);
+  drawThickDisk(mask, w, h, cx, cy + 32 * s, 2.2 * s);
+  drawCrispLine(mask, w, h, cx - 12 * s, cy + 32 * s, cx + 12 * s, cy + 32 * s);
+  drawCrispLine(mask, w, h, cx, cy + 20 * s, cx, cy + 48 * s);
 
-  // LAYER 2 (Inner Lantern Chamber — with WIDE OPEN gateways at top & bottom!):
-  // Left & right lantern glass curves
-  drawMirrorBezier(
+  // LAYER 2 (Inner Lantern Chamber — with WIDE OPEN gateways at top, sides & bottom!):
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    18 * s, cy - 56 * s,
-    46 * s, cy - 34 * s,
-    48 * s, cy + 34 * s,
-    16 * s, cy + 62 * s,
-    true
+    20 * s, cy - 56 * s,
+    48 * s, cy - 34 * s,
+    50 * s, cy + 34 * s,
+    18 * s, cy + 62 * s,
+    2.1 * s, 1.5 * s
   );
-  // Ornate upper crown cap of the moth/lantern (open below so ants exit easily!)
-  drawMirrorBezier(
+  // Ornate sculpted upper crown cap of the moth/lantern (wide open passages!)
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    0, cy - 92 * s,
-    12 * s, cy - 84 * s,
-    16 * s, cy - 72 * s,
-    10 * s, cy - 64 * s,
-    true
+    0, cy - 90 * s,
+    13 * s, cy - 82 * s,
+    17 * s, cy - 71 * s,
+    11 * s, cy - 64 * s,
+    1.7 * s, 1.1 * s
   );
-  // Feathered Luna-Moth antennae curving gracefully at top!
-  drawMirrorBezier(
+  // Sculpted feathered Luna-Moth antennae curving gracefully at top!
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    9 * s, cy - 74 * s,
-    24 * s, cy - 98 * s,
-    48 * s, cy - 102 * s,
-    60 * s, cy - 86 * s,
-    false
+    10 * s, cy - 74 * s,
+    25 * s, cy - 96 * s,
+    48 * s, cy - 98 * s,
+    58 * s, cy - 84 * s,
+    1.3 * s, 0.8 * s
   );
-  for (let i = 1; i <= 5; i++) {
-    const t = i / 6;
-    const ax = 12 * s + t * 44 * s;
-    const ay = cy - (78 + Math.sin(t * Math.PI) * 19) * s;
-    drawCrispLine(mask, w, h, cx + ax, ay, cx + ax + 4 * s, ay - 6 * s);
-    drawCrispLine(mask, w, h, cx - ax, ay, cx - ax - 4 * s, ay - 6 * s);
+  for (let i = 1; i <= 4; i++) {
+    const t = i / 5;
+    const ax = 15 * s + t * 40 * s;
+    const ay = cy - (78 + Math.sin(t * Math.PI) * 16) * s;
+    drawThickLine(mask, w, h, cx + ax, ay, cx + ax + 4 * s, ay - 6 * s, 0.9 * s, 0.6 * s);
+    drawThickLine(mask, w, h, cx - ax, ay, cx - ax - 4 * s, ay - 6 * s, 0.9 * s, 0.6 * s);
   }
 
-  // LAYER 3 (Epic Outer Reveal — Giant Sweeping Luna-Moth Wings!):
-  // Upper sweeping forewings (open passage between body & wing root!)
-  drawMirrorBezier(
+  // LAYER 3 (Epic Outer Reveal — Sculpted Sweeping Luna-Moth Wings!):
+  // Upper sweeping forewings (wide >=10px open passage between body & wing root!)
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    40 * s, cy - 42 * s,
-    84 * s, cy - 96 * s,
-    144 * s, cy - 78 * s,
-    158 * s, cy - 26 * s,
-    true
+    46 * s, cy - 42 * s,
+    88 * s, cy - 94 * s,
+    144 * s, cy - 76 * s,
+    158 * s, cy - 24 * s,
+    2.5 * s, 1.5 * s
   );
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    158 * s, cy - 26 * s,
+    158 * s, cy - 24 * s,
     146 * s, cy + 8 * s,
-    96 * s, cy + 12 * s,
-    54 * s, cy + 4 * s,
-    true
+    98 * s, cy + 12 * s,
+    60 * s, cy + 4 * s,
+    1.6 * s, 2.0 * s
   );
-  // Delicate interior wing veins radiating outward
-  drawMirrorBezier(mask, w, h, cx, 56 * s, cy - 26 * s, 94 * s, cy - 58 * s, 124 * s, cy - 50 * s, 146 * s, cy - 24 * s);
-  drawMirrorBezier(mask, w, h, cx, 56 * s, cy - 12 * s, 96 * s, cy - 24 * s, 120 * s, cy - 16 * s, 144 * s, cy - 8 * s);
-  // Wing eyespots (double crescent ocelli!)
+  // Sculpted interior wing veins radiating outward (generous spacing >=8px!)
+  drawMirrorBezier(mask, w, h, cx, 62 * s, cy - 24 * s, 96 * s, cy - 56 * s, 124 * s, cy - 48 * s, 144 * s, cy - 22 * s, false);
+  drawMirrorBezier(mask, w, h, cx, 62 * s, cy - 8 * s, 98 * s, cy - 20 * s, 122 * s, cy - 14 * s, 142 * s, cy - 6 * s, false);
+  // Sculpted wing eyespots (double crescent ocelli!)
   for (const dir of [-1, 1]) {
-    const ex = cx + dir * 102 * s;
-    const ey = cy - 30 * s;
-    drawArc(mask, w, h, ex, ey, 14 * s, 10 * s, 0, Math.PI * 2);
-    drawArc(mask, w, h, ex + dir * 2 * s, ey, 6 * s, 5 * s, 0, Math.PI * 2);
-    // Tiny sparkle inside eyespot
-    px(mask, w, h, ex - dir * 3 * s, ey - 2 * s);
+    const ex = cx + dir * 104 * s;
+    const ey = cy - 28 * s;
+    drawArc(mask, w, h, ex, ey, 14 * s, 10 * s, 0, Math.PI * 2, true);
+    drawThickDisk(mask, w, h, ex + dir * 2 * s, ey, 3.2 * s);
   }
 
-  // Lower swallowtail hindwings with flowing curled ribbon tails!
-  drawMirrorBezier(
+  // Lower swallowtail hindwings with sculpted flowing ribbon tails!
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    50 * s, cy + 16 * s,
-    112 * s, cy + 20 * s,
-    132 * s, cy + 54 * s,
-    92 * s, cy + 84 * s,
-    true
+    56 * s, cy + 18 * s,
+    112 * s, cy + 22 * s,
+    130 * s, cy + 54 * s,
+    92 * s, cy + 82 * s,
+    2.2 * s, 1.4 * s
   );
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    92 * s, cy + 84 * s,
-    72 * s, cy + 98 * s,
-    60 * s, cy + 92 * s,
-    68 * s, cy + 72 * s,
-    true
+    92 * s, cy + 82 * s,
+    74 * s, cy + 94 * s,
+    62 * s, cy + 88 * s,
+    68 * s, cy + 70 * s,
+    1.4 * s, 1.3 * s
   );
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    68 * s, cy + 72 * s,
-    54 * s, cy + 68 * s,
-    40 * s, cy + 62 * s,
-    34 * s, cy + 46 * s,
-    true
+    68 * s, cy + 70 * s,
+    54 * s, cy + 66 * s,
+    42 * s, cy + 58 * s,
+    36 * s, cy + 44 * s,
+    1.3 * s, 1.6 * s
   );
   // Dotted starlight trails drifting below the swallowtails
-  drawDottedLine(mask, w, h, cx - 72 * s, cy + 94 * s, cx - 54 * s, cy + 108 * s, 3.6 * s);
-  drawDottedLine(mask, w, h, cx + 72 * s, cy + 94 * s, cx + 54 * s, cy + 108 * s, 3.6 * s);
+  drawDottedLine(mask, w, h, cx - 72 * s, cy + 94 * s, cx - 56 * s, cy + 106 * s, 4.0 * s);
+  drawDottedLine(mask, w, h, cx + 72 * s, cy + 94 * s, cx + 56 * s, cy + 106 * s, 4.0 * s);
 
   // Subtle celestial stars in outer flanks
   drawStar(mask, w, h, cx - 142 * s, cy - 68 * s, 4);
   drawStar(mask, w, h, cx + 142 * s, cy - 68 * s, 4);
-  drawStar(mask, w, h, cx - 140 * s, cy + 52 * s, 3);
-  drawStar(mask, w, h, cx + 140 * s, cy + 52 * s, 3);
-  drawStar(mask, w, h, cx - 86 * s, cy - 86 * s, 3);
-  drawStar(mask, w, h, cx + 86 * s, cy - 86 * s, 3);
+  drawStar(mask, w, h, cx - 138 * s, cy + 52 * s, 3);
+  drawStar(mask, w, h, cx + 138 * s, cy + 52 * s, 3);
+  drawStar(mask, w, h, cx - 86 * s, cy - 84 * s, 3);
+  drawStar(mask, w, h, cx + 86 * s, cy - 84 * s, 3);
 
   // Guarantee central nest chamber is 100% open & clean
-  eraseCircle(mask, w, h, cx, cy, 11 * s);
+  eraseCircle(mask, w, h, cx, cy, 12 * s);
   return mask;
 }
 
 /* =========================================================
-   LEVEL 2: «Спиральная Галактика» — Космический Кит и Астролябия
-   Unfolds outward from center:
-   1) Suspended crescent moon & compass star right beside nest
-   2) Dotted planetary orbits & open astrolabe arcs
-   3) Giant graceful Cosmic Whale curling around the entire galaxy with ribbed belly & flukes
-   4) Outer celestial medallion + tiny rocket & ringed Saturn
+   LEVEL 2: «Спиральная Галактика» — Sculpted Celestial Astrolabe & Cosmic Whale
+   Non-oval 8-point celestial star-astrolabe frame with sculptural beveled relief:
+   1) Crescent Moon & 4-point Compass Star right beside the starting Nest
+   2) Sculpted double-ringed Astrolabe gates & Ringed Saturn
+   3) Thick sculptural Cosmic Whale curving gracefully through multi-arm spiral stardust
+   4) Watertight non-oval 8-point Star-Astrolabe celestial silhouette
    ========================================================= */
 function generateGalaxyArt(w: number, h: number): Uint8Array {
   const mask = new Uint8Array(w * h);
@@ -456,132 +588,185 @@ function generateGalaxyArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 440, h / 280);
 
-  // LAYER 4: Outer celestial medallion with top & bottom solstice notches
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.45, h * 0.445, true, true);
+  // LAYER 4: Bold non-oval watertight Celestial Star-Astrolabe Silhouette!
+  const outerRx = w * 0.455;
+  const outerRy = h * 0.448;
+  const steps = 420;
+  let prevX = 0;
+  let prevY = 0;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    // Dramatic 8-point celestial astrolabe contour (cardinal star-peaks + scalloped orbital bays)
+    const starMod =
+      1.0 +
+      0.048 * Math.cos(a * 4) +
+      0.026 * Math.cos(a * 8) -
+      0.024 * Math.abs(Math.sin(a * 2));
+    const pxOut = cx + Math.cos(a) * outerRx * starMod;
+    const pyOut = cy + Math.sin(a) * outerRy * starMod;
+    if (i > 0) {
+      drawThickLine(mask, w, h, prevX, prevY, pxOut, pyOut, 1.55 * s, 1.55 * s);
+    }
+    prevX = pxOut;
+    prevY = pyOut;
+  }
+  // Ornate sculpted cardinal astrolabe finials tucked cleanly inside the 4 main star peaks
+  drawThickLine(mask, w, h, cx, cy - outerRy * 0.96, cx, cy - outerRy * 0.80, 1.6 * s, 0.8 * s);
+  drawThickLine(mask, w, h, cx, cy + outerRy * 0.96, cx, cy + outerRy * 0.80, 1.6 * s, 0.8 * s);
+  drawThickLine(mask, w, h, cx - outerRx * 0.97, cy, cx - outerRx * 0.84, cy, 1.6 * s, 0.8 * s);
+  drawThickLine(mask, w, h, cx + outerRx * 0.97, cy, cx + outerRx * 0.84, cy, 1.6 * s, 0.8 * s);
 
   // LAYER 1 (Immediate Center Discovery):
-  // Delicate crescent moon right above nest on a dotted starlight line!
-  drawDottedLine(mask, w, h, cx, cy - 62 * s, cx, cy - 26 * s, 3.4 * s);
-  drawArc(mask, w, h, cx, cy - 18 * s, 9 * s, 9 * s, 0.35, Math.PI * 1.65, true);
-  drawArc(mask, w, h, cx + 4 * s, cy - 19 * s, 7.5 * s, 7.5 * s, 0.6, Math.PI * 1.45, false);
+  // Sculpted Crescent Moon suspended above the Nest on a dotted starlight filament
+  drawDottedLine(mask, w, h, cx, cy - 60 * s, cx, cy - 30 * s, 3.2 * s);
+  drawThickBezier(
+    mask, w, h,
+    cx + 4 * s, cy - 29 * s,
+    cx - 12 * s, cy - 28 * s,
+    cx - 12 * s, cy - 11 * s,
+    cx + 5 * s, cy - 12 * s,
+    1.8 * s, 1.0 * s
+  );
+  drawBezier(mask, w, h, cx + 4 * s, cy - 29 * s, cx - 4 * s, cy - 24 * s, cx - 4 * s, cy - 16 * s, cx + 5 * s, cy - 12 * s, false);
 
-  // Crisp 4-point navigational star just below the nest
-  drawStar(mask, w, h, cx, cy + 24 * s, Math.round(8 * s));
-  drawCrispLine(mask, w, h, cx - 4 * s, cy + 20 * s, cx + 4 * s, cy + 28 * s);
-  drawCrispLine(mask, w, h, cx + 4 * s, cy + 20 * s, cx - 4 * s, cy + 28 * s);
+  // Sculpted 4-point Navigator Compass Star right below the Nest
+  drawThickLine(mask, w, h, cx, cy + 16 * s, cx, cy + 34 * s, 0.8 * s, 0.8 * s);
+  drawThickLine(mask, w, h, cx - 9 * s, cy + 25 * s, cx + 9 * s, cy + 25 * s, 0.8 * s, 0.8 * s);
+  drawThickDisk(mask, w, h, cx, cy + 25 * s, 2.3 * s);
+  drawCrispLine(mask, w, h, cx - 5 * s, cy + 20 * s, cx + 5 * s, cy + 30 * s);
+  drawCrispLine(mask, w, h, cx + 5 * s, cy + 20 * s, cx - 5 * s, cy + 30 * s);
 
-  // LAYER 2 (Inner Astrolabe Chamber — wide open gateways on 4 sides!):
-  drawArc(mask, w, h, cx, cy, 52 * s, 44 * s, -0.55, 0.55, true);
-  drawArc(mask, w, h, cx, cy, 52 * s, 44 * s, Math.PI - 0.55, Math.PI + 0.55, true);
-  drawArc(mask, w, h, cx, cy, 62 * s, 52 * s, 0.72, Math.PI - 0.72, false, 4.2 * s);
-  drawArc(mask, w, h, cx, cy, 62 * s, 52 * s, Math.PI + 0.72, Math.PI * 2 - 0.72, false, 4.2 * s);
+  // LAYER 2 (Inner Sculpted Astrolabe Arcs — wide open passages on all 4 quadrants!):
+  drawThickBezier(mask, w, h, cx + 44 * s, cy - 26 * s, cx + 58 * s, cy - 8 * s, cx + 58 * s, cy + 8 * s, cx + 44 * s, cy + 26 * s, 1.6 * s, 1.6 * s);
+  drawThickBezier(mask, w, h, cx - 44 * s, cy - 26 * s, cx - 58 * s, cy - 8 * s, cx - 58 * s, cy + 8 * s, cx - 44 * s, cy + 26 * s, 1.6 * s, 1.6 * s);
+  drawArc(mask, w, h, cx, cy, 64 * s, 53 * s, 0.72, Math.PI - 0.72, false, 4.0 * s);
+  drawArc(mask, w, h, cx, cy, 64 * s, 53 * s, Math.PI + 0.72, Math.PI * 2 - 0.72, false, 4.0 * s);
 
-  // Tilted planetary orbital ring with tiny ringed planet
-  drawArc(mask, w, h, cx + 74 * s, cy - 42 * s, 10 * s, 10 * s, 0, Math.PI * 2, true);
-  drawArc(mask, w, h, cx + 74 * s, cy - 42 * s, 21 * s, 6 * s, -0.3, Math.PI + 0.3, false);
+  // Sculpted Ringed Saturn Planet (upper-right sky) with double angled planetary rings!
+  const sx = cx + 82 * s;
+  const sy = cy - 42 * s;
+  drawThickBezier(mask, w, h, sx - 11 * s, sy, sx - 11 * s, sy - 14 * s, sx + 11 * s, sy - 14 * s, sx + 11 * s, sy, 1.5 * s, 1.5 * s);
+  drawThickBezier(mask, w, h, sx - 11 * s, sy, sx - 11 * s, sy + 14 * s, sx + 11 * s, sy + 14 * s, sx + 11 * s, sy, 1.2 * s, 1.2 * s);
+  drawThickBezier(mask, w, h, sx - 25 * s, sy + 6 * s, sx - 12 * s, sy + 14 * s, sx + 14 * s, sy + 4 * s, sx + 25 * s, sy - 6 * s, 1.3 * s, 1.3 * s);
+  drawBezier(mask, w, h, sx - 21 * s, sy + 3 * s, sx - 8 * s, sy - 7 * s, sx + 10 * s, sy - 9 * s, sx + 22 * s, sy - 4 * s, false);
 
-  // LAYER 3 (Epic Outer Reveal — Giant Graceful Cosmic Whale with open celestial passages!):
-  // Sweeping upper back arching from right brow over the top (leaving an open stardust passage on right & left!)
-  drawBezier(
+  // Twin Mini Spiral Nebula Arm (lower-left sky)
+  drawThickBezier(mask, w, h, cx - 72 * s, cy - 48 * s, cx - 102 * s, cy - 72 * s, cx - 138 * s, cy - 58 * s, cx - 146 * s, cy - 28 * s, 1.9 * s, 0.8 * s);
+  drawDottedLine(mask, w, h, cx - 146 * s, cy - 24 * s, cx - 140 * s, cy - 6 * s, 3.8 * s);
+
+  // LAYER 3 (Epic Outer Sculpted Reveal — Giant Cosmic Whale arcing through the Galaxy!):
+  // Thick sculpted upper dorsal ridge sweeping across the upper heavens
+  drawThickBezier(
     mask, w, h,
-    cx + 132 * s, cy - 12 * s,
-    cx + 126 * s, cy - 82 * s,
-    cx + 14 * s, cy - 108 * s,
-    cx - 88 * s, cy - 62 * s,
-    true
+    cx + 140 * s, cy - 12 * s,
+    cx + 132 * s, cy - 86 * s,
+    cx + 16 * s, cy - 112 * s,
+    cx - 90 * s, cy - 62 * s,
+    2.4 * s, 1.6 * s
   );
-  // Tail peduncle curving cleanly toward left-bottom flukes (open passage at upper-left!)
+  // Secondary dorsal starlight crest along whale's back
   drawBezier(
     mask, w, h,
-    cx - 106 * s, cy - 44 * s,
-    cx - 134 * s, cy - 18 * s,
-    cx - 136 * s, cy + 18 * s,
-    cx - 114 * s, cy + 48 * s,
-    true
+    cx + 124 * s, cy - 18 * s,
+    cx + 114 * s, cy - 74 * s,
+    cx + 14 * s, cy - 96 * s,
+    cx - 76 * s, cy - 56 * s,
+    false
   );
-  // Whale sweeping tail flukes (two crisp winged blades!)
-  drawBezier(
+  // Sculpted tail peduncle sweeping cleanly into left-bottom flukes (open passage at upper-left!)
+  drawThickBezier(
     mask, w, h,
-    cx - 114 * s, cy + 48 * s,
-    cx - 144 * s, cy + 46 * s,
-    cx - 160 * s, cy + 68 * s,
-    cx - 138 * s, cy + 82 * s,
-    true
+    cx - 108 * s, cy - 40 * s,
+    cx - 138 * s, cy - 14 * s,
+    cx - 138 * s, cy + 20 * s,
+    cx - 114 * s, cy + 50 * s,
+    1.8 * s, 2.2 * s
   );
-  drawBezier(
+  // Sculpted winged whale tail flukes (thick outer leading edges + delicate fin veins!)
+  drawThickBezier(
     mask, w, h,
-    cx - 138 * s, cy + 82 * s,
-    cx - 118 * s, cy + 72 * s,
-    cx - 106 * s, cy + 66 * s,
-    cx - 96 * s, cy + 64 * s,
-    true
+    cx - 114 * s, cy + 50 * s,
+    cx - 148 * s, cy + 48 * s,
+    cx - 166 * s, cy + 70 * s,
+    cx - 140 * s, cy + 86 * s,
+    2.0 * s, 1.1 * s
   );
-  drawBezier(
+  drawThickBezier(
     mask, w, h,
-    cx - 96 * s, cy + 64 * s,
-    cx - 90 * s, cy + 82 * s,
-    cx - 72 * s, cy + 90 * s,
-    cx - 58 * s, cy + 78 * s,
-    true
+    cx - 140 * s, cy + 86 * s,
+    cx - 120 * s, cy + 74 * s,
+    cx - 106 * s, cy + 68 * s,
+    cx - 96 * s, cy + 66 * s,
+    1.2 * s, 1.6 * s
   );
-  drawBezier(
+  drawThickBezier(
     mask, w, h,
-    cx - 58 * s, cy + 78 * s,
-    cx - 74 * s, cy + 62 * s,
+    cx - 96 * s, cy + 66 * s,
+    cx - 90 * s, cy + 86 * s,
+    cx - 70 * s, cy + 94 * s,
+    cx - 56 * s, cy + 80 * s,
+    1.6 * s, 1.1 * s
+  );
+  drawThickBezier(
+    mask, w, h,
+    cx - 56 * s, cy + 80 * s,
+    cx - 74 * s, cy + 64 * s,
     cx - 84 * s, cy + 50 * s,
     cx - 88 * s, cy + 36 * s,
-    true
+    1.2 * s, 1.8 * s
   );
 
-  // Whale lower jaw & curved smiling mouthline (on right, with clean throat pleats!)
-  drawBezier(
+  // Sculpted Whale lower jaw, brow & fluted belly pleats
+  drawThickBezier(
     mask, w, h,
-    cx + 138 * s, cy + 12 * s,
-    cx + 120 * s, cy + 48 * s,
-    cx + 76 * s, cy + 74 * s,
-    cx + 38 * s, cy + 74 * s,
-    true
+    cx + 142 * s, cy + 12 * s,
+    cx + 122 * s, cy + 52 * s,
+    cx + 78 * s, cy + 78 * s,
+    cx + 38 * s, cy + 76 * s,
+    2.2 * s, 1.5 * s
   );
-  for (let i = 1; i <= 4; i++) {
-    const t = i * 4.5 * s;
+  for (let i = 1; i <= 5; i++) {
+    const t = i * 4.2 * s;
     drawBezier(
       mask, w, h,
-      cx + (132 - t * 0.7) * s, cy + (14 + t * 0.55) * s,
-      cx + (112 - t * 0.8) * s, cy + (38 + t * 0.65) * s,
-      cx + (78 - t * 0.6) * s, cy + (58 + t * 0.45) * s,
-      cx + (46 - t * 0.3) * s, cy + (62 + t * 0.25) * s,
+      cx + (134 - t * 0.7) * s, cy + (14 + t * 0.52) * s,
+      cx + (112 - t * 0.78) * s, cy + (38 + t * 0.62) * s,
+      cx + (78 - t * 0.58) * s, cy + (58 + t * 0.42) * s,
+      cx + (46 - t * 0.28) * s, cy + (62 + t * 0.24) * s,
       false
     );
   }
-  // Sweeping pectoral fin cleanly separated below belly!
-  drawBezier(
+  // Sweeping sculpted pectoral fin below belly
+  drawThickBezier(
     mask, w, h,
-    cx + 22 * s, cy + 54 * s,
-    cx + 16 * s, cy + 82 * s,
-    cx - 4 * s, cy + 98 * s,
-    cx - 22 * s, cy + 90 * s,
-    true
+    cx + 24 * s, cy + 54 * s,
+    cx + 18 * s, cy + 84 * s,
+    cx - 4 * s, cy + 100 * s,
+    cx - 24 * s, cy + 92 * s,
+    1.9 * s, 1.1 * s
   );
-  drawBezier(
+  drawThickBezier(
     mask, w, h,
-    cx - 22 * s, cy + 90 * s,
-    cx - 6 * s, cy + 74 * s,
+    cx - 24 * s, cy + 92 * s,
+    cx - 8 * s, cy + 74 * s,
     cx + 2 * s, cy + 62 * s,
     cx + 4 * s, cy + 48 * s,
-    true
+    1.1 * s, 1.6 * s
   );
-  // Calm glowing whale eye + curved dotted stardust fountain spout!
-  drawArc(mask, w, h, cx + 114 * s, cy + 2 * s, 4 * s, 4 * s, 0, Math.PI * 2);
-  drawDottedLine(mask, w, h, cx + 98 * s, cy - 68 * s, cx + 122 * s, cy - 92 * s, 4 * s);
-  drawDottedLine(mask, w, h, cx + 98 * s, cy - 68 * s, cx + 78 * s, cy - 96 * s, 4 * s);
+  // Sculpted glowing whale eye + curved dotted stardust fountain spout!
+  drawThickDisk(mask, w, h, cx + 116 * s, cy + 2 * s, 3.0 * s);
+  drawArc(mask, w, h, cx + 116 * s, cy + 2 * s, 6 * s, 4.5 * s, 0, Math.PI * 2, false);
+  drawDottedLine(mask, w, h, cx + 98 * s, cy - 68 * s, cx + 124 * s, cy - 94 * s, 3.6 * s);
+  drawDottedLine(mask, w, h, cx + 98 * s, cy - 68 * s, cx + 76 * s, cy - 98 * s, 3.6 * s);
 
-  // Outer starry constellations
-  drawStar(mask, w, h, cx - 134 * s, cy - 68 * s, 4);
-  drawStar(mask, w, h, cx + 150 * s, cy - 52 * s, 4);
-  drawStar(mask, w, h, cx - 34 * s, cy - 82 * s, 3);
-  drawStar(mask, w, h, cx + 124 * s, cy + 66 * s, 4);
-  drawStar(mask, w, h, cx - 150 * s, cy + 10 * s, 3);
-  drawStar(mask, w, h, cx + 156 * s, cy + 24 * s, 3);
+  // Outer celestial star clusters & tiny orbiting moon
+  drawStar(mask, w, h, cx - 134 * s, cy - 70 * s, Math.round(5 * s));
+  drawStar(mask, w, h, cx + 152 * s, cy - 54 * s, Math.round(5 * s));
+  drawStar(mask, w, h, cx - 34 * s, cy - 82 * s, Math.round(4 * s));
+  drawStar(mask, w, h, cx + 126 * s, cy + 68 * s, Math.round(5 * s));
+  drawStar(mask, w, h, cx - 156 * s, cy + 12 * s, Math.round(4 * s));
+  drawStar(mask, w, h, cx + 160 * s, cy + 26 * s, Math.round(4 * s));
+  drawArc(mask, w, h, cx - 102 * s, cy + 92 * s, 6 * s, 6 * s, 0.4, Math.PI * 1.7, true);
 
   eraseCircle(mask, w, h, cx, cy, 11 * s);
   return mask;
@@ -602,8 +787,40 @@ function generateAntCrownArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 440, h / 280);
 
-  // LAYER 4: Grand notched outer medallion
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.445, h * 0.445, true, false);
+  // LAYER 4: Non-oval Royal Honeycomb Crown & Heraldic Shield outer silhouette!
+  const hw = w * 0.455;
+  const hh = h * 0.452;
+  const crownPts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.14, cy - hh * 0.84],
+    [cx + hw * 0.34, cy - hh * 0.96],
+    [cx + hw * 0.48, cy - hh * 0.78],
+    [cx + hw * 0.76, cy - hh * 0.82],
+    [cx + hw * 0.94, cy - hh * 0.44],
+    [cx + hw * 1.0, cy + hh * 0.04],
+    [cx + hw * 0.90, cy + hh * 0.48],
+    [cx + hw * 0.62, cy + hh * 0.80],
+    [cx + hw * 0.24, cy + hh * 0.92],
+    [cx, cy + hh * 1.0],
+    [cx - hw * 0.24, cy + hh * 0.92],
+    [cx - hw * 0.62, cy + hh * 0.80],
+    [cx - hw * 0.90, cy + hh * 0.48],
+    [cx - hw * 1.0, cy + hh * 0.04],
+    [cx - hw * 0.94, cy - hh * 0.44],
+    [cx - hw * 0.76, cy - hh * 0.82],
+    [cx - hw * 0.48, cy - hh * 0.78],
+    [cx - hw * 0.34, cy - hh * 0.96],
+    [cx - hw * 0.14, cy - hh * 0.84]
+  ];
+  drawWatertightFrame(mask, w, h, crownPts, 2.2 * s, true);
+  // Sculpted royal honeycomb relief ribs tucked into upper corners
+  for (const side of [-1, 1]) {
+    drawThickLine(mask, w, h, cx + side * hw * 0.76, cy - hh * 0.82, cx + side * hw * 0.65, cy - hh * 0.62, 1.8 * s, 1.0 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.90, cy + hh * 0.48, cx + side * hw * 0.78, cy + hh * 0.40, 1.8 * s, 0.9 * s);
+  }
+  // Sculpted thick scarab carapace reinforcement
+  drawMirrorThickBezier(mask, w, h, cx, 18 * s, cy - 58 * s, 62 * s, cy - 42 * s, 66 * s, cy + 40 * s, 24 * s, cy + 72 * s, 2.4 * s, 1.8 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 62 * s, cy - 44 * s, 108 * s, cy - 88 * s, 154 * s, cy - 64 * s, 162 * s, cy - 22 * s, 2.5 * s, 1.5 * s);
 
   // LAYER 1 (Immediate Center Discovery right next to nest!):
   // Dotted royal silk thread + ornate tiny crown above nest
@@ -740,8 +957,40 @@ function generateMoonTempleArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 440, h / 280);
 
-  // LAYER 4: Grand outer lunar medallion
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.445, h * 0.445, true, false);
+  // LAYER 4: Non-oval Pointed Gothic Moon-Temple Arch with stepped stone foundation!
+  const hw = w * 0.452;
+  const hh = h * 0.455;
+  const templePts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.24, cy - hh * 0.88],
+    [cx + hw * 0.50, cy - hh * 0.70],
+    [cx + hw * 0.72, cy - hh * 0.44],
+    [cx + hw * 0.86, cy - hh * 0.44],
+    [cx + hw * 0.86, cy - hh * 0.26],
+    [cx + hw * 0.96, cy - hh * 0.14],
+    [cx + hw * 0.96, cy + hh * 0.54],
+    [cx + hw * 1.0, cy + hh * 0.64],
+    [cx + hw * 1.0, cy + hh * 0.86],
+    [cx + hw * 0.88, cy + hh * 0.96],
+    [cx - hw * 0.88, cy + hh * 0.96],
+    [cx - hw * 1.0, cy + hh * 0.86],
+    [cx - hw * 1.0, cy + hh * 0.64],
+    [cx - hw * 0.96, cy + hh * 0.54],
+    [cx - hw * 0.96, cy - hh * 0.14],
+    [cx - hw * 0.86, cy - hh * 0.26],
+    [cx - hw * 0.86, cy - hh * 0.44],
+    [cx - hw * 0.72, cy - hh * 0.44],
+    [cx - hw * 0.50, cy - hh * 0.70],
+    [cx - hw * 0.24, cy - hh * 0.88]
+  ];
+  drawWatertightFrame(mask, w, h, templePts, 2.3 * s, true);
+  // Sculpted stone temple pilasters along left & right walls + relief buttresses
+  for (const side of [-1, 1]) {
+    drawThickLine(mask, w, h, cx + side * hw * 0.88, cy - hh * 0.08, cx + side * hw * 0.88, cy + hh * 0.52, 2.2 * s, 2.6 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.80, cy + hh * 0.78, cx + side * hw * 0.94, cy + hh * 0.78, 2.2 * s, 2.2 * s);
+  }
+  // Sculptural owl wing leading ridge & hourglass thickening
+  drawMirrorThickBezier(mask, w, h, cx, 42 * s, cy - 56 * s, 92 * s, cy - 84 * s, 144 * s, cy - 62 * s, 164 * s, cy - 16 * s, 2.6 * s, 1.4 * s);
 
   // LAYER 1 (Immediate Center Discovery):
   // Dotted sand stream pouring from top bulb down to a crescent pool right below nest!
@@ -876,8 +1125,39 @@ function generateTreeArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 440, h / 280);
 
-  // LAYER 4: Grand outer notched medallion
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.45, h * 0.445, true, true);
+  // LAYER 4: Non-oval Organic Leafy Canopy Crown + Sprawling Subterranean Root Cavern silhouette!
+  const hw = w * 0.456;
+  const hh = h * 0.455;
+  const treePts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.22, cy - hh * 0.90],
+    [cx + hw * 0.44, cy - hh * 0.96],
+    [cx + hw * 0.66, cy - hh * 0.78],
+    [cx + hw * 0.86, cy - hh * 0.66],
+    [cx + hw * 0.96, cy - hh * 0.36],
+    [cx + hw * 0.84, cy - hh * 0.06],
+    [cx + hw * 0.94, cy + hh * 0.26],
+    [cx + hw * 0.98, cy + hh * 0.60],
+    [cx + hw * 0.80, cy + hh * 0.88],
+    [cx + hw * 0.52, cy + hh * 0.98],
+    [cx + hw * 0.24, cy + hh * 0.88],
+    [cx, cy + hh * 0.98],
+    [cx - hw * 0.24, cy + hh * 0.88],
+    [cx - hw * 0.52, cy + hh * 0.98],
+    [cx - hw * 0.80, cy + hh * 0.88],
+    [cx - hw * 0.98, cy + hh * 0.60],
+    [cx - hw * 0.94, cy + hh * 0.26],
+    [cx - hw * 0.84, cy - hh * 0.06],
+    [cx - hw * 0.96, cy - hh * 0.36],
+    [cx - hw * 0.86, cy - hh * 0.66],
+    [cx - hw * 0.66, cy - hh * 0.78],
+    [cx - hw * 0.44, cy - hh * 0.96],
+    [cx - hw * 0.22, cy - hh * 0.90]
+  ];
+  drawWatertightFrame(mask, w, h, treePts, 2.3 * s, true);
+  // Sculpted thick gnarled bark & cradled palm relief!
+  drawMirrorThickBezier(mask, w, h, cx, 18 * s, cy - 28 * s, 24 * s, cy + 4 * s, 26 * s, cy + 38 * s, 44 * s, cy + 64 * s, 2.8 * s, 2.2 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 144 * s, cy + 20 * s, 136 * s, cy + 70 * s, 84 * s, cy + 96 * s, 24 * s, cy + 96 * s, 2.6 * s, 2.0 * s);
 
   // LAYER 1 (Immediate Center Discovery):
   // Delicate glowing seed & twin curled sprout leaves right beside the nest!
@@ -975,95 +1255,117 @@ function generateHydraArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 480, h / 300);
 
-  // LAYER 4: Grand outer sapphire medallion (notched bottom & top)
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.455, h * 0.45, true, true);
+  // LAYER 4: Non-oval Jagged Glacial Crystal Crown & 16-Point Ice-Spire Citadel Silhouette!
+  const hw = w * 0.456;
+  const hh = h * 0.452;
+  const glacierPts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.14, cy - hh * 0.84],
+    [cx + hw * 0.34, cy - hh * 0.98],
+    [cx + hw * 0.50, cy - hh * 0.78],
+    [cx + hw * 0.76, cy - hh * 0.90],
+    [cx + hw * 0.88, cy - hh * 0.54],
+    [cx + hw * 1.0, cy - hh * 0.20],
+    [cx + hw * 0.90, cy + hh * 0.14],
+    [cx + hw * 0.96, cy + hh * 0.48],
+    [cx + hw * 0.72, cy + hh * 0.82],
+    [cx + hw * 0.38, cy + hh * 0.94],
+    [cx + hw * 0.16, cy + hh * 0.84],
+    [cx, cy + hh * 1.0],
+    [cx - hw * 0.16, cy + hh * 0.84],
+    [cx - hw * 0.38, cy + hh * 0.94],
+    [cx - hw * 0.72, cy + hh * 0.82],
+    [cx - hw * 0.96, cy + hh * 0.48],
+    [cx - hw * 0.90, cy + hh * 0.14],
+    [cx - hw * 1.0, cy - hh * 0.20],
+    [cx - hw * 0.88, cy - hh * 0.54],
+    [cx - hw * 0.76, cy - hh * 0.90],
+    [cx - hw * 0.50, cy - hh * 0.78],
+    [cx - hw * 0.34, cy - hh * 0.98],
+    [cx - hw * 0.14, cy - hh * 0.84]
+  ];
+  drawWatertightFrame(mask, w, h, glacierPts, 2.4 * s, true);
+  // Sculpted hanging glacial icicle teeth inside the outer crown
+  for (const side of [-1, 1]) {
+    drawThickLine(mask, w, h, cx + side * hw * 0.76, cy - hh * 0.88, cx + side * hw * 0.68, cy - hh * 0.70, 2.0 * s, 0.8 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.72, cy + hh * 0.80, cx + side * hw * 0.64, cy + hh * 0.64, 2.0 * s, 0.8 * s);
+  }
 
-  // LAYER 1 (Immediate Center Discovery — Floating Faceted Frost Heart & Droplets!):
-  drawDottedLine(mask, w, h, cx, cy - 36 * s, cx, cy - 16 * s, 3.2 * s);
-  drawPolyline(
-    mask, w, h,
-    [
-      [cx, cy + 15 * s],
-      [cx + 12 * s, cy + 27 * s],
-      [cx, cy + 40 * s],
-      [cx - 12 * s, cy + 27 * s]
-    ],
-    true,
-    true
-  );
-  drawCrispLine(mask, w, h, cx, cy + 19 * s, cx, cy + 36 * s);
-  drawCrispLine(mask, w, h, cx - 7 * s, cy + 27 * s, cx + 7 * s, cy + 27 * s);
+  // LAYER 1 (Immediate Center Discovery — Sculpted Faceted Frost Heart & Droplets!):
+  drawDottedLine(mask, w, h, cx, cy - 36 * s, cx, cy - 16 * s, 3.8 * s);
+  drawThickLine(mask, w, h, cx, cy + 16 * s, cx + 13 * s, cy + 28 * s, 1.8 * s, 1.4 * s);
+  drawThickLine(mask, w, h, cx + 13 * s, cy + 28 * s, cx, cy + 42 * s, 1.4 * s, 1.8 * s);
+  drawThickLine(mask, w, h, cx, cy + 42 * s, cx - 13 * s, cy + 28 * s, 1.8 * s, 1.4 * s);
+  drawThickLine(mask, w, h, cx - 13 * s, cy + 28 * s, cx, cy + 16 * s, 1.4 * s, 1.8 * s);
+  drawThickDisk(mask, w, h, cx, cy + 28 * s, 2.6 * s);
 
   // LAYER 2 (Wide Open Glacial Body Crest & Coiled Tail Plume below!):
-  // Sweeping open chest plates framing the nest (generous gaps so ants pass freely!)
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    24 * s, cy + 16 * s,
-    40 * s, cy + 40 * s,
-    38 * s, cy + 68 * s,
-    18 * s, cy + 88 * s,
-    true
+    26 * s, cy + 16 * s,
+    44 * s, cy + 40 * s,
+    42 * s, cy + 68 * s,
+    20 * s, cy + 88 * s,
+    2.4 * s, 1.6 * s
   );
   // Decorative layered ice-scale ribs on lower torso
   for (let k = 0; k < 3; k++) {
-    const ry = cy + (48 + k * 12) * s;
-    const rx = (28 - k * 4) * s;
+    const ry = cy + (50 + k * 12) * s;
+    const rx = (26 - k * 4) * s;
     drawArc(mask, w, h, cx, ry, rx, 7 * s, 0.25, Math.PI - 0.25, false);
   }
-  // Sweeping bifurcated crystalline tail fins below
-  drawMirrorBezier(mask, w, h, cx, 18 * s, cy + 88 * s, 42 * s, cy + 96 * s, 68 * s, cy + 92 * s, 84 * s, cy + 78 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 84 * s, cy + 78 * s, 68 * s, cy + 76 * s, 54 * s, cy + 78 * s, 40 * s, cy + 70 * s);
+  // Sweeping bifurcated sculpted crystalline tail fins below
+  drawMirrorThickBezier(mask, w, h, cx, 20 * s, cy + 88 * s, 44 * s, cy + 96 * s, 70 * s, cy + 92 * s, 86 * s, cy + 78 * s, 2.0 * s, 1.2 * s);
+  drawMirrorBezier(mask, w, h, cx, 86 * s, cy + 78 * s, 70 * s, cy + 74 * s, 56 * s, cy + 76 * s, 44 * s, cy + 68 * s);
 
-  // LAYER 3A (Three Graceful Open Serpentine Dragon-Hydra Necks & Horned Heads!):
-  // Center Crown Neck (open dotted spine up to the regal central head!)
-  drawMirrorBezier(mask, w, h, cx, 14 * s, cy - 22 * s, 10 * s, cy - 42 * s, 12 * s, cy - 58 * s, 8 * s, cy - 72 * s, true);
+  // LAYER 3A (Three Sculpted Open Serpentine Dragon-Hydra Necks & Horned Heads!):
+  // Center Crown Neck
+  drawMirrorThickBezier(mask, w, h, cx, 16 * s, cy - 22 * s, 13 * s, cy - 42 * s, 14 * s, cy - 58 * s, 10 * s, cy - 72 * s, 2.0 * s, 1.5 * s);
   // Central Dragon Head (bold sculpted diamond snout, swept horns & glowing crest!)
-  drawMirrorBezier(mask, w, h, cx, 8 * s, cy - 72 * s, 18 * s, cy - 82 * s, 14 * s, cy - 98 * s, 0, cy - 106 * s, true);
-  // Central sweeping ice horns
-  drawMirrorBezier(mask, w, h, cx, 13 * s, cy - 88 * s, 26 * s, cy - 100 * s, 32 * s, cy - 110 * s, 40 * s, cy - 108 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 10 * s, cy - 94 * s, 16 * s, cy - 106 * s, 18 * s, cy - 114 * s, 22 * s, cy - 116 * s);
-  // Eyes of central hydra head
-  drawStar(mask, w, h, cx - 5 * s, cy - 86 * s, 2);
-  drawStar(mask, w, h, cx + 5 * s, cy - 86 * s, 2);
+  drawMirrorThickBezier(mask, w, h, cx, 10 * s, cy - 72 * s, 20 * s, cy - 82 * s, 16 * s, cy - 98 * s, 0, cy - 106 * s, 2.2 * s, 1.6 * s);
+  // Central sweeping sculpted ice horns
+  drawMirrorThickBezier(mask, w, h, cx, 15 * s, cy - 88 * s, 28 * s, cy - 100 * s, 34 * s, cy - 108 * s, 42 * s, cy - 106 * s, 1.8 * s, 0.9 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 10 * s, cy - 94 * s, 16 * s, cy - 105 * s, 18 * s, cy - 112 * s, 22 * s, cy - 114 * s, 1.4 * s, 0.8 * s);
+  drawThickDisk(mask, w, h, cx - 6 * s, cy - 86 * s, 2.2 * s);
+  drawThickDisk(mask, w, h, cx + 6 * s, cy - 86 * s, 2.2 * s);
 
-  // Left & Right Sinuous Hydra Necks sweeping majestically outward!
-  drawMirrorBezier(
+  // Left & Right Sinuous Sculpted Hydra Necks sweeping majestically outward!
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    30 * s, cy + 10 * s,
-    66 * s, cy + 2 * s,
-    92 * s, cy - 22 * s,
-    98 * s, cy - 52 * s,
-    true
+    32 * s, cy + 12 * s,
+    68 * s, cy + 4 * s,
+    94 * s, cy - 20 * s,
+    100 * s, cy - 50 * s,
+    2.5 * s, 1.8 * s
   );
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
-    26 * s, cy - 12 * s,
-    54 * s, cy - 14 * s,
+    28 * s, cy - 12 * s,
+    54 * s, cy - 16 * s,
     74 * s, cy - 34 * s,
     82 * s, cy - 56 * s,
-    true
+    2.2 * s, 1.6 * s
   );
   // Side Hydra Heads (open snarling jaws, glowing eyes & crystal horns!)
-  drawMirrorBezier(mask, w, h, cx, 98 * s, cy - 52 * s, 114 * s, cy - 62 * s, 126 * s, cy - 60 * s, 134 * s, cy - 48 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 82 * s, cy - 56 * s, 96 * s, cy - 72 * s, 116 * s, cy - 76 * s, 132 * s, cy - 66 * s, true);
-  // Fierce eyes on side dragon heads
-  drawStar(mask, w, h, cx - 110 * s, cy - 62 * s, 2);
-  drawStar(mask, w, h, cx + 110 * s, cy - 62 * s, 2);
+  drawMirrorThickBezier(mask, w, h, cx, 100 * s, cy - 50 * s, 116 * s, cy - 60 * s, 128 * s, cy - 58 * s, 136 * s, cy - 46 * s, 2.2 * s, 1.3 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 82 * s, cy - 56 * s, 96 * s, cy - 72 * s, 116 * s, cy - 76 * s, 132 * s, cy - 66 * s, 2.2 * s, 1.3 * s);
+  drawThickDisk(mask, w, h, cx - 110 * s, cy - 62 * s, 2.4 * s);
+  drawThickDisk(mask, w, h, cx + 110 * s, cy - 62 * s, 2.4 * s);
   // Lower jaw & frost fangs
-  drawMirrorBezier(mask, w, h, cx, 102 * s, cy - 48 * s, 116 * s, cy - 44 * s, 124 * s, cy - 40 * s, 128 * s, cy - 34 * s);
+  drawMirrorBezier(mask, w, h, cx, 104 * s, cy - 46 * s, 116 * s, cy - 42 * s, 124 * s, cy - 38 * s, 128 * s, cy - 32 * s);
   // Swept horns on flanking heads
-  drawMirrorBezier(mask, w, h, cx, 92 * s, cy - 68 * s, 88 * s, cy - 86 * s, 82 * s, cy - 96 * s, 72 * s, cy - 102 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 104 * s, cy - 72 * s, 110 * s, cy - 90 * s, 118 * s, cy - 98 * s, 128 * s, cy - 98 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 92 * s, cy - 68 * s, 88 * s, cy - 86 * s, 82 * s, cy - 96 * s, 72 * s, cy - 102 * s, 1.9 * s, 0.9 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 104 * s, cy - 72 * s, 110 * s, cy - 90 * s, 118 * s, cy - 98 * s, 128 * s, cy - 98 * s, 1.6 * s, 0.8 * s);
   // Dotted crystalline ice-breath arcing outward from flanking jaws
-  drawDottedLine(mask, w, h, cx - 134 * s, cy - 54 * s, cx - 172 * s, cy - 34 * s, 4.2 * s);
-  drawDottedLine(mask, w, h, cx + 134 * s, cy - 54 * s, cx + 172 * s, cy - 34 * s, 4.2 * s);
-  drawDottedLine(mask, w, h, cx - 132 * s, cy - 44 * s, cx - 166 * s, cy - 16 * s, 4.4 * s);
-  drawDottedLine(mask, w, h, cx + 132 * s, cy - 44 * s, cx + 166 * s, cy - 16 * s, 4.4 * s);
+  drawDottedLine(mask, w, h, cx - 136 * s, cy - 52 * s, cx - 172 * s, cy - 32 * s, 4.4 * s);
+  drawDottedLine(mask, w, h, cx + 136 * s, cy - 52 * s, cx + 172 * s, cy - 32 * s, 4.4 * s);
+  drawDottedLine(mask, w, h, cx - 134 * s, cy - 42 * s, cx - 166 * s, cy - 14 * s, 4.6 * s);
+  drawDottedLine(mask, w, h, cx + 134 * s, cy - 42 * s, cx + 166 * s, cy - 14 * s, 4.6 * s);
 
-  // LAYER 3B (Epic Outer Glacial Crystal Wing-Spikes & Twin Snowflake Sigils!):
-  drawMirrorBezier(mask, w, h, cx, 56 * s, cy + 28 * s, 104 * s, cy + 16 * s, 146 * s, cy + 18 * s, 174 * s, cy + 6 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 52 * s, cy + 44 * s, 96 * s, cy + 38 * s, 134 * s, cy + 44 * s, 158 * s, cy + 34 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 46 * s, cy + 60 * s, 84 * s, cy + 58 * s, 112 * s, cy + 66 * s, 132 * s, cy + 60 * s);
+  // LAYER 3B (Epic Outer Sculpted Glacial Crystal Wing-Spikes & Twin Snowflake Sigils!):
+  drawMirrorThickBezier(mask, w, h, cx, 58 * s, cy + 26 * s, 106 * s, cy + 14 * s, 148 * s, cy + 16 * s, 174 * s, cy + 4 * s, 2.6 * s, 1.3 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 54 * s, cy + 44 * s, 98 * s, cy + 38 * s, 136 * s, cy + 44 * s, 158 * s, cy + 34 * s, 2.2 * s, 1.2 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 48 * s, cy + 62 * s, 86 * s, cy + 60 * s, 114 * s, cy + 68 * s, 132 * s, cy + 62 * s, 1.8 * s, 1.0 * s);
 
   // Twin geometric 6-ray Snowflakes flanking the flanks
   for (const side of [-1, 1]) {
@@ -1071,13 +1373,14 @@ function generateHydraArt(w: number, h: number): Uint8Array {
     const sy = cy - 62 * s;
     for (let a = 0; a < 3; a++) {
       const ang = (a * Math.PI) / 3;
-      drawCrispLine(mask, w, h, sx - Math.cos(ang) * 11 * s, sy - Math.sin(ang) * 11 * s, sx + Math.cos(ang) * 11 * s, sy + Math.sin(ang) * 11 * s);
+      drawThickLine(mask, w, h, sx - Math.cos(ang) * 11 * s, sy - Math.sin(ang) * 11 * s, sx + Math.cos(ang) * 11 * s, sy + Math.sin(ang) * 11 * s, 1.0 * s, 1.0 * s);
     }
-    drawStar(mask, w, h, cx + side * 168 * s, cy + 64 * s, 4);
+    drawThickDisk(mask, w, h, sx, sy, 2.4 * s);
+    drawStar(mask, w, h, cx + side * 164 * s, cy + 64 * s, 4);
     drawStar(mask, w, h, cx + side * 56 * s, cy - 92 * s, 3);
   }
 
-  eraseCircle(mask, w, h, cx, cy, 12 * s);
+  eraseCircle(mask, w, h, cx, cy, 13 * s);
   return mask;
 }
 
@@ -1095,8 +1398,39 @@ function generatePhoenixArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 500, h / 320);
 
-  // LAYER 4: Grand volcanic caldera medallion
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.455, h * 0.45, true, false);
+  // LAYER 4: Non-oval Jagged Flame-Winged Phoenix Crest / Obsidian Blaze Diamond!
+  const hw = w * 0.46;
+  const hh = h * 0.455;
+  const flamePts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.14, cy - hh * 0.80],
+    [cx + hw * 0.34, cy - hh * 0.96],
+    [cx + hw * 0.50, cy - hh * 0.72],
+    [cx + hw * 0.78, cy - hh * 0.84],
+    [cx + hw * 0.88, cy - hh * 0.46],
+    [cx + hw * 1.0, cy - hh * 0.18],
+    [cx + hw * 0.90, cy + hh * 0.16],
+    [cx + hw * 0.94, cy + hh * 0.46],
+    [cx + hw * 0.68, cy + hh * 0.76],
+    [cx + hw * 0.36, cy + hh * 0.86],
+    [cx + hw * 0.16, cy + hh * 0.94],
+    [cx, cy + hh * 1.0],
+    [cx - hw * 0.16, cy + hh * 0.94],
+    [cx - hw * 0.36, cy + hh * 0.86],
+    [cx - hw * 0.68, cy + hh * 0.76],
+    [cx - hw * 0.94, cy + hh * 0.46],
+    [cx - hw * 0.90, cy + hh * 0.16],
+    [cx - hw * 1.0, cy - hh * 0.18],
+    [cx - hw * 0.88, cy - hh * 0.46],
+    [cx - hw * 0.78, cy - hh * 0.84],
+    [cx - hw * 0.50, cy - hh * 0.72],
+    [cx - hw * 0.34, cy - hh * 0.96],
+    [cx - hw * 0.14, cy - hh * 0.80]
+  ];
+  drawWatertightFrame(mask, w, h, flamePts, 2.4 * s, true);
+  // Sculpted thick blazing wing ridges & volcanic crest relief!
+  drawMirrorThickBezier(mask, w, h, cx, 24 * s, cy - 16 * s, 76 * s, cy - 74 * s, 136 * s, cy - 90 * s, 180 * s, cy - 70 * s, 3.0 * s, 1.5 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 28 * s, cy - 4 * s, 74 * s, cy - 48 * s, 128 * s, cy - 62 * s, 168 * s, cy - 44 * s, 2.4 * s, 1.3 * s);
 
   // LAYER 1 (Immediate Center Discovery — Floating Ember Cinder & Rising Sparks!):
   drawDottedLine(mask, w, h, cx, cy - 38 * s, cx, cy - 16 * s, 3.2 * s);
@@ -1204,94 +1538,120 @@ function generateLeviathanArt(w: number, h: number): Uint8Array {
   const cy = Math.floor(h * 0.5);
   const s = Math.min(w / 520, h / 340);
 
-  // LAYER 4: Grand outer cosmic eclipse medallion (double top-notched astral ring!)
-  drawNotchedMedallion(mask, w, h, cx, cy, w * 0.46, h * 0.455, true, true);
-  // Subtle inner dotted constellation arcs tucked neatly inside the notched flanks!
-  drawArc(mask, w, h, cx, cy, w * 0.425, h * 0.415, -Math.PI * 0.85, -Math.PI * 0.62, false, 6.5 * s);
-  drawArc(mask, w, h, cx, cy, w * 0.425, h * 0.415, -Math.PI * 0.38, -Math.PI * 0.15, false, 6.5 * s);
-  drawArc(mask, w, h, cx, cy, w * 0.425, h * 0.415, Math.PI * 0.15, Math.PI * 0.38, false, 6.5 * s);
-  drawArc(mask, w, h, cx, cy, w * 0.425, h * 0.415, Math.PI * 0.62, Math.PI * 0.85, false, 6.5 * s);
+  // LAYER 4: Non-oval Abyssal Kraken-Trench & Eclipse Horn Silhouette!
+  const hw = w * 0.46;
+  const hh = h * 0.456;
+  const abyssPts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.18, cy - hh * 0.86],
+    [cx + hw * 0.44, cy - hh * 0.98],
+    [cx + hw * 0.68, cy - hh * 0.80],
+    [cx + hw * 0.90, cy - hh * 0.72],
+    [cx + hw * 0.98, cy - hh * 0.34],
+    [cx + hw * 0.90, cy + hh * 0.02],
+    [cx + hw * 1.0, cy + hh * 0.34],
+    [cx + hw * 0.84, cy + hh * 0.74],
+    [cx + hw * 0.56, cy + hh * 0.94],
+    [cx + hw * 0.24, cy + hh * 0.88],
+    [cx, cy + hh * 1.0],
+    [cx - hw * 0.24, cy + hh * 0.88],
+    [cx - hw * 0.56, cy + hh * 0.94],
+    [cx - hw * 0.84, cy + hh * 0.74],
+    [cx - hw * 1.0, cy + hh * 0.34],
+    [cx - hw * 0.90, cy + hh * 0.02],
+    [cx - hw * 0.98, cy - hh * 0.34],
+    [cx - hw * 0.90, cy - hh * 0.72],
+    [cx - hw * 0.68, cy - hh * 0.80],
+    [cx - hw * 0.44, cy - hh * 0.98],
+    [cx - hw * 0.18, cy - hh * 0.86]
+  ];
+  drawWatertightFrame(mask, w, h, abyssPts, 2.6 * s, true);
+  // Sculpted abyssal trench spires protruding inward from outer peaks
+  for (const side of [-1, 1]) {
+    drawThickLine(mask, w, h, cx + side * hw * 0.90, cy - hh * 0.72, cx + side * hw * 0.78, cy - hh * 0.58, 2.2 * s, 0.9 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.84, cy + hh * 0.74, cx + side * hw * 0.72, cy + hh * 0.60, 2.2 * s, 0.9 * s);
+  }
 
   // LAYER 1 (Immediate Center Discovery — Floating Astral Pearl & Abyssal Needle!):
-  drawDottedLine(mask, w, h, cx, cy - 42 * s, cx, cy - 16 * s, 3.2 * s);
-  drawDottedLine(mask, w, h, cx, cy + 16 * s, cx, cy + 40 * s, 3.2 * s);
-  drawArc(mask, w, h, cx, cy + 48 * s, 7 * s, 7 * s, 0, Math.PI * 2, true);
+  drawDottedLine(mask, w, h, cx, cy - 42 * s, cx, cy - 16 * s, 3.8 * s);
+  drawDottedLine(mask, w, h, cx, cy + 16 * s, cx, cy + 38 * s, 3.8 * s);
+  drawArc(mask, w, h, cx, cy + 48 * s, 8 * s, 8 * s, 0, Math.PI * 2, true);
+  drawThickDisk(mask, w, h, cx, cy + 48 * s, 3.0 * s);
   drawStar(mask, w, h, cx - 22 * s, cy, 3);
   drawStar(mask, w, h, cx + 22 * s, cy, 3);
 
-  // LAYER 2 (Wide Open Abyssal Leviathan Rib-Cathedral framing the central sanctuary!):
+  // LAYER 2 (Wide Open Sculpted Abyssal Leviathan Rib-Cathedral framing the central sanctuary!):
   for (let i = 0; i < 5; i++) {
     const ry = cy + (-44 + i * 24) * s;
-    const spread = (34 + Math.sin((i / 4) * Math.PI) * 32) * s;
-    drawMirrorBezier(
+    const spread = (36 + Math.sin((i / 4) * Math.PI) * 32) * s;
+    drawMirrorThickBezier(
       mask, w, h, cx,
       spread * 0.65, ry - 6 * s,
       spread * 1.15, ry - 2 * s,
       spread * 1.28, ry + 12 * s,
       spread * 0.92, ry + 20 * s,
-      i === 1 || i === 2
+      (i === 1 || i === 2 ? 2.4 : 1.7) * s,
+      1.1 * s
     );
   }
 
-  // LAYER 3A (Colossal Crowned Void-Leviathan Head & Astral Mandibles rising above!):
-  // Sculpted horned serpent skull silhouette (open center throat!)
-  drawMirrorBezier(mask, w, h, cx, 16 * s, cy - 58 * s, 38 * s, cy - 68 * s, 44 * s, cy - 92 * s, 26 * s, cy - 114 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 26 * s, cy - 114 * s, 14 * s, cy - 126 * s, 6 * s, cy - 128 * s, 0, cy - 122 * s, true);
-  // Sweeping jagged cosmic crown antlers flaring outward!
-  drawMirrorBezier(mask, w, h, cx, 32 * s, cy - 98 * s, 64 * s, cy - 114 * s, 96 * s, cy - 118 * s, 124 * s, cy - 102 * s, true);
-  drawMirrorBezier(mask, w, h, cx, 42 * s, cy - 86 * s, 72 * s, cy - 94 * s, 98 * s, cy - 92 * s, 118 * s, cy - 78 * s);
+  // LAYER 3A (Colossal Sculpted Crowned Void-Leviathan Head & Astral Mandibles rising above!):
+  drawMirrorThickBezier(mask, w, h, cx, 18 * s, cy - 58 * s, 40 * s, cy - 68 * s, 44 * s, cy - 92 * s, 26 * s, cy - 114 * s, 2.6 * s, 1.8 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 26 * s, cy - 114 * s, 14 * s, cy - 126 * s, 6 * s, cy - 128 * s, 0, cy - 122 * s, 2.0 * s, 1.6 * s);
+  // Sweeping sculpted cosmic crown antlers flaring outward!
+  drawMirrorThickBezier(mask, w, h, cx, 32 * s, cy - 98 * s, 64 * s, cy - 114 * s, 96 * s, cy - 118 * s, 124 * s, cy - 102 * s, 2.4 * s, 1.1 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 42 * s, cy - 86 * s, 72 * s, cy - 94 * s, 98 * s, cy - 92 * s, 118 * s, cy - 78 * s, 1.8 * s, 0.9 * s);
   // Fierce abyssal glowing triple-eyes!
-  drawMirrorBezier(mask, w, h, cx, 12 * s, cy - 88 * s, 18 * s, cy - 92 * s, 24 * s, cy - 90 * s, 28 * s, cy - 84 * s, true);
-  drawStar(mask, w, h, cx - 18 * s, cy - 88 * s, 3);
-  drawStar(mask, w, h, cx + 18 * s, cy - 88 * s, 3);
-  drawStar(mask, w, h, cx, cy - 104 * s, 4);
+  drawMirrorThickBezier(mask, w, h, cx, 12 * s, cy - 88 * s, 18 * s, cy - 92 * s, 24 * s, cy - 90 * s, 28 * s, cy - 84 * s, 1.6 * s, 1.1 * s);
+  drawThickDisk(mask, w, h, cx - 18 * s, cy - 88 * s, 2.6 * s);
+  drawThickDisk(mask, w, h, cx + 18 * s, cy - 88 * s, 2.6 * s);
+  drawThickDisk(mask, w, h, cx, cy - 104 * s, 3.0 * s);
   // Hanging curved abyssal fangs / mandibles
-  drawMirrorBezier(mask, w, h, cx, 28 * s, cy - 66 * s, 36 * s, cy - 52 * s, 32 * s, cy - 40 * s, 22 * s, cy - 34 * s, true);
+  drawMirrorThickBezier(mask, w, h, cx, 28 * s, cy - 66 * s, 36 * s, cy - 52 * s, 32 * s, cy - 40 * s, 22 * s, cy - 34 * s, 2.0 * s, 1.1 * s);
 
-  // LAYER 3B (Twin Sweeping Coiling Abyssal Tentacles + Hanging Bioluminescent Lantern-Lures!):
-  // Upper colossal tentacles curling outward across both wings of the map
-  drawMirrorBezier(
+  // LAYER 3B (Twin Sweeping Sculpted Coiling Abyssal Tentacles + Hanging Bioluminescent Lantern-Lures!):
+  drawMirrorThickBezier(
     mask, w, h, cx,
     78 * s, cy - 28 * s,
     126 * s, cy - 66 * s,
     176 * s, cy - 56 * s,
     194 * s, cy - 18 * s,
-    true
+    3.0 * s, 1.8 * s
   );
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
     194 * s, cy - 18 * s,
     202 * s, cy + 10 * s,
     180 * s, cy + 32 * s,
     156 * s, cy + 20 * s,
-    true
+    1.8 * s, 1.2 * s
   );
   // Lower counter-spiraling tentacles curving along the bottom depths
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
     68 * s, cy + 44 * s,
     118 * s, cy + 54 * s,
     166 * s, cy + 78 * s,
     182 * s, cy + 52 * s,
-    true
+    2.6 * s, 1.3 * s
   );
-  drawMirrorBezier(
+  drawMirrorThickBezier(
     mask, w, h, cx,
     40 * s, cy + 76 * s,
     78 * s, cy + 94 * s,
     118 * s, cy + 108 * s,
     144 * s, cy + 94 * s,
-    true
+    2.2 * s, 1.2 * s
   );
   // Twin lower tail fluke arches embracing the bottom notch
-  drawMirrorBezier(mask, w, h, cx, 8 * s, cy + 80 * s, 26 * s, cy + 104 * s, 48 * s, cy + 118 * s, 72 * s, cy + 124 * s, true);
+  drawMirrorThickBezier(mask, w, h, cx, 10 * s, cy + 80 * s, 28 * s, cy + 104 * s, 50 * s, cy + 116 * s, 74 * s, cy + 122 * s, 2.2 * s, 1.2 * s);
 
   // Hanging bioluminescent lantern-lures dangling beneath the upper tentacles!
   for (const side of [-1, 1]) {
     const lx = cx + side * 144 * s;
-    drawDottedLine(mask, w, h, lx, cy - 42 * s, lx, cy - 6 * s, 3.8 * s);
-    drawArc(mask, w, h, lx, cy + 2 * s, 6 * s, 8 * s, 0, Math.PI * 2, true);
-    drawStar(mask, w, h, lx, cy + 2 * s, 3);
+    drawDottedLine(mask, w, h, lx, cy - 42 * s, lx, cy - 8 * s, 4.2 * s);
+    drawArc(mask, w, h, lx, cy + 2 * s, 6.5 * s, 8.5 * s, 0, Math.PI * 2, true);
+    drawThickDisk(mask, w, h, lx, cy + 2 * s, 2.4 * s);
 
     // Twin ringed cosmic moons flanking the abyssal crown
     const mx = cx + side * 158 * s;
@@ -1302,16 +1662,360 @@ function generateLeviathanArt(w: number, h: number): Uint8Array {
     // Extra deep-space constellation stars
     drawStar(mask, w, h, cx + side * 116 * s, cy + 24 * s, 4);
     drawStar(mask, w, h, cx + side * 178 * s, cy + 82 * s, 3);
-    drawStar(mask, w, h, cx + side * 78 * s, cy - 118 * s, 3);
+    drawStar(mask, w, h, cx + side * 78 * s, cy - 116 * s, 3);
   }
 
-  eraseCircle(mask, w, h, cx, cy, 12 * s);
+  eraseCircle(mask, w, h, cx, cy, 13 * s);
+  return mask;
+}
+
+/* =========================================================
+   LEVEL 9 (MEGA 5x — 2080x1360): «Эпоха Гигантов» — Скелет Динозавра и Наскальная Живопись
+   Massive prehistoric canyon rift (5x area of Map 8!) featuring:
+   - Non-oval jagged geological canyon silhouette with sedimentary ledges & stalactites
+   - Monumental sculpted T-Rex Dinosaur Skeleton (thick arched spine, 12 sweeping sculpted ribs like the reference relief, massive toothed skull, clawed hind legs, sweeping segmented tail!)
+   - Prehistoric Cave-Art Petroglyphs in side caverns (hunters, woolly mammoths, sun spirals, handprints, fossil ammonites!)
+   ========================================================= */
+function generateDinoEpochArt(w: number, h: number): Uint8Array {
+  const mask = new Uint8Array(w * h);
+  const cx = Math.floor(w * 0.5);
+  const cy = Math.floor(h * 0.5);
+  const s = Math.min(w / 1040, h / 680); // ~2.0 at 2080x1360!
+
+  // OUTER FRAME: Rugged non-oval Geological Canyon & Sedimentary Rift (100% watertight!)
+  const hw = w * 0.465;
+  const hh = h * 0.462;
+  const canyonPts: [number, number][] = [
+    [cx - hw * 0.72, cy - hh * 0.94],
+    [cx - hw * 0.46, cy - hh * 0.86],
+    [cx - hw * 0.24, cy - hh * 0.98],
+    [cx, cy - hh * 0.90],
+    [cx + hw * 0.26, cy - hh * 0.99],
+    [cx + hw * 0.54, cy - hh * 0.88],
+    [cx + hw * 0.80, cy - hh * 0.94],
+    [cx + hw * 0.94, cy - hh * 0.66],
+    [cx + hw * 0.88, cy - hh * 0.34],
+    [cx + hw * 1.0, cy - hh * 0.06],
+    [cx + hw * 0.92, cy + hh * 0.28],
+    [cx + hw * 0.98, cy + hh * 0.62],
+    [cx + hw * 0.82, cy + hh * 0.92],
+    [cx + hw * 0.50, cy + hh * 0.96],
+    [cx + hw * 0.22, cy + hh * 0.88],
+    [cx - hw * 0.04, cy + hh * 0.99],
+    [cx - hw * 0.34, cy + hh * 0.90],
+    [cx - hw * 0.64, cy + hh * 0.97],
+    [cx - hw * 0.88, cy + hh * 0.84],
+    [cx - hw * 0.98, cy + hh * 0.48],
+    [cx - hw * 0.90, cy + hh * 0.14],
+    [cx - hw * 1.0, cy - hh * 0.22],
+    [cx - hw * 0.92, cy - hh * 0.60]
+  ];
+  drawWatertightFrame(mask, w, h, canyonPts, 3.2 * s, true);
+
+  // Hanging cavern stalactites & stepped sedimentary ledges protruding inward from canyon rim
+  for (let i = -3; i <= 3; i++) {
+    const sx = cx + i * 112 * s;
+    const topY = cy - hh * 0.88;
+    const len = (26 + ((i + 5) % 3) * 16) * s;
+    drawThickLine(mask, w, h, sx, topY, sx + (i % 2 ? 6 : -6) * s, topY + len, 4.5 * s, 1.2 * s);
+  }
+  for (let i = -3; i <= 3; i++) {
+    const sx = cx + i * 118 * s + 32 * s;
+    const botY = cy + hh * 0.88;
+    const len = (24 + ((i + 4) % 3) * 14) * s;
+    drawThickLine(mask, w, h, sx, botY, sx, botY - len, 5.0 * s, 1.5 * s);
+  }
+
+  // CENTERPIECE: MONUMENTAL SCULPTED T-REX DINOSAUR SKELETON!
+  // 1) Massive sweeping Vertebral Spine (from tail tip on left -> arched ribcage above center -> fierce neck -> giant skull on upper-right!)
+  const spinePts: [number, number][] = [
+    [cx - 395 * s, cy + 128 * s], // tail tip
+    [cx - 315 * s, cy + 104 * s],
+    [cx - 228 * s, cy + 68 * s],
+    [cx - 142 * s, cy + 28 * s],
+    [cx - 72 * s, cy - 18 * s],   // hip / pelvis ridge
+    [cx - 10 * s, cy - 48 * s],   // mid-back arch above nest
+    [cx + 68 * s, cy - 68 * s],   // shoulder arch
+    [cx + 140 * s, cy - 92 * s],  // neck curve
+    [cx + 198 * s, cy - 126 * s]  // skull base
+  ];
+  for (let i = 0; i < spinePts.length - 1; i++) {
+    const r0 = (2.2 + Math.sin((i / spinePts.length) * Math.PI) * 5.2) * s;
+    const r1 = (2.2 + Math.sin(((i + 1) / spinePts.length) * Math.PI) * 5.2) * s;
+    drawThickLine(mask, w, h, spinePts[i][0], spinePts[i][1], spinePts[i + 1][0], spinePts[i + 1][1], r0, r1);
+  }
+  // Sculpted dorsal vertebral spikes along the spine (gives iconic serrated dinosaur relief!)
+  for (let i = 0; i < spinePts.length - 1; i++) {
+    const [x0, y0] = spinePts[i];
+    const [x1, y1] = spinePts[i + 1];
+    const segs = 4;
+    for (let k = 0; k < segs; k++) {
+      const t = k / segs;
+      const vx = x0 + (x1 - x0) * t;
+      const vy = y0 + (y1 - y0) * t;
+      const spikeH = (9 + Math.sin(((i + t) / spinePts.length) * Math.PI) * 14) * s;
+      drawThickLine(mask, w, h, vx, vy, vx - 3 * s, vy - spikeH, 2.8 * s, 1.0 * s);
+    }
+  }
+
+  // 2) 11 Sweeping Thick Tapered Dinosaur Ribs curving downward & framing the nest (signature sculptural relief!)
+  for (let r = 0; r < 11; r++) {
+    const t = r / 10;
+    const rx = cx - 64 * s + t * 184 * s;
+    const ry = cy - 22 * s - Math.sin(t * Math.PI * 0.85) * 44 * s - t * 24 * s;
+    const ribLen = (58 + Math.sin(t * Math.PI) * 62) * s;
+    const curveOut = (22 + Math.sin(t * Math.PI) * 28) * s;
+    // Leave generous open arch right around center Nest so ants freely enter the ribcage!
+    const startDrop = Math.abs(rx - cx) < 28 * s ? 18 * s : 0;
+    drawThickBezier(
+      mask, w, h,
+      rx, ry,
+      rx + curveOut * 0.55, ry + ribLen * 0.42,
+      rx + curveOut * 0.15, ry + ribLen * 0.82,
+      rx - 14 * s, ry + ribLen - startDrop * 0.4,
+      3.8 * s, 1.5 * s
+    );
+  }
+
+  // 3) Massive Sculpted T-Rex Skull (upper-right!) with Eye Socket, Nasal Fenestra & Serrated Jaws!
+  const skX = cx + 206 * s;
+  const skY = cy - 132 * s;
+  // Upper cranium & snout ridge
+  drawThickBezier(mask, w, h, skX - 10 * s, skY - 12 * s, skX + 42 * s, skY - 58 * s, skX + 120 * s, skY - 52 * s, skX + 158 * s, skY - 18 * s, 6.2 * s, 4.2 * s);
+  // Upper jaw toothline
+  drawThickBezier(mask, w, h, skX + 158 * s, skY - 18 * s, skX + 124 * s, skY + 4 * s, skX + 68 * s, skY + 10 * s, skX + 20 * s, skY + 12 * s, 4.5 * s, 3.8 * s);
+  // Fierce lower jaw hinged wide open!
+  drawThickBezier(mask, w, h, skX + 4 * s, skY + 26 * s, skX + 58 * s, skY + 48 * s, skX + 114 * s, skY + 52 * s, skX + 146 * s, skY + 34 * s, 5.2 * s, 3.2 * s);
+  // Skull orbital ring & temporal strut (leaving eye hollow open for ants to reveal!)
+  drawArc(mask, w, h, skX + 48 * s, skY - 18 * s, 16 * s, 14 * s, 0, Math.PI * 2, true);
+  drawThickLine(mask, w, h, skX + 86 * s, skY - 36 * s, skX + 82 * s, skY + 2 * s, 3.0 * s, 2.4 * s);
+  // Serrated T-Rex fangs (upper & lower jaws!)
+  for (let ti = 0; ti < 7; ti++) {
+    const tx = skX + (44 + ti * 16) * s;
+    drawThickLine(mask, w, h, tx, skY + 6 * s - ti * 1.4 * s, tx + 3 * s, skY + 22 * s - ti * 1.2 * s, 2.2 * s, 0.8 * s);
+    drawThickLine(mask, w, h, tx - 4 * s, skY + 44 * s - ti * 0.8 * s, tx - 1 * s, skY + 30 * s - ti * 0.8 * s, 2.0 * s, 0.8 * s);
+  }
+
+  // 4) Powerful Sculpted Pelvis & Hind Leg Skeleton striding beneath the ribcage!
+  const hipX = cx - 76 * s;
+  const hipY = cy - 12 * s;
+  drawThickBezier(mask, w, h, hipX - 28 * s, hipY - 16 * s, hipX + 6 * s, hipY - 26 * s, hipX + 36 * s, hipY - 12 * s, hipX + 22 * s, hipY + 22 * s, 5.0 * s, 3.8 * s);
+  // Femur -> Tibia -> 3-toed clawed foot!
+  drawThickLine(mask, w, h, hipX - 6 * s, hipY + 16 * s, hipX - 44 * s, hipY + 106 * s, 5.8 * s, 4.4 * s);
+  drawThickLine(mask, w, h, hipX - 44 * s, hipY + 106 * s, hipX + 18 * s, hipY + 178 * s, 4.4 * s, 3.2 * s);
+  drawThickLine(mask, w, h, hipX + 18 * s, hipY + 178 * s, hipX - 18 * s, hipY + 216 * s, 3.4 * s, 2.6 * s);
+  // Claws
+  drawThickLine(mask, w, h, hipX - 18 * s, hipY + 216 * s, hipX + 26 * s, hipY + 224 * s, 3.2 * s, 1.0 * s);
+  drawThickLine(mask, w, h, hipX - 18 * s, hipY + 216 * s, hipX + 14 * s, hipY + 238 * s, 3.0 * s, 1.0 * s);
+  drawThickLine(mask, w, h, hipX - 18 * s, hipY + 216 * s, hipX - 46 * s, hipY + 226 * s, 2.8 * s, 1.0 * s);
+  // Secondary back leg in stride behind!
+  drawThickLine(mask, w, h, hipX + 18 * s, hipY + 18 * s, hipX + 58 * s, hipY + 96 * s, 4.5 * s, 3.4 * s);
+  drawThickLine(mask, w, h, hipX + 58 * s, hipY + 96 * s, hipX + 94 * s, hipY + 172 * s, 3.4 * s, 2.5 * s);
+  drawThickLine(mask, w, h, hipX + 94 * s, hipY + 172 * s, hipX + 126 * s, hipY + 196 * s, 2.8 * s, 1.0 * s);
+  // Iconic tiny T-Rex forelimb near shoulder!
+  drawThickLine(mask, w, h, cx + 110 * s, cy - 42 * s, cx + 136 * s, cy - 8 * s, 3.2 * s, 2.2 * s);
+  drawThickLine(mask, w, h, cx + 136 * s, cy - 8 * s, cx + 162 * s, cy - 18 * s, 2.2 * s, 1.2 * s);
+  drawThickLine(mask, w, h, cx + 162 * s, cy - 18 * s, cx + 174 * s, cy - 8 * s, 1.6 * s, 0.8 * s);
+
+  // 5) PREHISTORIC CAVE-ART PETROGLYPHS across the outer cavern galleries!
+  // Upper-Left Cave Art: Ancient Woolly Mammoth petroglyph!
+  const mamX = cx - 280 * s;
+  const mamY = cy - 148 * s;
+  drawThickBezier(mask, w, h, mamX - 44 * s, mamY + 14 * s, mamX - 42 * s, mamY - 38 * s, mamX + 12 * s, mamY - 46 * s, mamX + 38 * s, mamY - 14 * s, 3.2 * s, 2.6 * s);
+  drawThickBezier(mask, w, h, mamX + 38 * s, mamY - 14 * s, mamX + 62 * s, mamY - 6 * s, mamX + 68 * s, mamY + 26 * s, mamX + 52 * s, mamY + 42 * s, 2.8 * s, 1.6 * s);
+  // Sweeping mammoth tusk!
+  drawThickBezier(mask, w, h, mamX + 46 * s, mamY + 8 * s, mamX + 76 * s, mamY + 16 * s, mamX + 92 * s, mamY - 4 * s, mamX + 86 * s, mamY - 26 * s, 2.6 * s, 1.0 * s);
+  drawThickLine(mask, w, h, mamX - 32 * s, mamY + 14 * s, mamX - 34 * s, mamY + 46 * s, 2.6 * s, 2.0 * s);
+  drawThickLine(mask, w, h, mamX - 8 * s, mamY + 16 * s, mamX - 10 * s, mamY + 46 * s, 2.6 * s, 2.0 * s);
+  drawThickLine(mask, w, h, mamX + 18 * s, mamY + 14 * s, mamX + 20 * s, mamY + 46 * s, 2.6 * s, 2.0 * s);
+
+  // Cave-Art Hunters with Spears (stylized tribal stick-reliefs!)
+  const drawCaveHunter = (hx: number, hy: number, dir: number) => {
+    drawThickDisk(mask, w, h, hx, hy - 22 * s, 5 * s);
+    drawThickLine(mask, w, h, hx, hy - 16 * s, hx - dir * 4 * s, hy + 8 * s, 2.6 * s, 2.2 * s);
+    drawThickLine(mask, w, h, hx - dir * 4 * s, hy + 8 * s, hx - dir * 18 * s, hy + 28 * s, 2.0 * s, 1.5 * s);
+    drawThickLine(mask, w, h, hx - dir * 4 * s, hy + 8 * s, hx + dir * 14 * s, hy + 26 * s, 2.0 * s, 1.5 * s);
+    drawThickLine(mask, w, h, hx, hy - 10 * s, hx + dir * 18 * s, hy - 20 * s, 1.8 * s, 1.5 * s);
+    drawThickLine(mask, w, h, hx, hy - 10 * s, hx - dir * 16 * s, hy - 2 * s, 1.8 * s, 1.5 * s);
+    // Long stone-tipped spear!
+    drawThickLine(mask, w, h, hx - dir * 24 * s, hy - 28 * s, hx + dir * 42 * s, hy - 14 * s, 1.6 * s, 1.2 * s);
+  };
+  drawCaveHunter(cx - 175 * s, cy - 122 * s, -1);
+  drawCaveHunter(cx - 355 * s, cy - 90 * s, 1);
+  drawCaveHunter(cx + 265 * s, cy + 128 * s, -1);
+  drawCaveHunter(cx + 345 * s, cy + 110 * s, -1);
+
+  // Ancient Solar Spirals & Fossil Ammonites in lower corners!
+  const drawSpiralGlyph = (gx: number, gy: number, maxR: number, turns: number) => {
+    const steps = 110;
+    let px0 = gx;
+    let py0 = gy;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const a = t * Math.PI * 2 * turns;
+      const r = t * maxR;
+      const nx = gx + Math.cos(a) * r;
+      const ny = gy + Math.sin(a) * r;
+      drawThickLine(mask, w, h, px0, py0, nx, ny, (1.2 + t * 1.6) * s, (1.2 + t * 1.6) * s);
+      px0 = nx;
+      py0 = ny;
+    }
+  };
+  drawSpiralGlyph(cx - 332 * s, cy + 206 * s, 44 * s, 2.75);
+  drawSpiralGlyph(cx + 348 * s, cy - 188 * s, 36 * s, 2.5);
+
+  // Prehistoric Cave Handprint Stencils (lower-right & upper-center rock walls!)
+  const drawCaveHand = (hx: number, hy: number) => {
+    drawThickDisk(mask, w, h, hx, hy, 12 * s);
+    const fAngles = [-2.25, -1.85, -1.5, -1.15, -0.65];
+    const fLens = [24, 30, 32, 28, 20];
+    for (let i = 0; i < 5; i++) {
+      const a = fAngles[i];
+      drawThickLine(mask, w, h, hx + Math.cos(a) * 8 * s, hy + Math.sin(a) * 8 * s, hx + Math.cos(a) * fLens[i] * s, hy + Math.sin(a) * fLens[i] * s, 3.0 * s, 1.8 * s);
+    }
+  };
+  drawCaveHand(cx + 258 * s, cy + 204 * s);
+  drawCaveHand(cx - 64 * s, cy - 210 * s);
+
+  // Dotted prehistoric star-charts & cave-art sun rays
+  drawArc(mask, w, h, cx + 48 * s, cy - 208 * s, 26 * s, 26 * s, 0, Math.PI * 2, true);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    drawDottedLine(mask, w, h, cx + 48 * s + Math.cos(a) * 34 * s, cy - 208 * s + Math.sin(a) * 34 * s, cx + 48 * s + Math.cos(a) * 56 * s, cy - 208 * s + Math.sin(a) * 56 * s, 5 * s);
+  }
+
+  eraseCircle(mask, w, h, cx, cy, 18 * s);
+  return mask;
+}
+
+/* =========================================================
+   LEVEL 10 (MEGA 5x — 2080x1360): «Ковчег Пришельцев» — Инопланетный Монолит
+   Massive extraterrestrial biomechanical vessel (5x area of Map 8!) featuring:
+   - Non-oval angular alien mothership / crystalline monolith hull with docking fins
+   - Colossal sculpted Alien Visage & Levitating UFO Reactor Core at center
+   - Geometric Crop-Circle Mandalas, Alien Glyphs, Bio-Stasis Pods & Star-Gate Rings!
+   ========================================================= */
+function generateAlienArkArt(w: number, h: number): Uint8Array {
+  const mask = new Uint8Array(w * h);
+  const cx = Math.floor(w * 0.5);
+  const cy = Math.floor(h * 0.5);
+  const s = Math.min(w / 1040, h / 680); // ~2.0 at 2080x1360!
+
+  // OUTER FRAME: Non-oval Alien Mothership / Hexagonal Crystal Monolith Hull (100% watertight!)
+  const hw = w * 0.468;
+  const hh = h * 0.462;
+  const alienPts: [number, number][] = [
+    [cx, cy - hh * 1.0],
+    [cx + hw * 0.22, cy - hh * 0.90],
+    [cx + hw * 0.44, cy - hh * 0.96],
+    [cx + hw * 0.64, cy - hh * 0.72],
+    [cx + hw * 0.88, cy - hh * 0.78],
+    [cx + hw * 0.98, cy - hh * 0.44],
+    [cx + hw * 0.90, cy - hh * 0.16],
+    [cx + hw * 1.0, cy + hh * 0.08],
+    [cx + hw * 0.92, cy + hh * 0.42],
+    [cx + hw * 0.84, cy + hh * 0.76],
+    [cx + hw * 0.54, cy + hh * 0.94],
+    [cx + hw * 0.28, cy + hh * 0.86],
+    [cx, cy + hh * 1.0],
+    [cx - hw * 0.28, cy + hh * 0.86],
+    [cx - hw * 0.54, cy + hh * 0.94],
+    [cx - hw * 0.84, cy + hh * 0.76],
+    [cx - hw * 0.92, cy + hh * 0.42],
+    [cx - hw * 1.0, cy + hh * 0.08],
+    [cx - hw * 0.90, cy - hh * 0.16],
+    [cx - hw * 0.98, cy - hh * 0.44],
+    [cx - hw * 0.88, cy - hh * 0.78],
+    [cx - hw * 0.64, cy - hh * 0.72],
+    [cx - hw * 0.44, cy - hh * 0.96],
+    [cx - hw * 0.22, cy - hh * 0.90]
+  ];
+  drawWatertightFrame(mask, w, h, alienPts, 3.2 * s, true);
+
+  // Internal alien hull docking struts & angular energy conduits
+  for (const side of [-1, 1]) {
+    drawThickLine(mask, w, h, cx + side * hw * 0.88, cy - hh * 0.78, cx + side * hw * 0.72, cy - hh * 0.54, 3.4 * s, 1.8 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.84, cy + hh * 0.76, cx + side * hw * 0.68, cy + hh * 0.52, 3.4 * s, 1.8 * s);
+    drawThickLine(mask, w, h, cx + side * hw * 0.90, cy - hh * 0.16, cx + side * hw * 0.76, cy - hh * 0.16, 3.2 * s, 1.6 * s);
+  }
+
+  // CENTERPIECE 1: COLOSSAL EXTRATERRESTRIAL VISAGE (Sculpted Alien Head & Almond Eyes!)
+  // Sweeping elongated alien cranium & tapering chin (wide open passageways around the center Nest!)
+  drawMirrorThickBezier(mask, w, h, cx, 16 * s, cy - 228 * s, 118 * s, cy - 226 * s, 152 * s, cy - 118 * s, 114 * s, cy - 16 * s, 5.2 * s, 4.2 * s);
+  drawMirrorThickBezier(mask, w, h, cx, 114 * s, cy - 16 * s, 96 * s, cy + 48 * s, 54 * s, cy + 106 * s, 18 * s, cy + 124 * s, 4.2 * s, 3.2 * s);
+  // Iconic slanted glowing Alien Almond Eyes (sculpted thick outer orbital ridge + inner iris!)
+  for (const side of [-1, 1]) {
+    drawThickBezier(mask, w, h, cx + side * 26 * s, cy - 72 * s, cx + side * 52 * s, cy - 118 * s, cx + side * 98 * s, cy - 122 * s, cx + side * 108 * s, cy - 92 * s, 4.4 * s, 3.2 * s);
+    drawThickBezier(mask, w, h, cx + side * 108 * s, cy - 92 * s, cx + side * 96 * s, cy - 58 * s, cx + side * 54 * s, cy - 52 * s, cx + side * 26 * s, cy - 72 * s, 3.2 * s, 4.0 * s);
+    drawArc(mask, w, h, cx + side * 68 * s, cy - 84 * s, 14 * s, 9 * s, 0, Math.PI * 2, true);
+    drawStar(mask, w, h, cx + side * 68 * s, cy - 84 * s, 7 * s);
+  }
+  // Biomechanical crown filaments rising from the Alien forehead
+  for (let i = -2; i <= 2; i++) {
+    const bx = cx + i * 28 * s;
+    drawThickLine(mask, w, h, bx, cy - 196 * s + Math.abs(i) * 14 * s, bx + i * 12 * s, cy - 256 * s + Math.abs(i) * 10 * s, 3.2 * s, 1.4 * s);
+    drawArc(mask, w, h, bx + i * 12 * s, cy - 262 * s + Math.abs(i) * 10 * s, 6 * s, 6 * s, 0, Math.PI * 2, true);
+  }
+
+  // CENTERPIECE 2: LEVITATING UFO SAUCER CORE & TRACTOR BEAM BELOW THE VISAGE!
+  const ufoY = cy + 178 * s;
+  drawThickBezier(mask, w, h, cx - 146 * s, ufoY, cx - 72 * s, ufoY - 38 * s, cx + 72 * s, ufoY - 38 * s, cx + 146 * s, ufoY, 4.6 * s, 4.6 * s);
+  drawThickBezier(mask, w, h, cx - 146 * s, ufoY, cx - 72 * s, ufoY + 34 * s, cx + 72 * s, ufoY + 34 * s, cx + 146 * s, ufoY, 4.2 * s, 4.2 * s);
+  drawArc(mask, w, h, cx, ufoY - 18 * s, 58 * s, 28 * s, Math.PI + 0.15, -0.15, true);
+  // Saucer rim lights
+  for (let i = -3; i <= 3; i++) {
+    drawThickDisk(mask, w, h, cx + i * 36 * s, ufoY, 4.8 * s);
+  }
+  // Dotted tractor beam descending to the bottom hull
+  drawDottedLine(mask, w, h, cx - 44 * s, ufoY + 28 * s, cx - 92 * s, cy + 288 * s, 7 * s);
+  drawDottedLine(mask, w, h, cx + 44 * s, ufoY + 28 * s, cx + 92 * s, cy + 288 * s, 7 * s);
+  drawDottedLine(mask, w, h, cx, ufoY + 32 * s, cx, cy + 292 * s, 7 * s);
+
+  // LEFT & RIGHT WINGS: GEOMETRIC CROP-CIRCLE MANDALAS, STAR-GATES & ALIEN BIO-PODS!
+  for (const side of [-1, 1]) {
+    // Giant Crop-Circle Star-Gate Portal on each flank!
+    const gx = cx + side * 288 * s;
+    const gy = cy - 42 * s;
+    drawArc(mask, w, h, gx, gy, 92 * s, 92 * s, 0.25, Math.PI * 1.85, true);
+    drawArc(mask, w, h, gx, gy, 62 * s, 62 * s, -Math.PI * 0.75, Math.PI * 0.85, true);
+    drawArc(mask, w, h, gx, gy, 28 * s, 28 * s, 0, Math.PI * 2, true);
+    // 6 orbiting crop-circle satellite nodes with radial alien spokes
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + side * 0.25;
+      const nx = gx + Math.cos(a) * 92 * s;
+      const ny = gy + Math.sin(a) * 92 * s;
+      drawThickDisk(mask, w, h, nx, ny, 7.5 * s);
+      drawThickLine(mask, w, h, gx + Math.cos(a) * 34 * s, gy + Math.sin(a) * 34 * s, gx + Math.cos(a) * 58 * s, gy + Math.sin(a) * 58 * s, 2.8 * s, 1.6 * s);
+    }
+    // Sweeping biomechanical rib-arcs connecting central Alien Head to the Star-Gates!
+    drawThickBezier(mask, w, h, cx + side * 136 * s, cy - 82 * s, cx + side * 184 * s, cy - 116 * s, cx + side * 224 * s, cy - 110 * s, gx - side * 52 * s, gy - 68 * s, 3.8 * s, 2.2 * s);
+    drawThickBezier(mask, w, h, cx + side * 116 * s, cy + 28 * s, cx + side * 178 * s, cy + 54 * s, cx + side * 226 * s, cy + 44 * s, gx - side * 46 * s, gy + 66 * s, 3.6 * s, 2.0 * s);
+
+    // Alien Stasis Bio-Pods & Runic Monolith Glyphs in lower wings!
+    const px0 = cx + side * 276 * s;
+    const py0 = cy + 166 * s;
+    drawThickBezier(mask, w, h, px0 - 38 * s, py0 - 46 * s, px0 - 54 * s, py0, px0 - 54 * s, py0 + 44 * s, px0 - 20 * s, py0 + 62 * s, 3.4 * s, 2.2 * s);
+    drawThickBezier(mask, w, h, px0 + 38 * s, py0 - 46 * s, px0 + 54 * s, py0, px0 + 54 * s, py0 + 44 * s, px0 + 20 * s, py0 + 62 * s, 3.4 * s, 2.2 * s);
+    drawArc(mask, w, h, px0, py0 + 6 * s, 18 * s, 26 * s, 0, Math.PI * 2, true);
+    drawDottedLine(mask, w, h, px0, py0 - 54 * s, px0, py0 - 94 * s, 6 * s);
+
+    // Floating extraterrestrial triangular glyphs in upper corners
+    const tx = cx + side * 342 * s;
+    const ty = cy - 196 * s;
+    drawPolyline(mask, w, h, [[tx, ty - 34 * s], [tx + 36 * s, ty + 24 * s], [tx - 36 * s, ty + 24 * s]], true, true);
+    drawThickDisk(mask, w, h, tx, ty + 4 * s, 6 * s);
+    drawStar(mask, w, h, cx + side * 198 * s, cy - 210 * s, 8 * s);
+    drawStar(mask, w, h, cx + side * 408 * s, cy + 42 * s, 6 * s);
+  }
+
+  eraseCircle(mask, w, h, cx, cy, 18 * s);
   return mask;
 }
 
 export const LEVELS: LevelDefinition[] = [
   {
     id: 'prism',
+    levelIndex: 0,
     name: 'Призма Света',
     nameEn: 'Prism of Light',
     subtitle: 'Тайный ключ в крыльях Лунного Мотылька',
@@ -1334,6 +2038,7 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'galaxy',
+    levelIndex: 1,
     name: 'Спиральная Галактика',
     nameEn: 'Spiral Galaxy',
     subtitle: 'Космический Кит, плывущий сквозь звёздную астролябию',
@@ -1356,10 +2061,11 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'ant-crown',
+    levelIndex: 2,
     name: 'Корона Колонии',
     nameEn: 'Colony Crown',
-    subtitle: 'Солнечный Скарабей с распахнутыми крыльями вокруг печати колонии',
-    subtitleEn: 'The Solar Scarab spreading golden wings around the royal seal',
+    subtitle: 'Солнечный Скарабей с распахнутыми крыльями в царском гербе',
+    subtitleEn: 'The Solar Scarab spreading golden wings within the royal crest',
     width: 540,
     height: 342,
     crystalCount: 74,
@@ -1378,13 +2084,15 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'moon-temple',
+    levelIndex: 3,
     name: 'Лунный Храм',
     nameEn: 'Moon Temple',
-    subtitle: 'Полуночная Сова, хранящая песочные часы времени',
-    subtitleEn: 'The Midnight Owl guarding the hourglass of eternity',
+    subtitle: 'Полуночная Сова под готической аркой времени',
+    subtitleEn: 'The Midnight Owl beneath the gothic arch of eternity',
     width: 622,
     height: 396,
     crystalCount: 92,
+    parasiteCount: 3,
     palette: {
       bgHex: '#160e21',
       bgRgb: [22, 14, 33],
@@ -1400,13 +2108,15 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'tree-of-life',
+    levelIndex: 4,
     name: 'Древо Жизни',
     nameEn: 'Tree of Life',
-    subtitle: 'Мировое Древо, бережно укрытое в ладонях земли',
-    subtitleEn: 'The World Tree gently cradled within earthly palms',
+    subtitle: 'Мировое Древо с живой кроной и корнями в ладонях земли',
+    subtitleEn: 'The World Tree with living canopy and sprawling roots in earthly palms',
     width: 622,
     height: 396,
     crystalCount: 96,
+    parasiteCount: 4,
     palette: {
       bgHex: '#0c1e1c',
       bgRgb: [12, 30, 28],
@@ -1422,6 +2132,7 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'crystal-hydra',
+    levelIndex: 5,
     name: 'Хрустальная Гидра',
     nameEn: 'Crystal Hydra',
     subtitle: 'Трёхглавый ледяной дракон в толще плотного гранита',
@@ -1431,6 +2142,7 @@ export const LEVELS: LevelDefinition[] = [
     crystalCount: 145,
     difficulty: 1.35,
     difficultyLabel: 'hard',
+    parasiteCount: 5,
     palette: {
       bgHex: '#081926',
       bgRgb: [8, 25, 38],
@@ -1446,16 +2158,18 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'ember-phoenix',
+    levelIndex: 6,
     name: 'Пепельный Феникс',
     nameEn: 'Ember Phoenix',
-    subtitle: 'Огненная птица в вулканической породе и базальте',
-    subtitleEn: 'Risen firebird sealed inside volcanic basalt and ember stone',
+    subtitle: 'Огненная птица в острокрылом пламенном гербе из базальта',
+    subtitleEn: 'Risen firebird sealed inside a sharp basalt blaze crest',
     width: 896,
     height: 572,
     crystalCount: 160,
     difficulty: 1.65,
     difficultyLabel: 'hard',
     rockHpMult: 1.5,
+    parasiteCount: 6,
     palette: {
       bgHex: '#1f0d0a',
       bgRgb: [31, 13, 10],
@@ -1471,6 +2185,7 @@ export const LEVELS: LevelDefinition[] = [
   },
   {
     id: 'void-leviathan',
+    levelIndex: 7,
     name: 'Бездна Левиафана',
     nameEn: 'Void Leviathan',
     subtitle: 'Древний змей бездны — предельное испытание для колонии',
@@ -1481,6 +2196,7 @@ export const LEVELS: LevelDefinition[] = [
     difficulty: 1.95,
     difficultyLabel: 'extreme',
     rockHpMult: 1.5,
+    parasiteCount: 7,
     palette: {
       bgHex: '#0e0a20',
       bgRgb: [14, 10, 32],
@@ -1493,5 +2209,61 @@ export const LEVELS: LevelDefinition[] = [
       accentHex: '#c77dff'
     },
     generateArt: generateLeviathanArt
+  },
+  {
+    id: 'dino-epoch',
+    levelIndex: 8,
+    name: 'Эпоха Гигантов',
+    nameEn: 'Age of Giants',
+    subtitle: 'Гигантский каньон со скелетом тираннозавра и наскальной живописью (×5 масштаб!)',
+    subtitleEn: 'Colossal canyon hiding a T-Rex skeleton and ancient cave art (5× Mega-Map!)',
+    width: 2080,
+    height: 1360,
+    crystalCount: 360,
+    difficulty: 2.05,
+    difficultyLabel: 'extreme',
+    rockHpMult: 1.5,
+    outpostCount: 4,
+    parasiteCount: 12,
+    palette: {
+      bgHex: '#1a120b',
+      bgRgb: [26, 18, 11],
+      emptyRgb: [7, 5, 4],
+      softRgb: [52, 34, 20],
+      clayRgb: [76, 48, 26],
+      stoneRgb: [86, 68, 50],
+      obsidianRgb: [72, 38, 30],
+      artGlowRgb: [255, 242, 212],
+      accentHex: '#ffbd59'
+    },
+    generateArt: generateDinoEpochArt
+  },
+  {
+    id: 'alien-ark',
+    levelIndex: 9,
+    name: 'Ковчег Пришельцев',
+    nameEn: 'Alien Ark',
+    subtitle: 'Внеземной био-монолит с ликом Древних, НЛО и кругами на полях (×5 масштаб!)',
+    subtitleEn: 'Extraterrestrial bio-monolith with Alien Visage, UFO core & crop circles (5× Mega-Map!)',
+    width: 2080,
+    height: 1360,
+    crystalCount: 420,
+    difficulty: 2.2,
+    difficultyLabel: 'extreme',
+    rockHpMult: 1.6,
+    outpostCount: 4,
+    parasiteCount: 14,
+    palette: {
+      bgHex: '#07151c',
+      bgRgb: [7, 21, 28],
+      emptyRgb: [3, 6, 10],
+      softRgb: [14, 42, 54],
+      clayRgb: [22, 62, 78],
+      stoneRgb: [40, 54, 92],
+      obsidianRgb: [68, 22, 92],
+      artGlowRgb: [204, 255, 248],
+      accentHex: '#42ffea'
+    },
+    generateArt: generateAlienArkArt
   }
 ];

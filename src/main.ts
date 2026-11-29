@@ -23,6 +23,7 @@ const engine = new GameEngine(canvas, skillTree, audio, {
   onSugarFound: (level, isNewRecord) => hud?.openSugarFoundModal(level, isNewRecord),
   onArtifactFound: (artifact) => hud?.openArtifactFoundModal(artifact),
   onMapCleared: (level) => hud?.showClassicEpicClearBanner(level),
+  onOutpostClicked: (outpost) => hud?.openOutpostModal(outpost),
   onToast: (msg) => hud?.showToast(msg),
   onFirstInteract: () => hud?.notifyTutorialAction('launch'),
   onZoomInteract: () => hud?.notifyTutorialAction('zoom'),

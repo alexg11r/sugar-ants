@@ -7,10 +7,40 @@ export interface ChangelogEntry {
   highlightsEn: string[];
 }
 
-export const GAME_VERSION = 'v1.4.0';
+export const GAME_VERSION = 'v1.5.0';
 
 /** Newest versions & most impactful changes always at the top! */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v1.5.0',
+    date: '28.11.2026',
+    titleRu: 'Мега-карты ×5, Благословения, Форпосты, Паразиты и Ветки мутаций',
+    titleEn: '5× Mega-Maps, Blessings, Outposts, Parasites & Branching Mutations',
+    highlightsRu: [
+      'Две гигантские карты в 5 раз больше 8-й (2080×1360): Карта 9 «Эпоха Гигантов» (скелет тираннозавра и наскальная живопись) и Карта 10 «Ковчег Пришельцев» (инопланетный монолит, НЛО и круги на полях).',
+      'Алтарь Благословений: за каждую из 10 карт, открытую на 100%, вы получаете +1 ✨ Благословение для открытия 10 постоянных механик (Импульс колонии, Магнит кристаллов, Ранние форпосты, Кристальный отголосок, Цепная детонация, Золотые жилы, Сонар глубин, Древняя память, Щедрый рой и Алмазные жвалы).',
+      'Альтернативные эволюции (выбор 1 из 2): у Рабочего («Титан-труженик» или новый «Муравей-наездник» за 50 ♦ — лимит рабочих ÷2, садится на союзника и усиливает его атрибуты и эволюцию на +25%!), у Матки («Императрица роя» с 10% шансом и ×1.5 радиусом взрывного жучка или «Матриарх-титан») и у Фазового («Квантовые искры» или «Разлом сингулярности» со взрывом в ОБЕИХ точках — старта и приземления!).',
+      'Мощная оптимизация мега-карт и фиксы: рендерер переведён на тайловую сетку 64×64 с нулевой перерисовкой при движении/зуме камеры (плавный FPS даже на максимальном отдалении на 9–10 картах!), компактная вёрстка дерева навыков без прокрутки и обрезаний, чтение скиллов перед покупкой на телефонах, картины в Галерее теперь открываются строго за 100% зачистку.',
+      'Подземные форпосты на Картах 9–10: захватите спящий форпост и выберите, каких ДОПОЛНИТЕЛЬНЫХ муравьёв он будет автоматически спавнить (3 Рабочих, 2 Разведчика, 1 Воин, 1 Матка или 1 Фазовый).',
+      'Спящие подземные паразиты (с 4-го уровня, можно отключить в настройках): постепенно засыпают тоннели и поедают беспечных муравьёв. Убиваются Воинами, ядом Разведчиков и мутациями Фазового с наградой в ♦ (добавлена подсказка при первой встрече!).',
+      'Объёмный пиксельный рельеф рисунков с 3-тоновым светом, тенями и минеральными вкраплениями + переработанные детальные не-овальные контуры карт 2, 3, 4, 5 и 7.',
+      'Скины «Инопланетный рой» и «Космический флот» теперь меняют стиль всего UI! Убрана яркая засветка у обычных муравьёв (спокойная аура только с эволюцией), а Рабочий и Разведчик со скином пришельцев чётко различаются цветом и силуэтом.',
+      'Умный Маяк с Flow-Field (BFS-навигацией вокруг стен, 30 сек база + улучшения), реворк эволюции Воина (фланкеры всегда в 2 раза слабее и огибают стены) и Разведчика (самонаводящиеся кислотные брызги + синергия с выводком Матки).',
+      '16 разнообразных мутаций (исправлен баг остановки на 7/9), постоянные небольшие бафы муравьёв у всех 10 секретных находок, новые породы, лимит сахарной валюты увеличен до 12 и глубокие кинематографичные звуковые эффекты.'
+    ],
+    highlightsEn: [
+      'Two massive 5× Mega-Maps (2080×1360): Map 9 "Age of Giants" (T-Rex skeleton & cave art) and Map 10 "Alien Ark" (extraterrestrial monolith, UFO core & crop circles).',
+      'Altar of Blessings: clearing any of the 10 maps to 100% awards +1 ✨ Blessing to permanently unlock 10 gameplay mechanics (Colony Overdrive Pulse, Crystal Magnet, Forward Outposts, Crystal Echo, Chain Spores, Golden Veins, Abyssal Sonar, Ancient Memory, Bountiful Harvest, and Diamond Mandibles).',
+      'Branching 1-of-2 Evolutions: Worker (Titan Worker vs new 50 SP Ant Rider — halves Worker cap, mounts nearby allies to boost ALL their attributes & evolution by +25%!), Queen (Swarm Empress with 10% chance & 1.5× beetle blast vs Brood Matriarch), and Phase Ant (Quantum Sparks vs Singularity Rift — blasts rock & parasites at BOTH departure and arrival!).',
+      'Massive Mega-Map Optimization & Fixes: upgraded renderer to a 64×64 dirty-tile grid with zero CPU rebuilds on camera pan/zoom (buttery FPS even zoomed all the way out on Maps 9–10!), scrollbar-free auto-fitting Skill Tree, fixed mobile touch read-before-buy, and Gallery artworks now unlock strictly on 100% map clear.',
+      'Subterranean Outposts on Maps 9–10: capture dormant outposts and assign ADDITIONAL bonus ants that auto-spawn beyond your colony cap (3 Workers, 2 Scouts, 1 Warrior, 1 Queen, or 1 Phase Ant).',
+      'Sleeping Subterranean Parasites (Level 4+, toggleable in Settings): slowly refill tunnels and devour careless ants. Defeated by Warriors, Scout venom, or Evolved Phase Ants for bonus ♦ (with a helpful first-encounter tip!).',
+      'Sculptural 3-tone beveled pixel relief with mineral crevice glints + brand-new detailed non-oval silhouettes for Maps 2, 3, 4, 5, and 7.',
+      'Alien Swarm & Cosmic Fleet skins now dynamically theme the entire game UI! Removed overly bright glow circles from non-evolved ants (calm subtle aura on evolved ants only) and clearly distinguished Alien Worker vs Alien Scout.',
+      'Smart Flow-Field Beacon (routes around walls, 30s base + upgrades), Warrior Evolution rework (wall-hugging flankers always 2× weaker) & Scout Evolution Acid Volley (homing globules + Queen Brood synergy).',
+      '16 diverse Mutations (fixed 7/9 picker bug), unique permanent ant buffs on all 10 Secret Artifacts, new rocks, Sugar Currency cap raised to 12, and deeper cinematic Sound Effects.'
+    ]
+  },
   {
     version: 'v1.4.0',
     date: '26.11.2026',

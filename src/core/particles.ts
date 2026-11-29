@@ -4,6 +4,7 @@ import { Particle } from './types';
 export class ParticleSystem {
   particles: Particle[] = [];
   private readonly maxParticles = isMobileDevice() ? 70 : 320;
+  private overwriteCursor = 0;
 
   spawn(
     x: number,
@@ -17,12 +18,9 @@ export class ParticleSystem {
     size = 1.4
   ) {
     for (let i = 0; i < count; i++) {
-      if (this.particles.length >= this.maxParticles) {
-        this.particles.shift();
-      }
       const angle = Math.random() * Math.PI * 2;
       const spd = (0.25 + Math.random() * 0.75) * speed;
-      this.particles.push({
+      const pt: Particle = {
         x,
         y,
         vx: Math.cos(angle) * spd,
@@ -33,7 +31,13 @@ export class ParticleSystem {
         life: life * (0.65 + Math.random() * 0.55),
         maxLife: life,
         size
-      });
+      };
+      if (this.particles.length >= this.maxParticles) {
+        this.overwriteCursor = (this.overwriteCursor + 1) % this.particles.length;
+        this.particles[this.overwriteCursor] = pt;
+      } else {
+        this.particles.push(pt);
+      }
     }
   }
 
@@ -69,7 +73,9 @@ export class ParticleSystem {
       p.vy *= 0.94;
       p.life -= dt;
       if (p.life <= 0) {
-        this.particles.splice(i, 1);
+        const last = this.particles.length - 1;
+        if (i !== last) this.particles[i] = this.particles[last];
+        this.particles.pop();
       }
     }
   }

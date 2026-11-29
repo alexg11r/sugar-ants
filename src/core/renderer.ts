@@ -1,6 +1,6 @@
-import { ANT_TYPES, QUEEN_AURA_RADIUS } from './ants';
+import { ANT_TYPES, OUTPOST_QUOTAS, QUEEN_AURA_RADIUS } from './ants';
 import { isMobileDevice } from './device';
-import { Ant, AntSkinId, AntTypeId, CellType, PheromoneBeacon, ScentPoint } from './types';
+import { AcidGlobule, Ant, AntSkinId, AntTypeId, CellType, PheromoneBeacon, QuantumRift, ScentPoint } from './types';
 import { World } from './world';
 import { ParticleSystem } from './particles';
 
@@ -33,38 +33,38 @@ interface SkinTypePalette {
 /** Distinct per-ant-type color palettes for the Alien Swarm skin (every ant class is instantly recognizable!) */
 const ALIEN_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
   worker: {
-    body: [42, 224, 118],
-    gaster: '#143d25',
-    accent: '#baff4d',
-    trim: '#42ff88',
-    glow: 'rgba(64, 245, 126, 0.28)',
-    eyePrimary: '#d8ff42',
-    eyeSecondary: '#38ff9c'
+    body: [158, 224, 52],
+    gaster: '#2f3d0e',
+    accent: '#f0ff5c',
+    trim: '#a8e838',
+    glow: 'rgba(165, 232, 62, 0.13)',
+    eyePrimary: '#ffae2b',
+    eyeSecondary: '#e8ff54'
   },
   warrior: {
     body: [255, 62, 54],
     gaster: '#4a0f14',
     accent: '#ffae38',
     trim: '#ff425e',
-    glow: 'rgba(255, 58, 48, 0.32)',
+    glow: 'rgba(255, 58, 48, 0.14)',
     eyePrimary: '#ffd845',
     eyeSecondary: '#ff3b5c'
   },
   scout: {
-    body: [36, 232, 222],
-    gaster: '#0c3a40',
-    accent: '#8cff4d',
-    trim: '#35f2e6',
-    glow: 'rgba(42, 235, 225, 0.30)',
-    eyePrimary: '#a6ff45',
-    eyeSecondary: '#45f5ff'
+    body: [48, 152, 255],
+    gaster: '#0a1f47',
+    accent: '#6be4ff',
+    trim: '#3a9eff',
+    glow: 'rgba(56, 168, 255, 0.14)',
+    eyePrimary: '#ffffff',
+    eyeSecondary: '#54d8ff'
   },
   queen: {
     body: [232, 72, 255],
     gaster: '#430e4f',
     accent: '#ffe26a',
     trim: '#ff52d8',
-    glow: 'rgba(232, 72, 255, 0.34)',
+    glow: 'rgba(232, 72, 255, 0.15)',
     eyePrimary: '#ffe866',
     eyeSecondary: '#ff47b8'
   },
@@ -73,7 +73,7 @@ const ALIEN_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#4a350a',
     accent: '#fff5a8',
     trim: '#ffba38',
-    glow: 'rgba(255, 214, 72, 0.34)',
+    glow: 'rgba(255, 214, 72, 0.15)',
     eyePrimary: '#ffffff',
     eyeSecondary: '#ff9d2e'
   },
@@ -82,7 +82,7 @@ const ALIEN_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#1f124a',
     accent: '#6ef7ff',
     trim: '#b882ff',
-    glow: 'rgba(130, 125, 255, 0.34)',
+    glow: 'rgba(130, 125, 255, 0.15)',
     eyePrimary: '#6ef7ff',
     eyeSecondary: '#e08cff'
   },
@@ -91,7 +91,7 @@ const ALIEN_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#3e1638',
     accent: '#ffb8eb',
     trim: '#ff6bc9',
-    glow: 'rgba(255, 118, 205, 0.25)',
+    glow: 'rgba(255, 118, 205, 0.12)',
     eyePrimary: '#ffe878',
     eyeSecondary: '#ff66c4'
   },
@@ -100,7 +100,7 @@ const ALIEN_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#59160a',
     accent: '#ffe866',
     trim: '#ff5e2b',
-    glow: 'rgba(255, 98, 36, 0.36)',
+    glow: 'rgba(255, 98, 36, 0.18)',
     eyePrimary: '#fff6a8',
     eyeSecondary: '#ff451a'
   }
@@ -113,7 +113,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#0e2d24',
     accent: '#5effb4',
     trim: '#2ed98a',
-    glow: 'rgba(56, 236, 152, 0.28)',
+    glow: 'rgba(56, 236, 152, 0.13)',
     eyePrimary: '#78ffc4',
     eyeSecondary: '#d6ffea'
   },
@@ -122,7 +122,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#3a1314',
     accent: '#ffcf52',
     trim: '#ff5c38',
-    glow: 'rgba(255, 92, 52, 0.34)',
+    glow: 'rgba(255, 92, 52, 0.15)',
     eyePrimary: '#ffdd66',
     eyeSecondary: '#ff5e3a'
   },
@@ -131,7 +131,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#0c233c',
     accent: '#82f5ff',
     trim: '#38c8ff',
-    glow: 'rgba(64, 224, 255, 0.32)',
+    glow: 'rgba(64, 224, 255, 0.14)',
     eyePrimary: '#9ef8ff',
     eyeSecondary: '#ffffff'
   },
@@ -140,7 +140,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#2a1044',
     accent: '#ffe478',
     trim: '#e472ff',
-    glow: 'rgba(228, 102, 255, 0.34)',
+    glow: 'rgba(228, 102, 255, 0.15)',
     eyePrimary: '#ffe87c',
     eyeSecondary: '#f09cff'
   },
@@ -149,7 +149,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#382b0c',
     accent: '#fff7bd',
     trim: '#ffd04d',
-    glow: 'rgba(255, 224, 96, 0.34)',
+    glow: 'rgba(255, 224, 96, 0.15)',
     eyePrimary: '#ffffff',
     eyeSecondary: '#ffe066'
   },
@@ -158,7 +158,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#16113a',
     accent: '#78f6ff',
     trim: '#c490ff',
-    glow: 'rgba(155, 140, 255, 0.34)',
+    glow: 'rgba(155, 140, 255, 0.15)',
     eyePrimary: '#80f8ff',
     eyeSecondary: '#d8a6ff'
   },
@@ -167,7 +167,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#311338',
     accent: '#ffc2f0',
     trim: '#ff82dc',
-    glow: 'rgba(255, 136, 226, 0.25)',
+    glow: 'rgba(255, 136, 226, 0.12)',
     eyePrimary: '#ffd6f5',
     eyeSecondary: '#ffffff'
   },
@@ -176,7 +176,7 @@ const COSMIC_SKIN_PALETTES: Record<AntTypeId, SkinTypePalette> = {
     gaster: '#42160c',
     accent: '#fff080',
     trim: '#ff7038',
-    glow: 'rgba(255, 114, 48, 0.36)',
+    glow: 'rgba(255, 114, 48, 0.18)',
     eyePrimary: '#fff6b8',
     eyeSecondary: '#ff6629'
   }
@@ -270,61 +270,100 @@ export function drawDetailedAnt(
     return;
   }
 
-  // Soft colored underglow (unique per-ant-class aura in every skin!)
+  // Calm, restrained aura circle ONLY on Evolved ants (non-evolved ants stay crisp with zero bright halo!)
   if (isClone && type === 'warrior') {
-    ctx.fillStyle = skin === 'alien' ? 'rgba(255, 152, 72, 0.28)' : 'rgba(110, 232, 255, 0.28)';
-    ctx.beginPath();
-    ctx.arc(0, 0, s * 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 178, 92, 0.65)';
-    ctx.lineWidth = Math.max(0.9, s * 0.22);
+    ctx.strokeStyle = skin === 'alien' ? 'rgba(255, 168, 82, 0.48)' : 'rgba(130, 232, 255, 0.48)';
+    ctx.lineWidth = Math.max(0.85, s * 0.2);
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(0, 0, s * 2.75, 0, Math.PI * 2);
+    ctx.arc(0, 0, s * 2.55, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (type === 'phantom') {
-    const pulse = 0.72 + 0.28 * Math.sin(legPhase * 1.1);
-    ctx.fillStyle = skinPal ? skinPal.glow : `rgba(110, 245, 255, ${0.26 * pulse})`;
+  } else if (evolved) {
+    const pulse = 0.85 + 0.15 * Math.sin(legPhase * 0.9);
+    ctx.fillStyle = skinPal
+      ? skinPal.glow
+      : type === 'phantom'
+        ? `rgba(110, 245, 255, ${0.12 * pulse})`
+        : `rgba(${r}, ${g}, ${b}, 0.11)`;
     ctx.beginPath();
-    ctx.arc(0, 0, s * (evolved ? 4.2 : 3.7), 0, Math.PI * 2);
+    ctx.arc(0, 0, s * 3.15, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = skinPal ? skinPal.accent : `rgba(195, 125, 255, ${0.75 * pulse})`;
-    ctx.lineWidth = Math.max(1.0, s * 0.22);
+    ctx.strokeStyle = skinPal
+      ? skinPal.accent
+      : type === 'phantom'
+        ? `rgba(150, 245, 255, ${0.46 * pulse})`
+        : `rgba(255, 228, 128, 0.42)`;
+    ctx.globalAlpha = (isClone ? 0.86 : 1) * 0.65;
+    ctx.lineWidth = Math.max(0.85, s * 0.18);
     ctx.beginPath();
-    ctx.arc(0, 0, s * 2.9, legPhase * 0.25, legPhase * 0.25 + Math.PI * 1.25);
+    ctx.arc(0, 0, s * 2.95, 0, Math.PI * 2);
     ctx.stroke();
-    if (evolved) {
-      ctx.strokeStyle = `rgba(110, 250, 255, ${0.82 * pulse})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, s * 3.35, -legPhase * 0.32, -legPhase * 0.32 + Math.PI * 0.9);
-      ctx.stroke();
-    }
-  } else if (skin === 'cosmic' && skinPal) {
-    ctx.fillStyle = skinPal.glow;
+    ctx.globalAlpha = isClone ? 0.86 : 1;
+  }
+
+  // Distinct skin silhouettes (no noisy glow disc — crisp readable shapes even zoomed out!)
+  if (skin === 'cosmic' && skinPal) {
+    const zBoost = zoom < 3.6 ? 1 + (3.6 - zoom) * 0.2 : 1;
+    // Crisp thin orbital arc for Cosmic hull identity
+    ctx.strokeStyle = skinPal.accent;
+    ctx.globalAlpha = 0.62;
+    ctx.lineWidth = Math.max(0.9, s * 0.22 * zBoost);
     ctx.beginPath();
-    ctx.arc(0, 0, s * (evolved ? 4.0 : 3.5), 0, Math.PI * 2);
-    ctx.fill();
-    // Per-class plasma thruster flame behind cosmic starship-ant
+    ctx.arc(0, 0, s * 2.65 * zBoost, legPhase * 0.35, legPhase * 0.35 + Math.PI * 0.95);
+    ctx.stroke();
+    // Sleek plasma thruster flame behind cosmic starship-ant
     ctx.fillStyle = skinPal.accent;
-    ctx.globalAlpha = 0.72;
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
-    ctx.moveTo(-2.7 * s, -0.45 * s);
-    ctx.lineTo((-3.9 - 0.55 * Math.sin(legPhase * 1.6)) * s, 0);
-    ctx.lineTo(-2.7 * s, 0.45 * s);
+    ctx.moveTo(-2.3 * s, -0.62 * s * zBoost);
+    ctx.lineTo((-4.8 - 0.7 * Math.sin(legPhase * 1.6)) * s * zBoost, 0);
+    ctx.lineTo(-2.3 * s, 0.62 * s * zBoost);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-2.3 * s, -0.26 * s * zBoost);
+    ctx.lineTo(-3.6 * s * zBoost, 0);
+    ctx.lineTo(-2.3 * s, 0.26 * s * zBoost);
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = isClone ? 0.86 : 1;
   } else if (skin === 'alien' && skinPal) {
-    ctx.fillStyle = skinPal.glow;
+    const zBoost = zoom < 3.6 ? 1 + (3.6 - zoom) * 0.2 : 1;
+    // Distinct per-class xenomorph silhouette: Scouts get sleek long swept dart-wings; Workers get chunky serrated chitin plates!
+    ctx.strokeStyle = skinPal.accent;
+    ctx.lineWidth = Math.max(1.0, s * 0.26 * zBoost);
+    if (type === 'scout') {
+      // Swept razor-fin dart wings unmistakably distinct from Alien Worker!
+      ctx.fillStyle = 'rgba(56, 178, 255, 0.32)';
+      ctx.beginPath();
+      ctx.moveTo(1.2 * s, 0);
+      ctx.lineTo(-2.8 * s * zBoost, -2.5 * s * zBoost);
+      ctx.lineTo(-1.4 * s * zBoost, 0);
+      ctx.lineTo(-2.8 * s * zBoost, 2.5 * s * zBoost);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0.7 * s, 0);
+      ctx.lineTo(-1.2 * s, -2.1 * s * zBoost);
+      ctx.moveTo(0.7 * s, 0);
+      ctx.lineTo(-1.2 * s, 2.1 * s * zBoost);
+      ctx.moveTo(-0.8 * s, 0);
+      ctx.lineTo(-2.7 * s * zBoost, -1.55 * s * zBoost);
+      ctx.moveTo(-0.8 * s, 0);
+      ctx.lineTo(-2.7 * s * zBoost, 1.55 * s * zBoost);
+      ctx.stroke();
+    }
+    // Subtle bioluminescent bio-spore trail dots behind the alien ant
+    ctx.fillStyle = skinPal.accent;
+    ctx.globalAlpha = 0.65;
     ctx.beginPath();
-    ctx.arc(0, 0, s * (evolved ? 4.0 : 3.5), 0, Math.PI * 2);
+    ctx.arc(-3.2 * s * zBoost, Math.sin(legPhase) * 0.45 * s, Math.max(0.95, s * 0.36 * zBoost), 0, Math.PI * 2);
     ctx.fill();
-  } else {
-    ctx.fillStyle = evolved ? 'rgba(255, 228, 110, 0.32)' : `rgba(${r}, ${g}, ${b}, 0.2)`;
-    ctx.beginPath();
-    ctx.arc(0, 0, s * (evolved ? 3.8 : 3.2), 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalAlpha = isClone ? 0.86 : 1;
   }
 
   // 1. Six 2-jointed (bent) articulated legs with realistic tripod gait!
@@ -595,6 +634,47 @@ export function drawDetailedAnt(
   ctx.restore();
 }
 
+const ANT_SPRITE_SIZE = 72;
+const ANT_SPRITE_HALF = ANT_SPRITE_SIZE * 0.5;
+const ANT_SPRITE_REF_ZOOM = 5.0;
+const ANT_SPRITE_REF_S = ANT_SPRITE_REF_ZOOM * 0.62;
+const antSpriteCache = new Map<string, HTMLCanvasElement>();
+
+/** Lazily pre-renders a crisp offscreen sprite for any (skin, type, evolved, clone, strideFrame) — turns 12,000 vector paths/frame into 1 GPU blit per ant! */
+function getAntSprite(
+  type: AntTypeId,
+  skin: AntSkinId,
+  evolved: boolean,
+  isClone: boolean,
+  frame: 0 | 1,
+  riderTint = false
+): HTMLCanvasElement {
+  const key = `${skin}|${type}|${evolved ? 1 : 0}|${isClone ? 1 : 0}|${frame}|${riderTint ? 1 : 0}`;
+  const cached = antSpriteCache.get(key);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = ANT_SPRITE_SIZE;
+  c.height = ANT_SPRITE_SIZE;
+  const sctx = c.getContext('2d')!;
+  const legPhase = frame === 0 ? 0.35 : Math.PI + 0.35;
+  drawDetailedAnt(
+    sctx,
+    type,
+    ANT_SPRITE_HALF,
+    ANT_SPRITE_HALF,
+    0,
+    legPhase,
+    0,
+    ANT_SPRITE_REF_ZOOM,
+    skin,
+    riderTint ? [152, 255, 140] : undefined,
+    evolved,
+    isClone
+  );
+  antSpriteCache.set(key, c);
+  return c;
+}
+
 export class WorldRenderer {
   private offscreen: HTMLCanvasElement;
   private offCtx: CanvasRenderingContext2D;
@@ -605,6 +685,15 @@ export class WorldRenderer {
   private glowCtx: CanvasRenderingContext2D;
   private glowImgData: ImageData;
   private glowData32: Uint32Array;
+
+  // Tiny 64x64 (16 KB!) scratch buffers for incremental tile uploads so we NEVER pass an 11 MB ImageData to putImageData per tile!
+  private readonly tileBufSize = 64;
+  private tileImgData: ImageData;
+  private tileImgData32: Uint32Array;
+  private tileGlowData: ImageData;
+  private tileGlowData32: Uint32Array;
+  private tileHadGlow: Uint8Array = new Uint8Array(1);
+  private tileGridX = 1;
 
   // Fast dual-scale hardware-filtered bloom canvases (zero ctx.filter='blur()' GPU stalls or black-buffer glitches!)
   private bloomCanvas: HTMLCanvasElement;
@@ -623,6 +712,14 @@ export class WorldRenderer {
   private lastVisualVersion = -1;
   private lastRebuildMs = 0;
   private lastPulseMs = 0;
+  private bloomDirty = false;
+  private bloomDirtyMinX = 0;
+  private bloomDirtyMinY = 0;
+  private bloomDirtyMaxX = -1;
+  private bloomDirtyMaxY = -1;
+  private lastBloomMs = 0;
+  private bloomWideDirty = false;
+  private lastBloomWideMs = 0;
 
   // Pre-baked GPU-friendly dark atmospheric fractal backdrops per map (0 per-frame CPU cost on 100% cleared maps!)
   private darkBackdropCache = new Map<string, HTMLCanvasElement>();
@@ -641,6 +738,10 @@ export class WorldRenderer {
     this.imgData32 = new Uint32Array(this.imgData.data.buffer);
     this.glowImgData = this.glowCtx.createImageData(1, 1);
     this.glowData32 = new Uint32Array(this.glowImgData.data.buffer);
+    this.tileImgData = this.offCtx.createImageData(this.tileBufSize, this.tileBufSize);
+    this.tileImgData32 = new Uint32Array(this.tileImgData.data.buffer);
+    this.tileGlowData = this.glowCtx.createImageData(this.tileBufSize, this.tileBufSize);
+    this.tileGlowData32 = new Uint32Array(this.tileGlowData.data.buffer);
     this.cosmicStars = this.buildStarfieldTile(256);
     this.resizeWorld(width, height);
   }
@@ -661,7 +762,9 @@ export class WorldRenderer {
       'tree-of-life': { base: [2, 7, 7], mid: [8, 22, 20], vein: [22, 66, 56], mode: 4 },
       'crystal-hydra': { base: [2, 5, 10], mid: [7, 18, 32], vein: [24, 62, 92], mode: 5 },
       'ember-phoenix': { base: [9, 3, 2], mid: [28, 9, 7], vein: [84, 28, 16], mode: 6 },
-      'void-leviathan': { base: [3, 2, 8], mid: [13, 7, 26], vein: [52, 20, 78], mode: 7 }
+      'void-leviathan': { base: [3, 2, 8], mid: [13, 7, 26], vein: [52, 20, 78], mode: 7 },
+      'dino-epoch': { base: [8, 5, 3], mid: [26, 16, 9], vein: [82, 52, 24], mode: 2 },
+      'alien-ark': { base: [2, 7, 10], mid: [8, 26, 34], vein: [28, 86, 92], mode: 5 }
     };
     const th = themes[levelId] || themes.prism;
     const size = 256;
@@ -831,6 +934,12 @@ export class WorldRenderer {
     this.glowImgData = this.glowCtx.createImageData(width, height);
     this.glowData32 = new Uint32Array(this.glowImgData.data.buffer);
 
+    this.tileGridX = Math.ceil(width / this.tileBufSize);
+    this.tileHadGlow = new Uint8Array(this.tileGridX * Math.ceil(height / this.tileBufSize));
+    this.bloomDirty = false;
+    this.bloomDirtyMaxX = -1;
+    this.bloomDirtyMaxY = -1;
+
     this.bloomW = Math.max(1, Math.ceil(width * 0.36));
     this.bloomH = Math.max(1, Math.ceil(height * 0.36));
     this.bloomCanvas.width = this.bloomW;
@@ -923,12 +1032,22 @@ export class WorldRenderer {
 
         if (cell === CellType.HiddenArt) {
           if (artExposed[idx] === 1 || cleared) {
+            // Sculptural 3-tone beveled pixel relief (bright top-left ridge -> textured graphite body -> dark underside shadow + mineral crevices!)
+            const hasTop = y > 0 && cells[idx - w] === CellType.HiddenArt;
+            const hasLeft = x > 0 && cells[idx - 1] === CellType.HiddenArt;
+            const hasBot = y < h - 1 && cells[idx + w] === CellType.HiddenArt;
+            const hasRight = x < w - 1 && cells[idx + 1] === CellType.HiddenArt;
+            const isTopRidge = !hasTop || !hasLeft;
+            const isShadowBevel = hasTop && hasLeft && (!hasBot || !hasRight);
+            const isInteriorBody = hasTop && hasLeft && hasBot && hasRight;
+
             if (cleared) {
               const phase = x * 0.032 + y * 0.022 - time * 2.6;
               const gleam = Math.pow(Math.max(0, Math.sin(x * 0.028 - y * 0.018 - time * 3.4)), 8);
-              const irR = Math.min(255, Math.round(188 + 67 * Math.sin(phase) + gleam * 115));
-              const irG = Math.min(255, Math.round(192 + 63 * Math.sin(phase + 2.094) + gleam * 115));
-              const irB = Math.min(255, Math.round(198 + 57 * Math.sin(phase + 4.188) + gleam * 115));
+              const depthShade = isTopRidge ? 1.0 : isShadowBevel ? 0.56 : isInteriorBody ? 0.76 : 0.92;
+              const irR = Math.min(255, Math.round((188 + 67 * Math.sin(phase) + gleam * 115) * depthShade));
+              const irG = Math.min(255, Math.round((192 + 63 * Math.sin(phase + 2.094) + gleam * 115) * depthShade));
+              const irB = Math.min(255, Math.round((198 + 57 * Math.sin(phase + 4.188) + gleam * 115) * depthShade));
               data[p] = irR;
               data[p + 1] = irG;
               data[p + 2] = irB;
@@ -937,17 +1056,46 @@ export class WorldRenderer {
               glow[p] = irR;
               glow[p + 1] = irG;
               glow[p + 2] = irB;
-              glow[p + 3] = Math.min(255, Math.round(215 + gleam * 40));
-            } else {
-              data[p] = 255;
-              data[p + 1] = 255;
+              glow[p + 3] = Math.min(255, Math.round((isTopRidge ? 215 : 110) + gleam * 40));
+            } else if (isTopRidge) {
+              // Crisp sunlit white pixel ridge!
+              data[p] = 252;
+              data[p + 1] = 254;
               data[p + 2] = 255;
               data[p + 3] = 255;
 
               glow[p] = agR;
               glow[p + 1] = agG;
               glow[p + 2] = agB;
-              glow[p + 3] = 220;
+              glow[p + 3] = 215;
+            } else if (isShadowBevel) {
+              // Deep beveled shadow underside + occasional vibrant mineral crevice flecks (ruby/amber/emerald!)
+              const fleck = n & 31;
+              if (fleck === 0) {
+                data[p] = 232; data[p + 1] = 74; data[p + 2] = 48; data[p + 3] = 255;
+              } else if (fleck === 1) {
+                data[p] = 78; data[p + 1] = 228; data[p + 2] = 112; data[p + 3] = 255;
+              } else if (fleck === 2) {
+                data[p] = 248; data[p + 1] = 178; data[p + 2] = 52; data[p + 3] = 255;
+              } else {
+                const sh = 74 + (n & 31);
+                data[p] = Math.round((sh * agR) / 255);
+                data[p + 1] = Math.round((sh * agG) / 255);
+                data[p + 2] = Math.round((sh * agB) / 255);
+                data[p + 3] = 255;
+              }
+            } else {
+              // Sculpted silver-graphite interior stone body
+              const body = 152 + (n & 31);
+              data[p] = Math.min(255, Math.round((body * agR) / 255));
+              data[p + 1] = Math.min(255, Math.round((body * agG) / 255));
+              data[p + 2] = Math.min(255, Math.round((body * agB) / 255));
+              data[p + 3] = 255;
+
+              glow[p] = agR;
+              glow[p + 1] = agG;
+              glow[p + 2] = agB;
+              glow[p + 3] = 70;
             }
           } else {
             const shade = Math.round(((n & 7) - 3) * vis);
@@ -1086,6 +1234,25 @@ export class WorldRenderer {
           continue;
         }
 
+        if (cell === CellType.EnergyGeode) {
+          if (vis > 0.14) {
+            const pulse = 0.78 + 0.22 * Math.sin(time * 6.5 + x * 0.6 + y * 0.6);
+            const alpha = Math.min(1, (vis - 0.14) / 0.5);
+            const cr = Math.round(185 * pulse);
+            const cg = Math.round(108 * pulse);
+            const cb = Math.round(255 * pulse);
+            data[p] = Math.round(bR + (cr - bR) * alpha);
+            data[p + 1] = Math.round(bG + (cg - bG) * alpha);
+            data[p + 2] = Math.round(bB + (cb - bB) * alpha);
+            data[p + 3] = 255;
+            glow[p] = cr; glow[p + 1] = cg; glow[p + 2] = cb;
+            glow[p + 3] = Math.round(225 * alpha);
+          } else {
+            data32[idx] = bgPacked;
+          }
+          continue;
+        }
+
         if (vis <= 0.004) {
           data32[idx] = bgPacked;
           continue;
@@ -1110,6 +1277,25 @@ export class WorldRenderer {
           tr = oR + shade + glint;
           tg = oG + shade;
           tb = oB + shade + glint;
+        } else if (cell === CellType.QuartzVein) {
+          const sparkle = (n & 15) === 0 ? 38 : 0;
+          tr = Math.min(255, 118 + shade + sparkle);
+          tg = Math.min(255, 178 + shade + sparkle);
+          tb = Math.min(255, 206 + shade + sparkle);
+        } else if (cell === CellType.CrackedBasalt) {
+          const vein = (n & 7) === 0;
+          tr = vein ? 185 : Math.max(12, stR - 14 + shade);
+          tg = vein ? 112 : Math.max(12, stG - 14 + shade);
+          tb = vein ? 42 : Math.max(14, stB - 10 + shade);
+        } else if (cell === CellType.MagmaObsidian) {
+          const fissure = (n & 7) === 0;
+          tr = fissure ? 245 : Math.max(14, oR + 6 + shade);
+          tg = fissure ? 98 : Math.max(8, oG - 8 + shade);
+          tb = fissure ? 36 : Math.max(10, oB - 14 + shade);
+          if (fissure && vis > 0.25) {
+            glow[p] = 255; glow[p + 1] = 104; glow[p + 2] = 42;
+            glow[p + 3] = Math.round(135 * vis);
+          }
         }
 
         let r = Math.round(bR + (tr - bR) * vis);
@@ -1176,19 +1362,148 @@ export class WorldRenderer {
 
     const rw = rx1 - rx0 + 1;
     const rh = ry1 - ry0 + 1;
-    this.offCtx.putImageData(this.imgData, 0, 0, rx0, ry0, rw, rh);
-    this.glowCtx.putImageData(this.glowImgData, 0, 0, rx0, ry0, rw, rh);
-
-    // Fast hardware bilinear downsample bloom (single pass on mobile, dual-scale on desktop — zero ctx.filter stalls!)
-    this.bloomCtx.clearRect(0, 0, this.bloomW, this.bloomH);
-    this.bloomCtx.imageSmoothingEnabled = true;
-    this.bloomCtx.drawImage(this.glowCanvas, 0, 0, this.bloomW, this.bloomH);
-
-    if (!this.mobile) {
-      this.bloomWideCtx.clearRect(0, 0, this.bloomWideW, this.bloomWideH);
-      this.bloomWideCtx.imageSmoothingEnabled = true;
-      this.bloomWideCtx.drawImage(this.bloomCanvas, 0, 0, this.bloomWideW, this.bloomWideH);
+    if (rw <= this.tileBufSize && rh <= this.tileBufSize) {
+      const tData32 = this.tileImgData32;
+      const tGlow32 = this.tileGlowData32;
+      const tb = this.tileBufSize;
+      let hasGlow = false;
+      for (let ly = 0; ly < rh; ly++) {
+        const srcRow = (ry0 + ly) * w + rx0;
+        const dstRow = ly * tb;
+        for (let lx = 0; lx < rw; lx++) {
+          tData32[dstRow + lx] = data32[srcRow + lx];
+          const gv = glow32[srcRow + lx];
+          tGlow32[dstRow + lx] = gv;
+          if (gv !== 0) hasGlow = true;
+        }
+      }
+      this.offCtx.putImageData(this.tileImgData, rx0, ry0, 0, 0, rw, rh);
+      const tIdx = ((ry0 / tb) | 0) * this.tileGridX + ((rx0 / tb) | 0);
+      const hadGlow = tIdx >= 0 && tIdx < this.tileHadGlow.length ? this.tileHadGlow[tIdx] === 1 : true;
+      if (hasGlow || hadGlow) {
+        this.glowCtx.putImageData(this.tileGlowData, rx0, ry0, 0, 0, rw, rh);
+        if (tIdx >= 0 && tIdx < this.tileHadGlow.length) this.tileHadGlow[tIdx] = hasGlow ? 1 : 0;
+        this.markBloomDirty(rx0, ry0, rx1, ry1);
+      }
+    } else {
+      this.offCtx.putImageData(this.imgData, 0, 0, rx0, ry0, rw, rh);
+      this.glowCtx.putImageData(this.glowImgData, 0, 0, rx0, ry0, rw, rh);
+      this.markBloomDirty(rx0, ry0, rx1, ry1);
     }
+  }
+
+  private markBloomDirty(x0: number, y0: number, x1: number, y1: number) {
+    if (!this.bloomDirty || this.bloomDirtyMaxX < 0) {
+      this.bloomDirtyMinX = x0;
+      this.bloomDirtyMinY = y0;
+      this.bloomDirtyMaxX = x1;
+      this.bloomDirtyMaxY = y1;
+    } else {
+      if (x0 < this.bloomDirtyMinX) this.bloomDirtyMinX = x0;
+      if (y0 < this.bloomDirtyMinY) this.bloomDirtyMinY = y0;
+      if (x1 > this.bloomDirtyMaxX) this.bloomDirtyMaxX = x1;
+      if (y1 > this.bloomDirtyMaxY) this.bloomDirtyMaxY = y1;
+    }
+    this.bloomDirty = true;
+  }
+
+  /** Batched hardware bilinear bloom downsample with pixel-exact phase alignment (zero flickering/darting wall glints!) */
+  private flushBloom(now: number, w: number, h: number, isGiantMap: boolean, force = false) {
+    if (!this.bloomDirty || this.bloomDirtyMaxX < 0) return;
+    const minInterval = this.mobile ? 120 : isGiantMap ? 105 : 32;
+    if (!force && now - this.lastBloomMs < minInterval) return;
+
+    const scaleX = this.bloomW / w;
+    const scaleY = this.bloomH / h;
+    const bx0 = Math.max(0, Math.floor((this.bloomDirtyMinX - 2) * scaleX));
+    const by0 = Math.max(0, Math.floor((this.bloomDirtyMinY - 2) * scaleY));
+    const bx1 = Math.min(this.bloomW, Math.ceil((this.bloomDirtyMaxX + 3) * scaleX));
+    const by1 = Math.min(this.bloomH, Math.ceil((this.bloomDirtyMaxY + 3) * scaleY));
+    const bw = bx1 - bx0;
+    const bh = by1 - by0;
+    if (bw > 0 && bh > 0) {
+      // Exact inverse-mapped source coordinates guarantee exact 1:1 scale & zero sub-pixel drift/flicker next to walls!
+      const exactSx = bx0 / scaleX;
+      const exactSy = by0 / scaleY;
+      const exactSw = bw / scaleX;
+      const exactSh = bh / scaleY;
+      this.bloomCtx.clearRect(bx0, by0, bw, bh);
+      this.bloomCtx.imageSmoothingEnabled = true;
+      this.bloomCtx.drawImage(this.glowCanvas, exactSx, exactSy, exactSw, exactSh, bx0, by0, bw, bh);
+    }
+
+    this.bloomDirty = false;
+    this.bloomDirtyMaxX = -1;
+    this.bloomDirtyMaxY = -1;
+    this.lastBloomMs = now;
+    this.bloomWideDirty = true;
+  }
+
+  /** Fast one-time initialization of world textures: pre-fills unexplored fog in 0.2ms & paints ONLY revealed 64x64 tiles! */
+  private initWorldTextures(world: World, time: number) {
+    const w = world.width;
+    const h = world.height;
+    const pal = world.level.palette;
+    const [bR, bG, bB] = pal.bgRgb;
+    const bgPacked = ((255 << 24) | (bB << 16) | (bG << 8) | bR) >>> 0;
+    const now = performance.now();
+
+    if (world.stats.mapCleared || w * h <= 200_000) {
+      this.tileHadGlow.fill(1);
+      this.rebuildWorldTextures(world, time, 0, 0, w - 1, h - 1);
+      this.flushBloom(now, w, h, w * h > 300_000, true);
+      this.flushBloomWide(now, true);
+      return;
+    }
+
+    this.imgData32.fill(bgPacked);
+    this.glowData32.fill(0);
+    this.tileHadGlow.fill(0);
+    this.bloomDirty = false;
+    this.bloomDirtyMaxX = -1;
+    this.offCtx.fillStyle = pal.bgHex;
+    this.offCtx.fillRect(0, 0, w, h);
+    this.glowCtx.clearRect(0, 0, w, h);
+    this.bloomCtx.clearRect(0, 0, this.bloomW, this.bloomH);
+    if (!this.mobile) this.bloomWideCtx.clearRect(0, 0, this.bloomWideW, this.bloomWideH);
+
+    // Paint ONLY 64x64 tiles that have any revealed/exposed pixels (e.g. Nest pocket on fresh map = ~4 tiles = <2ms!)
+    const ts = world.dirtyTileSize;
+    const rev = world.revealedMask;
+    const art = world.artExposed;
+    for (let ty = 0; ty < world.dirtyTilesY; ty++) {
+      const y0 = ty * ts;
+      const y1 = Math.min(h - 1, y0 + ts - 1);
+      for (let tx = 0; tx < world.dirtyTilesX; tx++) {
+        const x0 = tx * ts;
+        const x1 = Math.min(w - 1, x0 + ts - 1);
+        let hasVis = false;
+        for (let y = y0; y <= y1 && !hasVis; y += 2) {
+          const row = y * w;
+          for (let x = x0; x <= x1; x += 2) {
+            if (rev[row + x] > 0 || art[row + x] === 1) {
+              hasVis = true;
+              break;
+            }
+          }
+        }
+        if (hasVis) {
+          this.rebuildWorldTextures(world, time, x0, y0, x1, y1);
+        }
+      }
+    }
+    this.flushBloom(now, w, h, true, true);
+    this.flushBloomWide(now, true);
+  }
+
+  private flushBloomWide(now: number, force = false) {
+    if (this.mobile || !this.bloomWideDirty) return;
+    if (!force && now - this.lastBloomWideMs < 180) return;
+    this.bloomWideCtx.clearRect(0, 0, this.bloomWideW, this.bloomWideH);
+    this.bloomWideCtx.imageSmoothingEnabled = true;
+    this.bloomWideCtx.drawImage(this.bloomCanvas, 0, 0, this.bloomWideW, this.bloomWideH);
+    this.bloomWideDirty = false;
+    this.lastBloomWideMs = now;
   }
 
   render(
@@ -1204,14 +1519,29 @@ export class WorldRenderer {
     sugarBurst: { x: number; y: number; progress: number } | null = null,
     scentTrail: ScentPoint[] = [],
     beacon: PheromoneBeacon | null = null,
-    evos: boolean | { worker?: boolean; warrior?: boolean; scout?: boolean; queen?: boolean; phantom?: boolean; phantomSparkRadius?: number } = false,
-    skin: AntSkinId = 'classic'
+    evos:
+      | boolean
+      | {
+          worker?: boolean;
+          warrior?: boolean;
+          scout?: boolean;
+          queen?: boolean;
+          queenAuraMult?: number;
+          phantom?: boolean;
+          phantomSparks?: boolean;
+          phantomSparkRadius?: number;
+        } = false,
+    skin: AntSkinId = 'classic',
+    acidGlobules: AcidGlobule[] = [],
+    quantumRifts: QuantumRift[] = []
   ) {
     const workerEvo = typeof evos === 'boolean' ? evos : Boolean(evos.worker);
     const warriorEvo = typeof evos === 'boolean' ? false : Boolean(evos.warrior);
     const scoutEvo = typeof evos === 'boolean' ? false : Boolean(evos.scout);
     const queenEvo = typeof evos === 'boolean' ? false : Boolean(evos.queen);
+    const queenAuraMult = typeof evos === 'boolean' ? (queenEvo ? 2 : 1) : evos.queenAuraMult || (queenEvo ? 2 : 1);
     const phantomEvo = typeof evos === 'boolean' ? false : Boolean(evos.phantom);
+    const phantomSparks = typeof evos === 'boolean' ? false : evos.phantomSparks !== undefined ? Boolean(evos.phantomSparks) : phantomEvo;
     const phantomSparkRadius = typeof evos === 'boolean' ? 5.4 : evos.phantomSparkRadius || 5.4;
     if (world.width !== this.width || world.height !== this.height) {
       this.resizeWorld(world.width, world.height);
@@ -1236,36 +1566,48 @@ export class WorldRenderer {
     const srcH = srcY2 - srcY;
 
     const worldChanged = this.lastWorldRef !== world;
-    const dirty = world.visualVersion !== this.lastVisualVersion;
+    const dirty = world.visualVersion !== this.lastVisualVersion || world.hasDirtyTiles();
     const elapsedSinceRebuild = now - this.lastRebuildMs;
     const elapsedSincePulse = now - this.lastPulseMs;
-    const isLargeMap = w * h > 260000;
-    const animInterval = mobile
-      ? world.stats.mapCleared ? 115 : isLargeMap ? 220 : 165
-      : world.stats.mapCleared ? 42 : isLargeMap ? 95 : 62;
-    const dirtyInterval = mobile ? 42 : 14;
+    const isGiantMap = w * h > 300_000;
+    const dirtyInterval = mobile ? 48 : isGiantMap ? 38 : 16;
+    const clearShimmerInterval = mobile ? 180 : isGiantMap ? 220 : 75;
     const forceBurstRebuild = dirty && sugarBurst !== null && sugarBurst.progress < 0.08;
 
+    // ZERO CPU rebuilds on panning or zooming! Viewport-prioritized, frame-budgeted 64x64 tile uploads keep 60 FPS even with 700 ants!
     if (worldChanged || forceBurstRebuild) {
-      world.consumeDirtyRect();
-      this.rebuildWorldTextures(world, time, 0, 0, w - 1, h - 1);
+      world.consumeDirtyTiles();
+      this.initWorldTextures(world, time);
       this.lastWorldRef = world;
       this.lastVisualVersion = world.visualVersion;
       this.lastRebuildMs = now;
       this.lastPulseMs = now;
     } else if (dirty && elapsedSinceRebuild >= dirtyInterval) {
-      const rect = world.consumeDirtyRect();
-      if (!rect || rect.full) {
-        this.rebuildWorldTextures(world, time, 0, 0, w - 1, h - 1);
-      } else {
-        this.rebuildWorldTextures(world, time, rect.minX, rect.minY, rect.maxX, rect.maxY);
+      const maxTilesPerFrame = mobile ? 12 : isGiantMap ? 20 : 36;
+      const batch = world.consumeDirtyTilesBudgeted(srcX, srcY, Math.min(w - 1, srcX2), Math.min(h - 1, srcY2), maxTilesPerFrame);
+      if (batch) {
+        if (batch.full) {
+          this.initWorldTextures(world, time);
+        } else {
+          for (let i = 0; i < batch.tiles.length; i++) {
+            const tile = batch.tiles[i];
+            this.rebuildWorldTextures(world, time, tile.x0, tile.y0, tile.x1, tile.y1);
+          }
+          this.flushBloom(now, w, h, isGiantMap, false);
+          this.flushBloomWide(now, false);
+        }
       }
       this.lastVisualVersion = world.visualVersion;
       this.lastRebuildMs = now;
-    } else if (elapsedSincePulse >= animInterval && srcW > 0 && srcH > 0) {
-      // Shimmer pulse ONLY inside visible viewport pixels -> blazing fast even on 930x608 maps!
+    } else if (world.stats.mapCleared && elapsedSincePulse >= clearShimmerInterval && srcW > 0 && srcH > 0) {
+      // Iridescent shimmer ONLY on 100%-cleared maps, throttled cleanly!
       this.rebuildWorldTextures(world, time, srcX, srcY, Math.min(w - 1, srcX2), Math.min(h - 1, srcY2));
+      this.flushBloom(now, w, h, isGiantMap, true);
+      this.flushBloomWide(now, false);
       this.lastPulseMs = now;
+    } else {
+      if (this.bloomDirty) this.flushBloom(now, w, h, isGiantMap, false);
+      if (this.bloomWideDirty) this.flushBloomWide(now, false);
     }
 
     // Fill outer canvas with exact level palette OR moody dark animated fractal backdrop tailored to each map on 100% clear!
@@ -1286,7 +1628,7 @@ export class WorldRenderer {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.offscreen, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
 
-      // Hardware bilinear bloom pass (single-pass on mobile cuts fullscreen overdraw in half!)
+      // Hardware bilinear bloom pass (skip redundant 3rd glowCanvas overdraw on giant maps for locked 60 FPS!)
       ctx.globalCompositeOperation = 'lighter';
       ctx.imageSmoothingEnabled = true;
 
@@ -1306,13 +1648,38 @@ export class WorldRenderer {
         ctx.globalAlpha = world.stats.mapCleared ? 0.62 : 0.42;
         ctx.drawImage(this.bloomWideCanvas, bwSx, bwSy, bwSw, bwSh, dstX, dstY, dstW, dstH);
 
-        ctx.globalAlpha = world.stats.mapCleared ? 0.56 : 0.38;
+        ctx.globalAlpha = world.stats.mapCleared ? 0.56 : 0.4;
         ctx.drawImage(this.bloomCanvas, bSx, bSy, bSw, bSh, dstX, dstY, dstW, dstH);
 
-        ctx.globalAlpha = world.stats.mapCleared ? 0.34 : 0.22;
-        ctx.drawImage(this.glowCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
+        if (!isGiantMap) {
+          ctx.globalAlpha = world.stats.mapCleared ? 0.34 : 0.22;
+          ctx.drawImage(this.glowCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
+        }
       }
       ctx.globalAlpha = 1;
+    }
+
+    // Highlight ONLY the single Skill Crystal currently being fractured by the Crystal Magnet blessing!
+    if (!world.stats.mapCleared && world.magnetTargetCoord) {
+      const mt = world.magnetTargetCoord;
+      const idx = mt.y * w + mt.x;
+      if (world.cells[idx] === CellType.SkillCrystal && world.revealedMask[idx] >= 60) {
+        const gx = drawX + (mt.x + 0.5) * z;
+        const gy = drawY + (mt.y + 0.5) * z;
+        if (gx >= -24 && gx <= viewW + 24 && gy >= -24 && gy <= viewH + 24) {
+          const pulse = 0.65 + 0.35 * Math.sin(time * 6.0);
+          const ringR = Math.max(6, z * (2.2 + 0.5 * pulse));
+          ctx.strokeStyle = `rgba(92, 238, 255, ${0.85 * pulse})`;
+          ctx.lineWidth = Math.max(1.5, z * 0.28);
+          ctx.beginPath();
+          ctx.arc(gx, gy, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(210, 120, 255, ${0.32 * pulse})`;
+          ctx.beginPath();
+          ctx.arc(gx, gy, Math.max(3, z * 1.4), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
     // Magical pulsing halo around a revealed uncollected Secret Artifact!
@@ -1351,6 +1718,166 @@ export class WorldRenderer {
     ctx.beginPath();
     ctx.arc(nestScreenX, nestScreenY, Math.max(10, camera.zoom * 4), 0, Math.PI * 2);
     ctx.stroke();
+
+    // Subterranean Outposts (Maps 9 & 10 — dormant or captured forward spawn hubs!)
+    if (world.outposts.length > 0) {
+      for (let i = 0; i < world.outposts.length; i++) {
+        const o = world.outposts[i];
+        const ox = drawX + o.x * camera.zoom;
+        const oy = drawY + o.y * camera.zoom;
+        const rev = world.revealedMask[o.y * w + o.x] || 0;
+        if (!o.captured && rev < 30 && !world.stats.mapCleared) continue;
+        if (ox < -60 || ox > viewW + 60 || oy < -60 || oy > viewH + 60) continue;
+        const rad = Math.max(11, camera.zoom * 4.4);
+        const pulse = 0.72 + 0.28 * Math.sin(time * 3.2 + o.id);
+        ctx.save();
+        if (o.captured) {
+          const aCfg = o.assignedAnt ? ANT_TYPES[o.assignedAnt] : null;
+          const ringColor = aCfg ? aCfg.color : '#ffd845';
+          ctx.fillStyle = o.assignedAnt ? 'rgba(18, 46, 36, 0.58)' : 'rgba(68, 52, 14, 0.62)';
+          ctx.beginPath();
+          ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = Math.max(2, camera.zoom * 0.45);
+          ctx.beginPath();
+          ctx.arc(ox, oy, rad * (0.95 + 0.1 * pulse), 0, Math.PI * 2);
+          ctx.stroke();
+          // Crisp label/quota badge inside captured outpost
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `700 ${Math.max(10, Math.min(16, Math.round(rad * 0.62)))}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const badge = o.assignedAnt && OUTPOST_QUOTAS[o.assignedAnt] ? `×${OUTPOST_QUOTAS[o.assignedAnt]}` : '?';
+          ctx.fillText(badge, ox, oy);
+        } else {
+          // Dormant outpost relic glinting softly in revealed fog
+          ctx.strokeStyle = `rgba(255, 206, 98, ${0.48 * pulse})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(ox, oy, rad * 0.85, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Subterranean Parasites (Level 4+ — sleeping cocoon or writhing awake tunnel-refilling predator!)
+    if (world.parasites.length > 0) {
+      for (let i = 0; i < world.parasites.length; i++) {
+        const pr = world.parasites[i];
+        if (pr.dead) continue;
+        const rev = world.revealedMask[pr.y * w + pr.x] || 0;
+        if (!pr.awake && rev < 40) continue;
+        const px = drawX + pr.x * camera.zoom;
+        const py = drawY + pr.y * camera.zoom;
+        if (px < -40 || px > viewW + 40 || py < -40 || py > viewH + 40) continue;
+        const rad = Math.max(5.5, camera.zoom * (pr.kind === 'tick' ? 3.2 : 2.7));
+        const pulse = 0.82 + 0.18 * Math.sin(time * (pr.awake ? 6.2 : 2.2) + pr.id);
+        ctx.save();
+        if (!pr.awake) {
+          // Sleeping sealed parasite pod
+          ctx.fillStyle = 'rgba(130, 38, 108, 0.55)';
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(220, 92, 168, 0.7)';
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+        } else {
+          // Awake writhing subterranean parasite!
+          const isHit = pr.hitFlash > 0.1;
+          ctx.fillStyle = pr.poisonTimer > 0 ? 'rgba(128, 255, 82, 0.22)' : 'rgba(225, 42, 108, 0.22)';
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 1.95 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 6 writhing tentacles
+          ctx.strokeStyle = isHit ? '#ffffff' : pr.kind === 'tick' ? '#ff4a8d' : '#d63e82';
+          ctx.lineWidth = Math.max(1.2, rad * 0.24);
+          for (let t = 0; t < 6; t++) {
+            const ang = (t / 6) * Math.PI * 2 + Math.sin(time * 4.5 + t + pr.id) * 0.35;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + Math.cos(ang) * rad * 1.55, py + Math.sin(ang) * rad * 1.55);
+            ctx.stroke();
+          }
+
+          // Pulsing core body
+          ctx.fillStyle = isHit ? '#ffd6e6' : pr.kind === 'tick' ? '#5e1038' : '#4a122e';
+          ctx.beginPath();
+          ctx.arc(px, py, rad * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = pr.poisonTimer > 0 ? '#a6ff4d' : '#ff6b9d';
+          ctx.lineWidth = Math.max(1.2, rad * 0.2);
+          ctx.stroke();
+
+          // Glowing predatory eyes
+          ctx.fillStyle = '#ffe866';
+          ctx.beginPath();
+          ctx.arc(px - rad * 0.32, py - rad * 0.18, Math.max(1.2, rad * 0.2), 0, Math.PI * 2);
+          ctx.arc(px + rad * 0.32, py - rad * 0.18, Math.max(1.2, rad * 0.2), 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp HP bar above damaged parasite!
+          if (pr.hp < pr.maxHp) {
+            const bw = Math.max(20, rad * 3.0);
+            const bh = Math.max(3, Math.min(5, rad * 0.32));
+            const bx = px - bw * 0.5;
+            const by = py - rad * 1.75 - bh;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+            ctx.fillRect(bx, by, bw, bh);
+            ctx.fillStyle = pr.poisonTimer > 0 ? '#9eff45' : '#ff4d7d';
+            ctx.fillRect(bx, by, bw * Math.max(0, pr.hp / pr.maxHp), bh);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // Phase Ant Quantum Rifts (5s shimmering boost portals for Scout/Worker combos!)
+    if (quantumRifts.length > 0) {
+      ctx.save();
+      for (let i = 0; i < quantumRifts.length; i++) {
+        const rf = quantumRifts[i];
+        const rx = drawX + rf.x * camera.zoom;
+        const ry = drawY + rf.y * camera.zoom;
+        const alpha = Math.min(1, rf.life / Math.max(1, rf.maxLife * 0.35));
+        const r = Math.max(6, camera.zoom * 4.2);
+        ctx.strokeStyle = `rgba(115, 245, 255, ${0.72 * alpha})`;
+        ctx.lineWidth = Math.max(1.3, camera.zoom * 0.28);
+        ctx.beginPath();
+        ctx.arc(rx, ry, r, time * 2.5, time * 2.5 + Math.PI * 1.4);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(205, 130, 255, ${0.55 * alpha})`;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r * 0.68, -time * 3.2, -time * 3.2 + Math.PI * 1.2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Evolved Scout Homing Acid Globules flying across open caverns!
+    if (acidGlobules.length > 0) {
+      ctx.save();
+      for (let i = 0; i < acidGlobules.length; i++) {
+        const g = acidGlobules[i];
+        const gx = drawX + g.x * camera.zoom;
+        const gy = drawY + g.y * camera.zoom;
+        const r = Math.max(2.4, camera.zoom * 0.75);
+        ctx.fillStyle = 'rgba(135, 255, 82, 0.88)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f2ffba';
+        ctx.beginPath();
+        ctx.arc(gx, gy, r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Epic Cinematic Diamond-Sugar Discovery Sequence: Impact Flash + Cathedral God-Rays + 4 Prismatic Shockwaves + Levitating Shards!
     if (sugarBurst && sugarBurst.progress >= 0 && sugarBurst.progress < 1) {
@@ -1580,21 +2107,21 @@ export class WorldRenderer {
       ctx.fill();
     }
 
-    // Queen royal buff aura rings (visualizes exact 13px or 26px Evolved Queen buff radius!)
+    // Queen royal buff aura rings (visualizes exact 13px / 26px / 31px Evolved Queen buff radius!)
     for (let i = 0; i < ants.length; i++) {
       const ant = ants[i];
       if (ant.type !== 'queen') continue;
       const qx = drawX + ant.x * camera.zoom;
       const qy = drawY + ant.y * camera.zoom;
-      const auraR = (queenEvo ? QUEEN_AURA_RADIUS * 2 : QUEEN_AURA_RADIUS) * camera.zoom;
+      const auraR = QUEEN_AURA_RADIUS * queenAuraMult * camera.zoom;
       if (qx + auraR < -10 || qx - auraR > viewW + 10 || qy + auraR < -10 || qy - auraR > viewH + 10) continue;
       const pulse = 0.22 + 0.12 * Math.sin(time * 3.4 + ant.id);
-      ctx.fillStyle = queenEvo ? `rgba(240, 105, 255, ${pulse * 0.34})` : `rgba(224, 75, 255, ${pulse * 0.28})`;
+      ctx.fillStyle = queenEvo ? `rgba(240, 105, 255, ${pulse * 0.28})` : `rgba(224, 75, 255, ${pulse * 0.22})`;
       ctx.beginPath();
       ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = queenEvo ? `rgba(255, 224, 120, ${pulse + 0.22})` : `rgba(255, 200, 120, ${pulse + 0.14})`;
-      ctx.lineWidth = Math.max(1.1, camera.zoom * (queenEvo ? 0.26 : 0.22));
+      ctx.strokeStyle = queenEvo ? `rgba(255, 224, 120, ${pulse + 0.18})` : `rgba(255, 200, 120, ${pulse + 0.12})`;
+      ctx.lineWidth = Math.max(1.1, camera.zoom * (queenEvo ? 0.24 : 0.2));
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
@@ -1602,8 +2129,8 @@ export class WorldRenderer {
       ctx.setLineDash([]);
     }
 
-    // Phase Ant Quantum Sparks field (40 SP mutation): calm, sleek quantum arcs (no visual noise!) scaling with Spark Overload!
-    if (phantomEvo) {
+    // Phase Ant Quantum Sparks field (only when Quantum Sparks branch is chosen!)
+    if (phantomSparks) {
       const sparkFieldR = phantomSparkRadius * camera.zoom;
       ctx.save();
       ctx.lineCap = 'round';
@@ -1661,16 +2188,18 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Floating particles (fast crisp pixel squares on mobile, soft circles on desktop)
-    for (let i = 0; i < particles.particles.length; i++) {
-      const pt = particles.particles[i];
-      const alpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
-      const sx = drawX + pt.x * camera.zoom;
-      const sy = drawY + pt.y * camera.zoom;
+    // Floating particles (fast crisp pixel squares when zoomed out or dense; soft circles close-up!)
+    const useFastParticles = mobile || z < 3.6 || particles.particles.length > 60;
+    const pArr = particles.particles;
+    for (let i = 0; i < pArr.length; i++) {
+      const pt = pArr[i];
+      const sx = drawX + pt.x * z;
+      const sy = drawY + pt.y * z;
       if (sx < -12 || sx > viewW + 12 || sy < -12 || sy > viewH + 12) continue;
-      const rad = Math.max(1.4, pt.size * camera.zoom * 0.4);
-      ctx.fillStyle = `rgba(${pt.r}, ${pt.g}, ${pt.b}, ${alpha})`;
-      if (mobile) {
+      const alpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
+      const rad = Math.max(1.4, pt.size * z * 0.4);
+      ctx.fillStyle = `rgba(${pt.r},${pt.g},${pt.b},${alpha.toFixed(2)})`;
+      if (useFastParticles) {
         const d = rad * 2;
         ctx.fillRect(sx - rad, sy - rad, d, d);
       } else {
@@ -1682,32 +2211,128 @@ export class WorldRenderer {
 
     ctx.globalCompositeOperation = 'source-over';
 
-    // Draw detailed articulated ants
-    for (let i = 0; i < ants.length; i++) {
-      const ant = ants[i];
-      const sx = drawX + ant.x * camera.zoom;
-      const sy = drawY + ant.y * camera.zoom;
-      if (sx < -36 || sx > viewW + 36 || sy < -36 || sy > viewH + 36) continue;
-      const isEvo =
-        (ant.type === 'worker' && workerEvo) ||
-        (ant.type === 'warrior' && warriorEvo && !ant.isWarriorClone) ||
-        (ant.type === 'scout' && scoutEvo) ||
-        (ant.type === 'queen' && queenEvo) ||
-        (ant.type === 'phantom' && phantomEvo);
-      drawDetailedAnt(
-        ctx,
-        ant.type,
-        sx,
-        sy,
-        ant.angle,
-        ant.legPhase,
-        ant.biteFlash,
-        camera.zoom,
-        skin,
-        undefined,
-        isEvo,
-        Boolean(ant.isWarriorClone)
-      );
+    // Draw ants: Pre-rendered GPU Sprite Atlas at medium/far zoom (< 4.8x -> 15-30x faster for 700 ants!),
+    // full live animated vector drawDetailedAnt() at close-up zoom (>= 4.8x)!
+    const mountedRiders: Ant[] = [];
+    const useSpriteAtlas = z < 4.8;
+    if (useSpriteAtlas) {
+      const baseTf = ctx.getTransform();
+      const dprX = baseTf.a;
+      const dprY = baseTf.d;
+      const tx0 = baseTf.e;
+      const ty0 = baseTf.f;
+      const targetS = Math.max(1.8, z * 0.62);
+      const spriteScale = targetS / ANT_SPRITE_REF_S;
+      const riderScale = (Math.max(1.8, z * 0.72 * 0.62) / ANT_SPRITE_REF_S);
+      ctx.imageSmoothingEnabled = true;
+
+      for (let i = 0; i < ants.length; i++) {
+        const ant = ants[i];
+        if (ant.type === 'worker' && ant.ridingAntId !== undefined) {
+          mountedRiders.push(ant);
+          continue;
+        }
+        const sx = drawX + ant.x * z;
+        const sy = drawY + ant.y * z;
+        if (sx < -36 || sx > viewW + 36 || sy < -36 || sy > viewH + 36) continue;
+        const isEvo =
+          (ant.type === 'worker' && workerEvo) ||
+          (ant.type === 'warrior' && warriorEvo && !ant.isWarriorClone) ||
+          (ant.type === 'scout' && scoutEvo) ||
+          (ant.type === 'queen' && queenEvo) ||
+          (ant.type === 'phantom' && phantomEvo);
+
+        // Subtle golden-emerald rider-boosted crest around any mounted host!
+        if (ant.riderBuffed && !ant.isWarriorClone && ant.type !== 'brood' && ant.type !== 'beetle') {
+          ctx.setTransform(baseTf);
+          const rr = Math.max(5, z * 2.1);
+          ctx.strokeStyle = 'rgba(138, 255, 168, 0.52)';
+          ctx.lineWidth = Math.max(1.0, z * 0.2);
+          ctx.beginPath();
+          ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        const frame: 0 | 1 = (Math.floor(ant.legPhase * 0.65) & 1) as 0 | 1;
+        const sprite = getAntSprite(ant.type, skin, isEvo, Boolean(ant.isWarriorClone), frame, false);
+        const cos = Math.cos(ant.angle) * spriteScale;
+        const sin = Math.sin(ant.angle) * spriteScale;
+        ctx.setTransform(cos * dprX, sin * dprY, -sin * dprX, cos * dprY, sx * dprX + tx0, sy * dprY + ty0);
+        ctx.drawImage(sprite, -ANT_SPRITE_HALF, -ANT_SPRITE_HALF);
+      }
+
+      for (let i = 0; i < mountedRiders.length; i++) {
+        const ant = mountedRiders[i];
+        const sx = drawX + ant.x * z;
+        const sy = drawY + ant.y * z - Math.max(1.5, z * 0.32);
+        if (sx < -36 || sx > viewW + 36 || sy < -36 || sy > viewH + 36) continue;
+        const frame: 0 | 1 = (Math.floor(ant.legPhase * 0.65) & 1) as 0 | 1;
+        const sprite = getAntSprite('worker', skin, false, false, frame, true);
+        const cos = Math.cos(ant.angle) * riderScale;
+        const sin = Math.sin(ant.angle) * riderScale;
+        ctx.setTransform(cos * dprX, sin * dprY, -sin * dprX, cos * dprY, sx * dprX + tx0, sy * dprY + ty0);
+        ctx.drawImage(sprite, -ANT_SPRITE_HALF, -ANT_SPRITE_HALF);
+      }
+      ctx.setTransform(baseTf);
+    } else {
+      for (let i = 0; i < ants.length; i++) {
+        const ant = ants[i];
+        if (ant.type === 'worker' && ant.ridingAntId !== undefined) {
+          mountedRiders.push(ant);
+          continue;
+        }
+        const sx = drawX + ant.x * z;
+        const sy = drawY + ant.y * z;
+        if (sx < -36 || sx > viewW + 36 || sy < -36 || sy > viewH + 36) continue;
+        const isEvo =
+          (ant.type === 'worker' && workerEvo) ||
+          (ant.type === 'warrior' && warriorEvo && !ant.isWarriorClone) ||
+          (ant.type === 'scout' && scoutEvo) ||
+          (ant.type === 'queen' && queenEvo) ||
+          (ant.type === 'phantom' && phantomEvo);
+        if (ant.riderBuffed && !ant.isWarriorClone && ant.type !== 'brood' && ant.type !== 'beetle') {
+          const rr = Math.max(5, z * 2.1);
+          ctx.strokeStyle = 'rgba(138, 255, 168, 0.52)';
+          ctx.lineWidth = Math.max(1.0, z * 0.2);
+          ctx.beginPath();
+          ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        drawDetailedAnt(
+          ctx,
+          ant.type,
+          sx,
+          sy,
+          ant.angle,
+          ant.legPhase,
+          ant.biteFlash,
+          z,
+          skin,
+          undefined,
+          isEvo,
+          Boolean(ant.isWarriorClone)
+        );
+      }
+      for (let i = 0; i < mountedRiders.length; i++) {
+        const ant = mountedRiders[i];
+        const sx = drawX + ant.x * z;
+        const sy = drawY + ant.y * z;
+        if (sx < -36 || sx > viewW + 36 || sy < -36 || sy > viewH + 36) continue;
+        drawDetailedAnt(
+          ctx,
+          'worker',
+          sx,
+          sy - Math.max(1.5, z * 0.32),
+          ant.angle,
+          ant.legPhase,
+          ant.biteFlash,
+          z * 0.72,
+          skin,
+          [152, 255, 140],
+          false,
+          false
+        );
+      }
     }
 
     // Warrior directional aiming preview

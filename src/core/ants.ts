@@ -1,19 +1,40 @@
 import { ColonyStats } from '../game/skillTree';
 import {
+  AcidGlobule,
   Ant,
   AntTypeConfig,
   AntTypeId,
   ArtifactDef,
   CellType,
+  OutpostAntChoice,
   PheromoneBeacon,
   PlayableAntId,
-  ScentPoint
+  QuantumRift,
+  ScentPoint,
+  SubterraneanOutpost
 } from './types';
 import { World } from './world';
 import { ParticleSystem } from './particles';
 
 /** Tiny aura radius (in world pixels) within which a Queen buffs all nearby allied ants! */
 export const QUEEN_AURA_RADIUS = 13;
+
+/** Bonus per-outpost ant quotas (100% ADDITIONAL — never block normal colony slots! Queen removed from outposts!) */
+export const OUTPOST_QUOTAS: Record<OutpostAntChoice, number> = {
+  worker: 3,
+  scout: 2,
+  warrior: 1,
+  phantom: 1
+};
+
+export const OUTPOST_RESPAWN_SEC = 20.0;
+
+export const OUTPOST_SPAWN_INTERVALS: Record<OutpostAntChoice, number> = {
+  worker: 20.0,
+  scout: 20.0,
+  warrior: 20.0,
+  phantom: 20.0
+};
 
 export const ANT_TYPES: Record<AntTypeId, AntTypeConfig> = {
   worker: {
@@ -48,7 +69,7 @@ export const ANT_TYPES: Record<AntTypeId, AntTypeConfig> = {
     hotkey: '2',
     baseSpeed: 7.4,
     baseDamage: 3,
-    baseBiteInterval: 0.54,
+    baseBiteInterval: 0.68,
     baseLifespan: 72,
     baseMaxActive: 2,
     baseRadius: 1.95,
@@ -118,8 +139,8 @@ export const ANT_TYPES: Record<AntTypeId, AntTypeConfig> = {
     nameEn: 'Phase Ant',
     shortName: 'Фазовый',
     shortNameEn: 'Phase',
-    description: 'Секретный квантовый муравей: раз в 6 сек телепортируется сквозь толщу породы, нанося фазовый импульс в точке входа и выхода.',
-    descriptionEn: 'Secret quantum ant: every 6s blinks through solid rock, unleashing a phase pulse at departure and arrival.',
+    description: 'Секретный квантовый муравей: раз в 6с телепортируется сквозь породу с импульсом и оставляет на 5с Квантовый Разлом (+20% скорости и +1 урона на 4с пролетающим Разведчикам и Рабочим!).',
+    descriptionEn: 'Secret quantum ant: every 6s blinks through rock with a pulse and leaves a 5s Quantum Rift (+20% speed & +1 damage for 4s to passing Scouts & Workers!).',
     color: '#6ef5ff',
     rgb: [110, 245, 255],
     hotkey: '6',
@@ -166,8 +187,8 @@ export const ANT_TYPES: Record<AntTypeId, AntTypeConfig> = {
     baseBiteInterval: 0.2,
     baseLifespan: 28,
     baseMaxActive: 16,
-    baseRadius: 5.2,
-    scale: 0.92
+    baseRadius: 7.8,
+    scale: 0.96
   }
 };
 
@@ -189,9 +210,15 @@ export interface AntUpdateEvents {
   sporeBlasts: { x: number; y: number }[];
   sugarDustHits: { x: number; y: number }[];
   cocoonHatches: { x: number; y: number }[];
+  energyGeodeHits: { x: number; y: number }[];
+  quartzFlashes: { x: number; y: number }[];
+  outpostsCaptured: SubterraneanOutpost[];
   poisonBlasts: { x: number; y: number }[];
   beetleBlasts: { x: number; y: number }[];
   phaseBlinks: { x: number; y: number }[];
+  parasitesKilled: { x: number; y: number; spReward: number }[];
+  parasitesAwakened: { x: number; y: number }[];
+  antsEaten: number;
   damageByType: Partial<Record<AntTypeId, number>>;
 }
 
@@ -199,8 +226,60 @@ export class AntManager {
   ants: Ant[] = [];
   /** Lingering golden trajectory breadcrumbs left behind by Ищейка (fades smoothly over ~16s!) */
   scentTrail: ScentPoint[] = [];
+  /** Homing Acid Globules fired by Evolved Scouts when colliding with any allied ant (including Queen Brood!) */
+  acidGlobules: AcidGlobule[] = [];
+  /** Glowing Quantum Rifts left behind by Phase Ant blinks (grants +40% speed & +1 dmg to passing Scouts/Workers!) */
+  quantumRifts: QuantumRift[] = [];
+  /** Slot cooldown timers for player-summoned ants devoured by Subterranean Parasites (devoured ants don't respawn immediately!) */
+  eatenSlotLocks: Partial<Record<PlayableAntId, number[]>> = {};
+  private seismicCounter = 0;
+  private seismicStepsActive = false;
   private nextId = 1;
   compassCooldown = 0; // remaining seconds
+
+  /** Zero-GC 16x16px spatial hash grid rebuilt once per tick in O(N) — eliminates all O(N²) loops even with 700+ ants! */
+  private spatialGrid = new Map<number, Ant[]>();
+  private spatialPool: Ant[][] = [];
+  /** Deferred spawns queued during update() iteration so this.ants is NEVER mutated mid-loop! */
+  private pendingSpawns: Ant[] = [];
+
+  /** Kills all live ants currently belonging to a specific Subterranean Outpost (called when changing outpost ant type!) */
+  killOutpostAnts(outpostId: number, particles?: ParticleSystem): number {
+    let killed = 0;
+    for (let i = this.ants.length - 1; i >= 0; i--) {
+      const a = this.ants[i];
+      if (a.fromOutpostId === outpostId) {
+        if (particles) {
+          const rgb = ANT_TYPES[a.type].rgb;
+          particles.spawn(a.x, a.y, rgb[0], rgb[1], rgb[2], 6, 18, 0.65, 1.4);
+        }
+        const last = this.ants.length - 1;
+        if (i !== last) this.ants[i] = this.ants[last];
+        this.ants.pop();
+        killed++;
+      }
+    }
+    return killed;
+  }
+
+  private rebuildSpatialGrid() {
+    for (const bucket of this.spatialGrid.values()) {
+      bucket.length = 0;
+      this.spatialPool.push(bucket);
+    }
+    this.spatialGrid.clear();
+    const ants = this.ants;
+    for (let i = 0; i < ants.length; i++) {
+      const a = ants[i];
+      const key = (((a.y | 0) >> 4) << 12) | (((a.x | 0) >> 4) & 0xfff);
+      let bucket = this.spatialGrid.get(key);
+      if (!bucket) {
+        bucket = this.spatialPool.pop() || [];
+        this.spatialGrid.set(key, bucket);
+      }
+      bucket.push(a);
+    }
+  }
 
   countByType(type: AntTypeId): number {
     let count = 0;
@@ -210,12 +289,24 @@ export class AntManager {
     return count;
   }
 
-  /** Counts ONLY player-summoned ants of a type so Queen-born anomaly ants NEVER block player slots! */
+  /** Counts ONLY player-summoned ants (+ active eaten-slot penalties) so Queen-born & Outpost bonus ants NEVER block player slots! */
   countPlayerByType(type: AntTypeId): number {
     let count = 0;
     for (let i = 0; i < this.ants.length; i++) {
       const a = this.ants[i];
-      if (a.type === type && !a.fromQueen) count++;
+      if (a.type === type && !a.fromQueen && a.fromOutpostId === undefined) count++;
+    }
+    const locks = this.eatenSlotLocks[type as PlayableAntId];
+    if (locks) count += locks.length;
+    return count;
+  }
+
+  /** Counts live bonus ants spawned by one specific Subterranean Outpost */
+  countOutpostAnts(outpostId: number, type?: AntTypeId): number {
+    let count = 0;
+    for (let i = 0; i < this.ants.length; i++) {
+      const a = this.ants[i];
+      if (a.fromOutpostId === outpostId && (!type || a.type === type)) count++;
     }
     return count;
   }
@@ -334,47 +425,35 @@ export class AntManager {
     world: World,
     stats: ColonyStats,
     particles: ParticleSystem,
-    events: AntUpdateEvents
+    events: AntUpdateEvents,
+    queenRiderBuffed = false
   ) {
     const angle = Math.random() * Math.PI * 2;
     const broodCfg = ANT_TYPES.brood;
-    const broodLife = broodCfg.baseLifespan * stats.queen.broodLifeMult * stats.globalLifeMult;
+    const rMult = queenRiderBuffed ? 1.25 : 1;
+    const broodLife = broodCfg.baseLifespan * stats.queen.broodLifeMult * stats.globalLifeMult * rMult;
 
     let spawnedType: AntTypeId = 'brood';
     let maxAge = broodLife;
 
-    // Queen Evolution (25 SP): 5% chance to hatch an Exploding Beetle that detonates on block impact!
+    // Queen Evolution (Swarm Empress): 10% base + 3% per Volatile Hatchery rank (+25% if Rider-boosted!) to hatch an Exploding Beetle!
     const maxBrood = Math.max(ANT_TYPES.brood.baseMaxActive, this.countByType('queen') * 28);
-    if (stats.queen.evolved && Math.random() < 0.05 && this.countByType('beetle') < ANT_TYPES.beetle.baseMaxActive) {
+    const beetleChance = (stats.queen.beetleChance ?? (stats.queen.evolved ? 0.10 : 0)) * rMult;
+    const liveBroodCount = this.countByType('brood') + this.pendingSpawns.filter((a) => a.type === 'brood').length;
+    if (beetleChance > 0 && Math.random() < beetleChance && this.countByType('beetle') < ANT_TYPES.beetle.baseMaxActive) {
       spawnedType = 'beetle';
-      maxAge = ANT_TYPES.beetle.baseLifespan * stats.globalLifeMult;
+      maxAge = ANT_TYPES.beetle.baseLifespan * stats.globalLifeMult * rMult;
       particles.spawn(x, y, 255, 92, 52, 12, 24, 0.9, 1.8);
-    } else if (stats.queenAnomaly && Math.random() < 0.05) {
+    } else if (stats.queenAnomaly && Math.random() < 0.02) {
       const anomalyPool: PlayableAntId[] = ['worker', 'warrior', 'scout'];
       spawnedType = anomalyPool[Math.floor(Math.random() * anomalyPool.length)];
       const rgb = ANT_TYPES[spawnedType].rgb;
       particles.spawn(x, y, rgb[0], rgb[1], rgb[2], 12, 24, 1.0, 1.9);
       events.anomalySpawned++;
       events.anomalyPoints.push({ x, y });
-    } else if (this.countByType('brood') >= maxBrood) {
-      // Recycle the oldest brood ant so EVERY Queen ALWAYS hatches fresh brood instead of stalling on beetles only!
-      let oldestIdx = -1;
-      let oldestFrac = -1;
-      for (let i = 0; i < this.ants.length; i++) {
-        const a = this.ants[i];
-        if (a.type === 'brood') {
-          const frac = a.age / Math.max(1, a.maxAge);
-          if (frac > oldestFrac) {
-            oldestFrac = frac;
-            oldestIdx = i;
-          }
-        }
-      }
-      if (oldestIdx >= 0) {
-        this.ants.splice(oldestIdx, 1);
-      } else {
-        return;
-      }
+    } else if (liveBroodCount >= maxBrood) {
+      // Never delete live brood mid-walk! Simply wait until existing brood naturally finish their lifespan.
+      return;
     }
 
     const candX = x + Math.cos(angle) * 2.2;
@@ -385,7 +464,7 @@ export class AntManager {
         ? { x, y }
         : world.findNearestEmpty(x, y, 16) || { x: world.nestX, y: world.nestY };
 
-    this.ants.push({
+    this.pendingSpawns.push({
       id: this.nextId++,
       type: spawnedType,
       x: safePos.x,
@@ -400,19 +479,26 @@ export class AntManager {
       spawnTimer: 0,
       legPhase: Math.random() * Math.PI * 2,
       trailTimer: 0,
-      fromQueen: true
+      fromQueen: true,
+      riderBuffed: queenRiderBuffed && (spawnedType === 'beetle' || spawnedType === 'brood')
     });
   }
 
   clear() {
     this.ants = [];
+    this.pendingSpawns = [];
     this.scentTrail = [];
+    this.acidGlobules = [];
+    this.quantumRifts = [];
+    this.eatenSlotLocks = {};
     this.compassCooldown = 0;
   }
 
-  /** Releases 3 free allied bonus ants from an Ancient Cocoon (strictly inside playable cavity!) */
+  /** Releases 3 (or 5 with Twin Brood Pods mutation!) free allied bonus ants from an Ancient Cocoon */
   spawnFreeAlliesAt(x: number, y: number, world: World, stats: ColonyStats, particles: ParticleSystem) {
-    const trio: PlayableAntId[] = ['worker', 'scout', 'warrior'];
+    const pool: PlayableAntId[] = ['worker', 'scout', 'warrior', 'worker', 'scout'];
+    const count = Math.min(pool.length, stats.cocoonCount || 3);
+    const trio = pool.slice(0, count);
     const baseSafe = world.isInsidePlayable(x, y)
       ? { x, y }
       : world.findNearestEmpty(x, y, 20) || { x: world.nestX, y: world.nestY };
@@ -483,15 +569,35 @@ export class AntManager {
       sporeBlasts: [],
       sugarDustHits: [],
       cocoonHatches: [],
+      energyGeodeHits: [],
+      quartzFlashes: [],
+      outpostsCaptured: [],
       poisonBlasts: [],
       beetleBlasts: [],
       phaseBlinks: [],
+      parasitesKilled: [],
+      parasitesAwakened: [],
+      antsEaten: 0,
       damageByType: {}
     };
 
     if (this.compassCooldown > 0) {
       this.compassCooldown = Math.max(0, this.compassCooldown - dt);
     }
+    this.seismicStepsActive = Boolean(stats.seismicSteps);
+
+    // Tick eaten-ant slot lock timers (eaten ants take 12s before their cap slot frees up!)
+    for (const k of Object.keys(this.eatenSlotLocks) as PlayableAntId[]) {
+      const arr = this.eatenSlotLocks[k];
+      if (!arr || arr.length === 0) continue;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        arr[i] -= dt;
+        if (arr[i] <= 0) arr.splice(i, 1);
+      }
+    }
+
+    // Maintain Beacon BFS Flow-Field so ants route AROUND HiddenArt walls smoothly!
+    world.updateBeaconFlowField(beacon, dt);
 
     // Decay lingering Bloodhound (Ищейка) golden scent trail breadcrumbs
     for (let i = this.scentTrail.length - 1; i >= 0; i--) {
@@ -500,6 +606,26 @@ export class AntManager {
         this.scentTrail.splice(i, 1);
       }
     }
+
+    // Decay Phase Ant Quantum Rifts
+    for (let i = this.quantumRifts.length - 1; i >= 0; i--) {
+      this.quantumRifts[i].life -= dt;
+      if (this.quantumRifts[i].life <= 0) {
+        this.quantumRifts.splice(i, 1);
+      }
+    }
+
+    // Tick Homing Acid Globules (Evolved Scout projectiles!)
+    this.updateAcidGlobules(dt, world, particles, stats, events);
+
+    // Tick Captured Subterranean Outposts (Maps 9 & 10 automatic bonus ant spawners!)
+    this.updateOutposts(dt, world, particles, stats);
+
+    // Rebuild O(1) 16x16px spatial hash grid once per tick for parasites, swarm synergy, and Scout collisions!
+    this.rebuildSpatialGrid();
+
+    // Tick Subterranean Sleeping/Awake Parasites (Level 4+ tunnel regrow & ant devouring!)
+    this.updateParasites(dt, world, particles, stats, events);
 
     // Tick Scout poison corrosion on blocks (can dissolve terrain, crystals, finds & reveal art!)
     const poisonRes = world.updatePoison(dt);
@@ -512,20 +638,58 @@ export class AntManager {
       poisonRes.artifactFound ||
       poisonRes.sporeBlasts.length > 0 ||
       poisonRes.sugarDustHits.length > 0 ||
-      poisonRes.cocoonHatches.length > 0
+      poisonRes.cocoonHatches.length > 0 ||
+      poisonRes.energyGeodeHits.length > 0 ||
+      poisonRes.quartzFlashes.length > 0 ||
+      poisonRes.outpostsCaptured.length > 0
     ) {
       this.applyDigEvents(poisonRes, world.nestX, world.nestY, [115, 255, 95], world, particles, events, true, 'scout');
     }
 
-    // Collect active Queen coordinates for royal aura buffing (×2 radius with Queen Evolution!)
-    const queens: { x: number; y: number }[] = [];
+    // Collect active Queen coordinates & resolve Worker Rider mounts (+25% all attributes & evolution power!)
+    const riderEnabled = Boolean(stats.worker.riderEvolved);
+    const hostMap = new Map<number, Ant>();
+    const claimedHosts = new Set<number>();
     for (let i = 0; i < this.ants.length; i++) {
-      if (this.ants[i].type === 'queen') {
-        queens.push({ x: this.ants[i].x, y: this.ants[i].y });
+      const a = this.ants[i];
+      // Preserve inherited riderBuffed on spawned flankers/beetles/brood; recompute live for mountable hosts!
+      if (
+        (a.type === 'warrior' && !a.isWarriorClone) ||
+        a.type === 'scout' ||
+        a.type === 'queen' ||
+        a.type === 'phantom' ||
+        a.type === 'compass'
+      ) {
+        a.riderBuffed = false;
+        hostMap.set(a.id, a);
       }
     }
-    const queenAuraR = stats.queen.evolved ? QUEEN_AURA_RADIUS * 2 : QUEEN_AURA_RADIUS;
-    const queenAuraSq = queenAuraR * queenAuraR;
+    if (riderEnabled) {
+      for (let i = 0; i < this.ants.length; i++) {
+        const a = this.ants[i];
+        if (a.type !== 'worker' || a.ridingAntId === undefined) continue;
+        const host = hostMap.get(a.ridingAntId);
+        if (host && host.age < host.maxAge && !claimedHosts.has(host.id)) {
+          host.riderBuffed = true;
+          claimedHosts.add(host.id);
+        } else {
+          a.ridingAntId = undefined;
+        }
+      }
+    }
+
+    const queens: { x: number; y: number; rSq: number }[] = [];
+    const baseQueenAuraR =
+      stats.queen.evolved || stats.queen.matriarchEvolved
+        ? QUEEN_AURA_RADIUS * (stats.queen.matriarchEvolved ? 2.4 : 2.0)
+        : QUEEN_AURA_RADIUS;
+    for (let i = 0; i < this.ants.length; i++) {
+      const q = this.ants[i];
+      if (q.type === 'queen') {
+        const r = baseQueenAuraR * (q.riderBuffed ? 1.25 : 1);
+        queens.push({ x: q.x, y: q.y, rSq: r * r });
+      }
+    }
 
     for (let i = this.ants.length - 1; i >= 0; i--) {
       const ant = this.ants[i];
@@ -540,6 +704,24 @@ export class AntManager {
       if (ant.sparkTimer && ant.sparkTimer > 0) {
         ant.sparkTimer = Math.max(0, ant.sparkTimer - dt);
       }
+      if (ant.phaseSurgeTimer && ant.phaseSurgeTimer > 0) {
+        ant.phaseSurgeTimer = Math.max(0, ant.phaseSurgeTimer - dt);
+      }
+      // Check Quantum Rift synergy buff for Scouts & Workers!
+      if ((ant.type === 'scout' || ant.type === 'worker') && this.quantumRifts.length > 0) {
+        for (let r = 0; r < this.quantumRifts.length; r++) {
+          const rift = this.quantumRifts[r];
+          const dx = ant.x - rift.x;
+          const dy = ant.y - rift.y;
+          if (dx * dx + dy * dy <= 6.5 * 6.5) {
+            if ((ant.phaseSurgeTimer || 0) < 3.6) {
+              particles.spawn(ant.x, ant.y, 120, 248, 255, 4, 16, 0.4, 1.2);
+            }
+            ant.phaseSurgeTimer = 4.0;
+            break;
+          }
+        }
+      }
       ant.turnTimer -= dt;
 
       if (ant.age >= ant.maxAge) {
@@ -548,7 +730,9 @@ export class AntManager {
           events.antsExpired++;
           events.expiredPoints.push({ x: ant.x, y: ant.y });
         }
-        this.ants.splice(i, 1);
+        const last = this.ants.length - 1;
+        if (i !== last) this.ants[i] = this.ants[last];
+        this.ants.pop();
         continue;
       }
 
@@ -568,17 +752,22 @@ export class AntManager {
         for (let q = 0; q < queens.length; q++) {
           const dx = ant.x - queens[q].x;
           const dy = ant.y - queens[q].y;
-          if (dx * dx + dy * dy <= queenAuraSq) {
+          if (dx * dx + dy * dy <= queens[q].rSq) {
             ant.queenBuffed = true;
             break;
           }
         }
       }
 
+      if (ant.type === 'worker' && riderEnabled) {
+        const handled = this.updateWorkerRider(ant, dt, world, particles, stats, hostMap, claimedHosts, rushMult);
+        if (handled) continue;
+      }
+
       if (ant.type === 'scout') {
-        this.updateScout(ant, dt, world, particles, stats, events, rushMult);
+        this.updateScout(ant, dt, world, particles, stats, events, beacon, rushMult);
       } else if (ant.type === 'warrior') {
-        this.updateWarrior(ant, dt, world, particles, stats, events, rushMult);
+        this.updateWarrior(ant, dt, world, particles, stats, events, beacon, rushMult);
       } else if (ant.type === 'queen') {
         this.updateQueen(ant, dt, world, particles, stats, events, rushMult);
       } else if (ant.type === 'compass') {
@@ -614,18 +803,295 @@ export class AntManager {
       }
     }
 
+    // Flush deferred spawns cleanly AFTER loop completes (zero mid-iteration array mutation!)
+    if (this.pendingSpawns.length > 0) {
+      for (let i = 0; i < this.pendingSpawns.length; i++) {
+        this.ants.push(this.pendingSpawns[i]);
+      }
+      this.pendingSpawns.length = 0;
+    }
+
     return events;
   }
 
-  private computeDamage(baseDmg: number, cell: CellType, stats: ColonyStats): number {
+  private computeDamage(baseDmg: number, cell: CellType, stats: ColonyStats, ant?: Ant, beacon?: PheromoneBeacon | null): number {
     let dmg = baseDmg + (stats.globalDmgBonus || 0);
-    if (
-      stats.hardBlockBonusDmg > 0 &&
-      (cell === CellType.Clay || cell === CellType.Stone || cell === CellType.Obsidian)
-    ) {
+    if (ant?.phaseSurgeTimer && ant.phaseSurgeTimer > 0) {
+      dmg += stats.phantom?.riftEvolved ? 2 : 1;
+    }
+    if (ant && beacon && stats.beaconSurge) {
+      const dx = ant.x - beacon.x;
+      const dy = ant.y - beacon.y;
+      if (dx * dx + dy * dy <= 20 * 20) {
+        dmg += 1;
+      }
+    }
+    const isHardBlock =
+      cell === CellType.Clay ||
+      cell === CellType.Stone ||
+      cell === CellType.Obsidian ||
+      cell === CellType.QuartzVein ||
+      cell === CellType.CrackedBasalt ||
+      cell === CellType.MagmaObsidian;
+    if (stats.hardBlockBonusDmg > 0 && isHardBlock) {
       dmg += stats.hardBlockBonusDmg;
     }
+    // Hidden Worker Mastery (100% Map 2): +1 vs hard blocks + 20% chance for ×2 crit!
+    if (ant && ant.type === 'worker' && stats.worker.mastery) {
+      if (isHardBlock) dmg += 1;
+      if (Math.random() < 0.2) dmg *= 2;
+    }
+    if (ant && stats.swarmSynergyDmg > 0) {
+      const cx = (ant.x | 0) >> 4;
+      const cy = (ant.y | 0) >> 4;
+      let foundSynergy = false;
+      for (let oy = -1; oy <= 1 && !foundSynergy; oy++) {
+        const rowShift = (cy + oy) << 12;
+        for (let ox = -1; ox <= 1 && !foundSynergy; ox++) {
+          const bucket = this.spatialGrid.get(rowShift | ((cx + ox) & 0xfff));
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const other = bucket[i];
+            if (other === ant || other.type === ant.type) continue;
+            const dx = other.x - ant.x;
+            const dy = other.y - ant.y;
+            if (dx * dx + dy * dy <= 14 * 14) {
+              dmg += stats.swarmSynergyDmg;
+              foundSynergy = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    // Apply global Achievement damage multiplier + per-class Artifact damage multiplier + anti-armor multipliers via exact stochastic rounding!
+    let mult = stats.globalDmgMult || 1;
+    if (ant) {
+      if (ant.type === 'worker' && stats.worker.dmgMult) mult *= stats.worker.dmgMult;
+      else if (ant.type === 'scout' && stats.scout.dmgMult) mult *= stats.scout.dmgMult;
+      else if (ant.type === 'warrior' && stats.warrior.dmgMult) mult *= stats.warrior.dmgMult;
+      else if (ant.type === 'phantom' && stats.phantom?.dmgMult) mult *= stats.phantom.dmgMult;
+    }
+    const isVeryHard = cell === CellType.Obsidian || cell === CellType.CrackedBasalt || cell === CellType.MagmaObsidian;
+    if (isVeryHard && stats.titanJawsBlessing) mult *= 1.2;
+    if (isVeryHard && ant?.type === 'warrior' && stats.warrior.mastery) mult *= 1.3;
+    if (dmg > 0 && mult !== 1) {
+      const exact = dmg * mult;
+      const floorVal = Math.floor(exact);
+      dmg = floorVal + (Math.random() < exact - floorVal ? 1 : 0);
+    }
     return dmg;
+  }
+
+  /** Helper: inflicts damage onto a specific awake parasite and handles kill explosion & SP reward! */
+  private damageParasite(
+    pIdx: number,
+    amount: number,
+    world: World,
+    particles: ParticleSystem,
+    events: AntUpdateEvents,
+    sourceType?: AntTypeId,
+    stats?: ColonyStats
+  ) {
+    const p = world.parasites[pIdx];
+    if (!p || p.dead || !p.awake || amount <= 0) return;
+    const warriorBonus = sourceType === 'warrior' && stats?.warrior.mastery ? 1.3 : 1;
+    const scaledAmt = amount * (stats?.parasiteDmgMult || 1) * (stats?.globalDmgMult || 1) * warriorBonus;
+    p.hp -= scaledAmt;
+    p.hitFlash = 1;
+    if (sourceType) {
+      events.damageByType[sourceType] = (events.damageByType[sourceType] || 0) + Math.round(scaledAmt);
+    }
+    if (p.hp <= 0) {
+      p.hp = 0;
+      p.dead = true;
+      const blastRes = world.dig(p.x, p.y, 5.5, 45, p.x, p.y);
+      this.applyDigEvents(blastRes, p.x, p.y, [185, 95, 255], world, particles, events, true, sourceType);
+      particles.spawn(p.x, p.y, 255, 85, 165, 24, 38, 1.2, 2.2);
+      particles.spawn(p.x, p.y, 255, 232, 110, 14, 28, 0.95, 1.7);
+      const baseSp = p.kind === 'tick' ? 2 : 1;
+      events.parasitesKilled.push({ x: p.x, y: p.y, spReward: baseSp + (stats?.parasiteBonusSp || 0) });
+    }
+  }
+
+  /** Ticks all homing Acid Globules launched by Evolved Scouts (flies across wide open caverns straight to rock or parasites!) */
+  private updateAcidGlobules(
+    dt: number,
+    world: World,
+    particles: ParticleSystem,
+    _stats: ColonyStats,
+    events: AntUpdateEvents
+  ) {
+    for (let i = this.acidGlobules.length - 1; i >= 0; i--) {
+      const g = this.acidGlobules[i];
+      g.life -= dt;
+      g.x += g.vx * dt;
+      g.y += g.vy * dt;
+      const dx = g.tx - g.x;
+      const dy = g.ty - g.y;
+      const arrived = dx * dx + dy * dy <= 3.2 * 3.2 || g.life <= 0;
+      if (!arrived) continue;
+
+      if (g.targetParasiteId !== undefined) {
+        const pIdx = world.parasites.findIndex((p) => p.id === g.targetParasiteId && !p.dead && p.awake);
+        if (pIdx >= 0) {
+          const p = world.parasites[pIdx];
+          this.damageParasite(pIdx, g.dmg * 3.2, world, particles, events, 'scout', _stats);
+          p.poisonDps = Math.max(p.poisonDps, g.poisonDps * 1.45);
+          p.poisonTimer = Math.max(p.poisonTimer, 6.0);
+        }
+      } else {
+        const res = world.dig(g.tx, g.ty, 2.4, g.dmg, g.tx, g.ty);
+        this.applyDigEvents(res, g.tx, g.ty, [130, 255, 90], world, particles, events, false, 'scout');
+        world.applyPoison(g.tx, g.ty, 3.4, g.poisonDps, 4.8, g.tx, g.ty);
+      }
+      particles.spawn(g.tx, g.ty, 140, 255, 92, 6, 18, 0.65, 1.5);
+      this.acidGlobules.splice(i, 1);
+    }
+  }
+
+  /** Ticks captured Subterranean Outposts (Maps 9 & 10) -> spawns additional bonus ants 20s AFTER previous ant dies (1 Rider if worker_evo_rider)! */
+  private updateOutposts(dt: number, world: World, particles: ParticleSystem, stats: ColonyStats) {
+    if (world.outposts.length === 0) return;
+    for (let i = 0; i < world.outposts.length; i++) {
+      const o = world.outposts[i];
+      o.pulsePhase += dt * 2.4;
+      if (!o.captured || !o.assignedAnt) continue;
+      if ((o.assignedAnt as string) === 'queen') {
+        o.assignedAnt = null;
+        continue;
+      }
+      const antType = o.assignedAnt;
+      const quota = antType === 'worker' && stats.worker.riderEvolved ? 1 : OUTPOST_QUOTAS[antType];
+      const alive = this.countOutpostAnts(o.id, antType);
+      if (alive >= quota) {
+        // Hold timer at 20s so the replacement spawns exactly 20s AFTER an outpost ant dies!
+        o.spawnTimer = OUTPOST_RESPAWN_SEC;
+        continue;
+      }
+      o.spawnTimer -= dt * stats.outpostSpawnRateMult;
+      if (o.spawnTimer <= 0) {
+        o.spawnTimer = OUTPOST_RESPAWN_SEC;
+        const cfg = ANT_TYPES[antType];
+        const angle = Math.random() * Math.PI * 2;
+        const lifeMult =
+          stats.globalLifeMult *
+          (antType === 'worker' ? stats.worker.lifeMult : antType === 'scout' ? stats.scout.lifeMult : 1);
+        const safePos = world.findNearestEmpty(o.x, o.y, 12) || { x: o.x, y: o.y };
+        this.ants.push({
+          id: this.nextId++,
+          type: antType,
+          x: safePos.x,
+          y: safePos.y,
+          angle,
+          fixedAngle: angle,
+          age: 0,
+          maxAge: cfg.baseLifespan * lifeMult,
+          biteTimer: 0,
+          biteFlash: 0,
+          turnTimer: 0.4 + Math.random() * 0.5,
+          spawnTimer: 1.5,
+          legPhase: Math.random() * Math.PI * 2,
+          trailTimer: 0,
+          fromQueen: false,
+          fromOutpostId: o.id,
+          evoCooldown: antType === 'phantom' ? 2.4 : 0
+        });
+        particles.spawn(safePos.x, safePos.y, cfg.rgb[0], cfg.rgb[1], cfg.rgb[2], 8, 18, 0.75, 1.6);
+      }
+    }
+  }
+
+  /** Ticks Subterranean Parasites (Level 4+): slowly refills tunnels, devours careless ants, takes venom & Warrior/Scout/Evo-Phase damage! */
+  private updateParasites(
+    dt: number,
+    world: World,
+    particles: ParticleSystem,
+    stats: ColonyStats,
+    events: AntUpdateEvents
+  ) {
+    if (world.parasites.length === 0) return;
+    for (let pi = 0; pi < world.parasites.length; pi++) {
+      const p = world.parasites[pi];
+      if (p.dead) continue;
+      p.pulsePhase += dt * 3.0;
+      if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt * 4);
+      if (!p.awake) continue;
+
+      // 1) Acid poison DoT from Scouts!
+      if (p.poisonTimer > 0) {
+        p.poisonTimer = Math.max(0, p.poisonTimer - dt);
+        this.damageParasite(pi, p.poisonDps * dt, world, particles, events, 'scout', stats);
+        if (p.dead) continue;
+        if (Math.random() < dt * 2.5) {
+          particles.spawn(p.x, p.y, 145, 255, 85, 2, 12, 0.45, 1.3);
+        }
+      }
+
+      // 2) Slowly refill nearby empty tunnel pixels with Soft Soil!
+      p.regrowTimer -= dt;
+      if (p.regrowTimer <= 0) {
+        p.regrowTimer = p.kind === 'tick' ? 2.4 : 2.9;
+        const regrown = world.regrowSoilNear(p.x, p.y, 2);
+        if (regrown > 0) {
+          particles.spawn(p.x, p.y, 130, 82, 125, 3, 12, 0.55, 1.3);
+        }
+      }
+
+      // 3) Periodically devour an ant within grab range (eaten ants lock their cap slot for 12s so they don't respawn instantly!)
+      p.eatTimer -= dt;
+      if (p.eatTimer <= 0) {
+        const grabSq = 7.0 * 7.0;
+        let victim: Ant | null = null;
+        let victimPriority = -1;
+        const pcx = (p.x | 0) >> 4;
+        const pcy = (p.y | 0) >> 4;
+        for (let oy = -1; oy <= 1; oy++) {
+          const rowShift = (pcy + oy) << 12;
+          for (let ox = -1; ox <= 1; ox++) {
+            const bucket = this.spatialGrid.get(rowShift | ((pcx + ox) & 0xfff));
+            if (!bucket) continue;
+            for (let ai = 0; ai < bucket.length; ai++) {
+              const a = bucket[ai];
+              if (a.type === 'compass' || a.age >= a.maxAge) continue;
+              const dx = a.x - p.x;
+              const dy = a.y - p.y;
+              if (dx * dx + dy * dy > grabSq) continue;
+              // Prioritize food classes (un-evolved Worker/Phase, Queen, Brood), but can also chomp lingering Warriors/Scouts!
+              const prio =
+                a.type === 'queen' || (a.type === 'worker' && !stats.worker.evolved) || (a.type === 'phantom' && !stats.phantom?.evolved)
+                  ? 4
+                  : a.type === 'brood'
+                    ? 3
+                    : a.type === 'warrior'
+                      ? 2
+                      : 1;
+              if (prio > victimPriority) {
+                victimPriority = prio;
+                victim = a;
+              }
+            }
+          }
+        }
+        const victimIdx = victim ? this.ants.indexOf(victim) : -1;
+        if (victim && victimIdx >= 0) {
+          const last = this.ants.length - 1;
+          if (victimIdx !== last) this.ants[victimIdx] = this.ants[last];
+          this.ants.pop();
+          victim.age = victim.maxAge + 1;
+          events.antsEaten++;
+          if (!victim.fromQueen && victim.fromOutpostId === undefined && victim.type !== 'brood' && victim.type !== 'beetle') {
+            const pType = victim.type as PlayableAntId;
+            if (!this.eatenSlotLocks[pType]) this.eatenSlotLocks[pType] = [];
+            this.eatenSlotLocks[pType]!.push(12.0);
+          }
+          particles.spawn(victim.x, victim.y, 220, 48, 96, 10, 20, 0.85, 1.7);
+          p.eatTimer = p.kind === 'tick' ? 2.1 : 2.5;
+        } else {
+          p.eatTimer = 0.4;
+        }
+      }
+    }
   }
 
   private applyDigEvents(
@@ -676,13 +1142,115 @@ export class AntManager {
     for (let i = 0; i < res.cocoonHatches.length; i++) {
       events.cocoonHatches.push(res.cocoonHatches[i]);
     }
+    for (let i = 0; i < res.energyGeodeHits.length; i++) {
+      const eg = res.energyGeodeHits[i];
+      events.energyGeodeHits.push(eg);
+      particles.spawn(eg.x, eg.y, 195, 120, 255, 22, 34, 1.3, 2.0);
+      particles.spawn(eg.x, eg.y, 110, 245, 255, 14, 24, 1.0, 1.6);
+    }
+    for (let i = 0; i < res.quartzFlashes.length; i++) {
+      const qf = res.quartzFlashes[i];
+      events.quartzFlashes.push(qf);
+      particles.spawn(qf.x, qf.y, 190, 248, 255, 10, 24, 0.9, 1.6);
+    }
+    for (let i = 0; i < res.outpostsCaptured.length; i++) {
+      const op = res.outpostsCaptured[i];
+      events.outpostsCaptured.push(op);
+      particles.spawn(op.x, op.y, 255, 215, 92, 28, 38, 1.5, 2.2);
+      particles.spawn(op.x, op.y, 92, 245, 185, 18, 28, 1.2, 1.8);
+    }
+    if (res.parasitesAwakened && res.parasitesAwakened.length > 0) {
+      for (let i = 0; i < res.parasitesAwakened.length; i++) {
+        events.parasitesAwakened.push(res.parasitesAwakened[i]);
+      }
+    }
     if (res.crystalsBroken > 0) {
       particles.spawn(x, y, 75, 235, 255, 16, 30, 1.3, 2.0);
     } else if (!silentDig && res.dugCount > 0) {
       particles.spawn(x, y, rgb[0], rgb[1], rgb[2], 2, 14, 0.55, 1.3);
+      if (sourceType && this.seismicStepsActive) {
+        this.seismicCounter += res.dugCount;
+        if (this.seismicCounter >= 10) {
+          this.seismicCounter = 0;
+          const trem = world.dig(x, y, 2.5, 3, x, y);
+          events.dugPixels += trem.dugCount;
+          events.damagedPixels += trem.damagedCount;
+          events.crystalsBroken += trem.crystalsBroken;
+          particles.spawn(x, y, 255, 168, 78, 5, 18, 0.45, 1.3);
+        }
+      }
     } else if (!silentDig && res.damagedCount > 0 && Math.random() < 0.35) {
       particles.spawn(x, y, 255, 190, 90, 1, 10, 0.35, 1.0);
     }
+  }
+
+  /** Alternative Worker Evolution (50 SP — Ant Rider): seeks a nearby allied ant, mounts it, and boosts ALL its attributes & evolution by +25%! */
+  private updateWorkerRider(
+    ant: Ant,
+    dt: number,
+    world: World,
+    particles: ParticleSystem,
+    stats: ColonyStats,
+    hostMap: Map<number, Ant>,
+    claimedHosts: Set<number>,
+    rushMult: number
+  ): boolean {
+    if (ant.ridingAntId !== undefined) {
+      const host = hostMap.get(ant.ridingAntId);
+      if (host && host.age < host.maxAge) {
+        ant.x = host.x - Math.cos(host.angle) * 0.65;
+        ant.y = host.y - Math.sin(host.angle) * 0.65;
+        ant.angle = host.angle;
+        ant.legPhase = host.legPhase;
+        ant.age = Math.max(0, ant.age - dt * 0.25); // Mounted riders endure slightly longer on their host
+        host.riderBuffed = true;
+        return true;
+      }
+      ant.ridingAntId = undefined;
+    }
+
+    // Look for the nearest un-ridden host ant within 110px!
+    let bestHost: Ant | null = null;
+    let bestDistSq = 110 * 110;
+    for (const host of hostMap.values()) {
+      if (claimedHosts.has(host.id) || host.age >= host.maxAge) continue;
+      const dx = host.x - ant.x;
+      const dy = host.y - ant.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestHost = host;
+      }
+    }
+    if (!bestHost) return false;
+
+    if (bestDistSq <= 4.6 * 4.6) {
+      ant.ridingAntId = bestHost.id;
+      bestHost.riderBuffed = true;
+      claimedHosts.add(bestHost.id);
+      ant.x = bestHost.x;
+      ant.y = bestHost.y;
+      ant.angle = bestHost.angle;
+      particles.spawn(bestHost.x, bestHost.y, 125, 255, 165, 8, 20, 0.65, 1.5);
+      particles.spawn(bestHost.x, bestHost.y, 255, 232, 110, 5, 16, 0.55, 1.3);
+      return true;
+    }
+
+    // Dash smoothly toward the target ally if the path ahead is passable!
+    const toHost = Math.atan2(bestHost.y - ant.y, bestHost.x - ant.x);
+    const speed = ANT_TYPES.worker.baseSpeed * stats.worker.speedMult * stats.tunnelSpeedMult * rushMult * 1.45;
+    const nx = ant.x + Math.cos(toHost) * speed * dt;
+    const ny = ant.y + Math.sin(toHost) * speed * dt;
+    if (world.canAntStep(ant.x, ant.y, nx, ny)) {
+      ant.x = nx;
+      ant.y = ny;
+      ant.angle = toHost;
+      ant.legPhase += dt * speed * 1.5;
+      return true;
+    }
+    // Otherwise steer toward the ally and let normal worker digging tunnel through!
+    ant.angle = toHost;
+    return false;
   }
 
   /** Bloodhound ("Ищейка"): tracks Sugar with a glowing lingering golden trajectory ribbon & strong tunneling bite! */
@@ -696,10 +1264,11 @@ export class AntManager {
     rushMult: number
   ) {
     const cfg = ANT_TYPES.compass;
-    const auraSpd = ant.queenBuffed ? 1.35 : 1;
-    const auraDmg = ant.queenBuffed ? 1 : 0;
-    const speed = cfg.baseSpeed * stats.globalSpeedMult * auraSpd * rushMult;
-    const biteInterval = cfg.baseBiteInterval / (stats.globalSpeedMult * auraSpd * rushMult);
+    const auraSpd = ant.queenBuffed ? (stats.queen.auraSpeedMult || 1.35) : 1;
+    const auraDmg = ant.queenBuffed ? (stats.queen.auraDmgBonus || 1) : 0;
+    const rMult = ant.riderBuffed ? 1.25 : 1;
+    const speed = cfg.baseSpeed * stats.globalSpeedMult * auraSpd * rushMult * rMult;
+    const biteInterval = cfg.baseBiteInterval / (stats.globalSpeedMult * auraSpd * rushMult * rMult);
 
     if (ant.turnTimer <= 0) {
       const toSugar = Math.atan2(world.sugarY - ant.y, world.sugarX - ant.x);
@@ -753,7 +1322,7 @@ export class AntManager {
       if (ant.biteTimer <= 0) {
         ant.biteTimer = biteInterval;
         ant.biteFlash = 1;
-        const dmg = this.computeDamage(cfg.baseDamage + auraDmg, ahead, stats);
+        const dmg = Math.round(this.computeDamage(cfg.baseDamage + auraDmg, ahead, stats) * rMult);
         const res = world.dig(probeX, probeY, cfg.baseRadius, dmg, ant.x, ant.y);
         this.applyDigEvents(res, probeX, probeY, cfg.rgb, world, particles, events, false, 'compass');
       }
@@ -787,13 +1356,30 @@ export class AntManager {
     const isWorker = ant.type === 'worker';
     const isEvolved = isWorker && stats.worker.evolved;
     const cfg = ANT_TYPES[ant.type];
-    const auraSpd = ant.queenBuffed ? 1.35 : 1;
-    const auraDmg = ant.queenBuffed ? 1 : 0;
-    const baseSpdMult = (isWorker ? stats.worker.speedMult : stats.globalSpeedMult) * auraSpd * rushMult;
-    const speed = cfg.baseSpeed * baseSpdMult;
-    const biteInterval = cfg.baseBiteInterval / baseSpdMult;
-    const rawDmg = cfg.baseDamage + (isWorker ? stats.worker.dmgBonus : stats.queen.broodDmgBonus) + auraDmg;
+    const auraSpd = ant.queenBuffed ? (stats.queen.auraSpeedMult || 1.35) : 1;
+    const surgeSpd = ant.phaseSurgeTimer && ant.phaseSurgeTimer > 0 ? (stats.phantom?.riftEvolved ? 1.3 : 1.2) : 1;
+    const auraDmg = ant.queenBuffed ? (stats.queen.auraDmgBonus || 1) : 0;
+    const inBeaconSurge = Boolean(beacon && stats.beaconSurge && Math.hypot(ant.x - beacon.x, ant.y - beacon.y) <= 20);
+    const baseSpdMult = (isWorker ? stats.worker.speedMult : stats.globalSpeedMult) * auraSpd * surgeSpd * rushMult * (!isWorker && ant.riderBuffed ? 1.25 : 1);
+    const tunnelSpd = stats.tunnelSpeedMult * (beacon ? stats.beaconTunnelSpeedMult : 1);
+    const speed = cfg.baseSpeed * baseSpdMult * tunnelSpd;
+    const biteInterval = cfg.baseBiteInterval / (baseSpdMult * (inBeaconSurge ? 1.25 : 1));
+    const rawDmg = Math.round((cfg.baseDamage + (isWorker ? stats.worker.dmgBonus : stats.queen.broodDmgBonus) + auraDmg) * (!isWorker && ant.riderBuffed ? 1.25 : 1));
     const digRadius = isEvolved ? cfg.baseRadius + 0.35 : cfg.baseRadius;
+
+    // Evolved Workers deal tiny chip damage to awake parasites; un-evolved Workers & Brood are pure food (0 dmg)!
+    if (isEvolved && ant.biteTimer <= 0 && world.parasites.length > 0) {
+      for (let pi = 0; pi < world.parasites.length; pi++) {
+        const p = world.parasites[pi];
+        if (p.dead || !p.awake) continue;
+        if ((p.x - ant.x) * (p.x - ant.x) + (p.y - ant.y) * (p.y - ant.y) <= 7.0 * 7.0) {
+          this.damageParasite(pi, 1, world, particles, events, 'worker', stats);
+          ant.biteTimer = biteInterval;
+          ant.biteFlash = 1;
+          break;
+        }
+      }
+    }
 
     if (ant.wallSlideTimer && ant.wallSlideTimer > 0) {
       ant.wallSlideTimer = Math.max(0, ant.wallSlideTimer - dt);
@@ -802,17 +1388,31 @@ export class AntManager {
     if (ant.turnTimer <= 0) {
       const sliding = (ant.wallSlideTimer || 0) > 0;
       const cleanupActive = !beacon && world.isEndgameCleanup();
-      if (sliding) {
-        // Check if path toward beacon (or >=98% endgame cleanup pocket) has opened up past the obstacle!
-        if (beacon) {
-          const toBeacon = Math.atan2(beacon.y - ant.y, beacon.x - ant.x);
-          if ((ant.wallSlideTimer || 0) < 1.3 && !this.hitsArtAlong(world, ant.x, ant.y, toBeacon, 5.5)) {
+      if (beacon) {
+        const distB = Math.hypot(beacon.x - ant.x, beacon.y - ant.y);
+        if (distB > 11) {
+          // SMART BFS FLOW-FIELD STEERING: smoothly routes AROUND complex HiddenArt walls instead of sticking!
+          const flowAng = world.sampleBeaconAngle(ant.x, ant.y);
+          if (flowAng !== null) {
             ant.wallSlideTimer = 0;
-            ant.angle = toBeacon + (Math.random() - 0.5) * 0.45;
+            let diff = flowAng - ant.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            ant.angle += diff * 0.72 + (Math.random() - 0.5) * (isWorker ? 0.36 : 0.5);
           } else {
-            ant.angle += (Math.random() - 0.5) * 0.24;
+            const toBeacon = Math.atan2(beacon.y - ant.y, beacon.x - ant.x);
+            let diff = toBeacon - ant.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            ant.angle += diff * 0.55 + (Math.random() - 0.5) * 0.55;
           }
-        } else if (cleanupActive && (ant.wallSlideTimer || 0) < 0.95) {
+        } else {
+          // Arrived inside the beacon zone — scatter naturally & dig all around it!
+          ant.angle += (Math.random() - 0.5) * 1.35;
+        }
+        ant.turnTimer = (isWorker ? 0.36 : 0.28) + Math.random() * 0.32;
+      } else if (sliding) {
+        if (cleanupActive && (ant.wallSlideTimer || 0) < 0.95) {
           const target = world.getCleanupTarget(ant.x, ant.y);
           if (target) {
             const toTarget = Math.atan2(target.y - ant.y, target.x - ant.x);
@@ -829,33 +1429,6 @@ export class AntManager {
           ant.angle += (Math.random() - 0.5) * 0.35;
         }
         ant.turnTimer = 0.28 + Math.random() * 0.25;
-      } else if (beacon) {
-        const dxB = beacon.x - ant.x;
-        const dyB = beacon.y - ant.y;
-        const distB = Math.hypot(dxB, dyB);
-        if (distB > 11) {
-          const toBeacon = Math.atan2(dyB, dxB);
-          // Look ahead for indestructible HiddenArt walls BEFORE colliding so ants glide cleanly around curves!
-          if (this.hitsArtAlong(world, ant.x, ant.y, toBeacon, 4.0)) {
-            const leftA = toBeacon - Math.PI * 0.48;
-            const rightA = toBeacon + Math.PI * 0.48;
-            const leftBlocked = this.hitsArtAlong(world, ant.x, ant.y, leftA, 4.0);
-            const rightBlocked = this.hitsArtAlong(world, ant.x, ant.y, rightA, 4.0);
-            const dir = !leftBlocked && rightBlocked ? -1 : leftBlocked && !rightBlocked ? 1 : ant.wallSlideDir || (Math.random() < 0.5 ? 1 : -1);
-            ant.wallSlideDir = dir;
-            ant.wallSlideTimer = 1.65 + Math.random() * 0.55;
-            ant.angle = toBeacon + dir * (Math.PI * 0.48);
-          } else {
-            let diff = toBeacon - ant.angle;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            ant.angle += diff * 0.58 + (Math.random() - 0.5) * (isWorker ? 0.52 : 0.72);
-          }
-        } else {
-          // Arrived inside the beacon zone — scatter naturally & dig all around it!
-          ant.angle += (Math.random() - 0.5) * 1.35;
-        }
-        ant.turnTimer = (isWorker ? 0.55 : 0.35) + Math.random() * 0.5;
       } else if (cleanupActive && Math.random() < 0.72) {
         // Endgame cleanup shift (>= 98% dug): Workers & Brood subtly bias toward leftover un-dug interior blocks!
         const target = world.getCleanupTarget(ant.x, ant.y);
@@ -952,7 +1525,7 @@ export class AntManager {
       if (ant.biteTimer <= 0) {
         ant.biteTimer = biteInterval;
         ant.biteFlash = 1;
-        const dmg = this.computeDamage(rawDmg, ahead, stats);
+        const dmg = this.computeDamage(rawDmg, ahead, stats, ant, beacon);
         const res = world.dig(probeX, probeY, digRadius, dmg, ant.x, ant.y);
         this.applyDigEvents(res, probeX, probeY, isEvolved ? [125, 255, 170] : cfg.rgb, world, particles, events, false, ant.type);
 
@@ -973,13 +1546,34 @@ export class AntManager {
     particles: ParticleSystem,
     stats: ColonyStats,
     events: AntUpdateEvents,
+    beacon: PheromoneBeacon | null,
     rushMult: number
   ) {
     const cfg = ANT_TYPES.scout;
-    const auraSpd = ant.queenBuffed ? 1.35 : 1;
-    const auraDmg = ant.queenBuffed ? 1 : 0;
-    const speed = cfg.baseSpeed * stats.scout.speedMult * auraSpd * rushMult;
-    const rawDmg = cfg.baseDamage + stats.scout.dmgBonus + auraDmg;
+    const auraSpd = ant.queenBuffed ? (stats.queen.auraSpeedMult || 1.35) : 1;
+    const surgeSpd = ant.phaseSurgeTimer && ant.phaseSurgeTimer > 0 ? (stats.phantom?.riftEvolved ? 1.3 : 1.2) : 1;
+    const auraDmg = ant.queenBuffed ? (stats.queen.auraDmgBonus || 1) : 0;
+    const rMult = ant.riderBuffed ? 1.25 : 1;
+    const speed = cfg.baseSpeed * stats.scout.speedMult * stats.tunnelSpeedMult * auraSpd * surgeSpd * rushMult * rMult;
+    const rawDmg = Math.round((cfg.baseDamage + stats.scout.dmgBonus + auraDmg) * rMult);
+
+    // Scout attacks & poisons nearby awake Subterranean Parasites!
+    if (ant.biteTimer <= 0 && world.parasites.length > 0) {
+      for (let pi = 0; pi < world.parasites.length; pi++) {
+        const p = world.parasites[pi];
+        if (p.dead || !p.awake) continue;
+        if ((p.x - ant.x) * (p.x - ant.x) + (p.y - ant.y) * (p.y - ant.y) <= 7.5 * 7.5) {
+          ant.biteTimer = cfg.baseBiteInterval * 2.2;
+          ant.biteFlash = 1;
+          this.damageParasite(pi, rawDmg * 2.2, world, particles, events, 'scout', stats);
+          const pDps = (3.5 + stats.scout.poisonRank * 2.6) * stats.venomMult;
+          p.poisonDps = Math.max(p.poisonDps, pDps);
+          p.poisonTimer = Math.max(p.poisonTimer, 6.0);
+          particles.spawn(p.x, p.y, 130, 255, 95, 6, 18, 0.55, 1.4);
+          break;
+        }
+      }
+    }
 
     const totalDist = speed * dt;
     // Fine 0.5px micro-stepping guarantees high-speed Scouts NEVER tunnel across 1px HiddenArt walls!
@@ -1007,15 +1601,16 @@ export class AntManager {
         if (ant.biteTimer <= 0 && cell !== CellType.Empty && (cell === CellType.HiddenArt || world.isInsidePlayable(ix, iy))) {
           ant.biteTimer = cfg.baseBiteInterval;
           ant.biteFlash = 1;
-          const dmg = this.computeDamage(rawDmg, cell, stats);
+          const dmg = this.computeDamage(rawDmg, cell, stats, ant, beacon);
           const res = world.dig(ix, iy, cfg.baseRadius, dmg, ant.x, ant.y);
           this.applyDigEvents(res, ix, iy, cfg.rgb, world, particles, events, false, 'scout');
 
           // Scout Skill: "Ядовитый рикошет" — applies lingering acid corrosion on ricochet!
           if (stats.scout.poisonRank > 0 && cell !== CellType.HiddenArt && cell !== CellType.Sugar) {
-            const dps = [0, 1.3, 2.3, 3.5][Math.min(3, stats.scout.poisonRank)];
+            const dps = [0, 1.3, 2.3, 3.5][Math.min(3, stats.scout.poisonRank)] * stats.venomMult;
             const pRad = 1.6 + stats.scout.poisonRank * 0.45;
-            world.applyPoison(ix, iy, pRad, dps, 4.5, ant.x, ant.y);
+            const pDur = 4.5 + (stats.scout.mastery ? 2.0 : 0);
+            world.applyPoison(ix, iy, pRad, dps, pDur, ant.x, ant.y);
             particles.spawn(ix, iy, 125, 255, 95, 4, 18, 0.65, 1.4);
           }
         }
@@ -1036,25 +1631,76 @@ export class AntManager {
 
     ant.legPhase += dt * speed * 1.1;
 
-    // Scout Evolution (20 SP): colliding with another ant triggers a small toxic poison blast around itself!
+    // Scout Evolution (20 SP — Acid Volley): colliding with ANY allied ant (including Queen Brood!)
+    // fires 3-4 homing Acid Globules straight across open space onto nearby rock blocks or awake parasites!
     if (stats.scout.evolved && (ant.evoCooldown || 0) <= 0) {
-      const hitDistSq = 3.8 * 3.8;
-      for (let j = 0; j < this.ants.length; j++) {
-        const other = this.ants[j];
-        if (other === ant || other.age >= other.maxAge) continue;
-        const dx = other.x - ant.x;
-        const dy = other.y - ant.y;
-        if (dx * dx + dy * dy <= hitDistSq) {
-          const blastDmg = 2 + stats.scout.dmgBonus + (stats.globalDmgBonus || 0);
-          const blastRes = world.dig(ant.x, ant.y, 4.4, blastDmg, ant.x, ant.y);
-          this.applyDigEvents(blastRes, ant.x, ant.y, [120, 255, 95], world, particles, events, false, 'scout');
-          world.applyPoison(ant.x, ant.y, 5.2, 2.8, 4.5, ant.x, ant.y);
-          particles.spawn(ant.x, ant.y, 125, 255, 90, 14, 28, 0.9, 1.8);
-          particles.spawn(ant.x, ant.y, 65, 235, 165, 8, 22, 0.75, 1.4);
-          events.poisonBlasts.push({ x: ant.x, y: ant.y });
-          ant.evoCooldown = 0.85;
-          break;
+      const hitDistSq = 4.5 * 4.5;
+      const scx = (ant.x | 0) >> 4;
+      const scy = (ant.y | 0) >> 4;
+      let collidedOther: Ant | null = null;
+      for (let oy = -1; oy <= 1 && !collidedOther; oy++) {
+        const rowShift = (scy + oy) << 12;
+        for (let ox = -1; ox <= 1 && !collidedOther; ox++) {
+          const bucket = this.spatialGrid.get(rowShift | ((scx + ox) & 0xfff));
+          if (!bucket) continue;
+          for (let j = 0; j < bucket.length; j++) {
+            const other = bucket[j];
+            if (other === ant || other.age >= other.maxAge) continue;
+            const dx = other.x - ant.x;
+            const dy = other.y - ant.y;
+            if (dx * dx + dy * dy <= hitDistSq) {
+              collidedOther = other;
+              break;
+            }
+          }
         }
+      }
+      if (collidedOther) {
+        const other = collidedOther;
+        const blastDmg = Math.round((2 + stats.scout.dmgBonus + (stats.globalDmgBonus || 0)) * rMult);
+        const poisonDps = (2.8 + stats.scout.poisonRank * 1.1) * stats.venomMult * rMult;
+        // Immediate close-range splash
+        const blastRes = world.dig(ant.x, ant.y, 4.0 * rMult, blastDmg, ant.x, ant.y);
+        this.applyDigEvents(blastRes, ant.x, ant.y, [120, 255, 95], world, particles, events, false, 'scout');
+        world.applyPoison(ant.x, ant.y, 4.6 * rMult, poisonDps, 4.5, ant.x, ant.y);
+
+        // Launch 3-4 (+1 if Rider-boosted!) homing Acid Globules toward nearest breakable rock blocks OR awake parasites!
+        const globCount = (other.type === 'brood' ? 4 : 3) + (ant.riderBuffed ? 1 : 0);
+        const targets: { x: number; y: number; parasiteId?: number }[] = [];
+        for (let pi = 0; pi < world.parasites.length && targets.length < globCount; pi++) {
+          const p = world.parasites[pi];
+          if (p.dead || !p.awake) continue;
+          if (Math.hypot(p.x - ant.x, p.y - ant.y) <= 44 && !world.hasArtBetween(ant.x, ant.y, p.x, p.y)) {
+            targets.push({ x: p.x, y: p.y, parasiteId: p.id });
+          }
+        }
+        if (targets.length < globCount) {
+          const rockTargets = world.findNearestBreakables(ant.x, ant.y, 38, globCount - targets.length);
+          for (const rt of rockTargets) targets.push(rt);
+        }
+        for (const tgt of targets) {
+          const gdx = tgt.x - ant.x;
+          const gdy = tgt.y - ant.y;
+          const gDist = Math.max(1, Math.hypot(gdx, gdy));
+          const gSpeed = 72;
+          this.acidGlobules.push({
+            x: ant.x,
+            y: ant.y,
+            tx: tgt.x,
+            ty: tgt.y,
+            vx: (gdx / gDist) * gSpeed,
+            vy: (gdy / gDist) * gSpeed,
+            life: gDist / gSpeed + 0.08,
+            dmg: blastDmg,
+            poisonDps,
+            targetParasiteId: tgt.parasiteId
+          });
+        }
+
+        particles.spawn(ant.x, ant.y, 130, 255, 92, 12, 26, 0.85, 1.7);
+        particles.spawn(ant.x, ant.y, 65, 240, 175, 6, 20, 0.7, 1.35);
+        events.poisonBlasts.push({ x: ant.x, y: ant.y });
+        ant.evoCooldown = ant.riderBuffed ? 0.6 : 0.75;
       }
     }
   }
@@ -1111,44 +1757,65 @@ export class AntManager {
     ant.angle = ant.fixedAngle;
   }
 
-  /** Warrior Evolution (20 SP): hitting an indestructible block spawns a spectral half-strength Warrior clone (max 2 per summoned Warrior!) */
-  private trySpawnWarriorClone(
+  /** Warrior Evolution (20 SP — Wall-Splitter): on FIRST collision with an indestructible wall,
+   *  releases 2 opposite-direction wall-hugging flankers (3× weaker than a Warrior) that curve around & carve the wall contour!
+   *  When wall breakable blocks run out, they detach from the wall and weaken by another 2× (6× weaker total)! */
+  private trySplitWarriorOnWall(
     ant: Ant,
+    hitAngle: number,
     world: World,
     particles: ParticleSystem,
     stats: ColonyStats
   ) {
-    if (!stats.warrior.evolved || ant.isWarriorClone || (ant.evoCooldown || 0) > 0) return;
-    if (this.countWarriorClonesForParent(ant.id) >= 2) return;
+    if (!stats.warrior.evolved || ant.isWarriorClone || ant.hasSplitOnWall) return;
+    ant.hasSplitOnWall = true;
     const cfg = ANT_TYPES.warrior;
-    const cloneAngle = ant.fixedAngle + (Math.random() < 0.5 ? 0.36 : -0.36);
-    const candX = ant.x + Math.cos(cloneAngle) * 1.8;
-    const candY = ant.y + Math.sin(cloneAngle) * 1.8;
-    const spawnPos = world.canAntStep(ant.x, ant.y, candX, candY)
-      ? { x: candX, y: candY }
-      : { x: ant.x, y: ant.y };
-    this.ants.push({
-      id: this.nextId++,
-      type: 'warrior',
-      x: spawnPos.x,
-      y: spawnPos.y,
-      angle: cloneAngle,
-      fixedAngle: cloneAngle,
-      age: 0,
-      maxAge: cfg.baseLifespan * stats.globalLifeMult * 0.72,
-      biteTimer: 0,
-      biteFlash: 0,
-      turnTimer: 0.4,
-      spawnTimer: 0,
-      legPhase: Math.random() * Math.PI * 2,
-      trailTimer: 0,
-      fromQueen: true,
-      isWarriorClone: true,
-      parentWarriorId: ant.id
-    });
-    ant.evoCooldown = 1.4;
-    particles.spawn(spawnPos.x, spawnPos.y, 130, 235, 255, 10, 22, 0.85, 1.7);
-    particles.spawn(spawnPos.x, spawnPos.y, 255, 175, 85, 8, 18, 0.65, 1.4);
+    const dirs: (-1 | 1)[] = [-1, 1];
+    for (const hugDir of dirs) {
+      const tangentAngle = hitAngle + hugDir * (Math.PI * 0.5);
+      const candX = ant.x + Math.cos(tangentAngle) * 1.6;
+      const candY = ant.y + Math.sin(tangentAngle) * 1.6;
+      const spawnPos = world.canAntStep(ant.x, ant.y, candX, candY)
+        ? { x: candX, y: candY }
+        : { x: ant.x, y: ant.y };
+      this.pendingSpawns.push({
+        id: this.nextId++,
+        type: 'warrior',
+        x: spawnPos.x,
+        y: spawnPos.y,
+        angle: tangentAngle,
+        fixedAngle: tangentAngle,
+        age: 0,
+        maxAge: cfg.baseLifespan * stats.globalLifeMult * 0.78 * (ant.riderBuffed ? 1.25 : 1),
+        biteTimer: 0,
+        biteFlash: 0,
+        turnTimer: 0.25,
+        spawnTimer: 0,
+        legPhase: Math.random() * Math.PI * 2,
+        trailTimer: 0,
+        fromQueen: true,
+        isWarriorClone: true,
+        parentWarriorId: ant.id,
+        wallHugDir: hugDir,
+        detachedFromWall: false,
+        wallDryTimer: 0,
+        riderBuffed: Boolean(ant.riderBuffed)
+      });
+    }
+    particles.spawn(ant.x, ant.y, 130, 235, 255, 14, 24, 0.85, 1.7);
+    particles.spawn(ant.x, ant.y, 255, 175, 85, 10, 20, 0.65, 1.4);
+  }
+
+  /** Helper: checks if there is a HiddenArt pixel near (x, y) within radius `r` */
+  private hasNearbyArt(world: World, x: number, y: number, r: number): boolean {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (world.getCell(ix + dx, iy + dy) === CellType.HiddenArt) return true;
+      }
+    }
+    return false;
   }
 
   /** Secret Phase Ant (Shop unlock, 2 currency): nibbles steadily & every 6s blinks through solid rock with quantum departure/arrival pulses! */
@@ -1163,34 +1830,40 @@ export class AntManager {
     rushMult: number
   ) {
     const cfg = ANT_TYPES.phantom;
-    const auraSpd = ant.queenBuffed ? 1.35 : 1;
-    const auraDmg = ant.queenBuffed ? 1 : 0;
-    const spdMult = (stats.phantom ? stats.phantom.speedMult : stats.globalSpeedMult) * auraSpd * rushMult;
-    const speed = cfg.baseSpeed * spdMult;
+    const auraSpd = ant.queenBuffed ? (stats.queen.auraSpeedMult || 1.35) : 1;
+    const auraDmg = ant.queenBuffed ? (stats.queen.auraDmgBonus || 1) : 0;
+    const rMult = ant.riderBuffed ? 1.25 : 1;
+    const spdMult = (stats.phantom ? stats.phantom.speedMult : stats.globalSpeedMult) * auraSpd * rushMult * rMult;
+    const speed = cfg.baseSpeed * spdMult * stats.tunnelSpeedMult * (beacon ? stats.beaconTunnelSpeedMult : 1);
     const biteInterval = cfg.baseBiteInterval / spdMult;
-    const rawDmg = cfg.baseDamage + (stats.phantom ? stats.phantom.dmgBonus : 0) + auraDmg;
+    const rawDmg = Math.round((cfg.baseDamage + (stats.phantom ? stats.phantom.dmgBonus : 0) + auraDmg) * rMult);
 
     if (ant.turnTimer <= 0) {
       if (beacon) {
-        const toB = Math.atan2(beacon.y - ant.y, beacon.x - ant.x);
+        const flowAng = world.sampleBeaconAngle(ant.x, ant.y);
+        const toB = flowAng !== null ? flowAng : Math.atan2(beacon.y - ant.y, beacon.x - ant.x);
         let diff = toB - ant.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        ant.angle += diff * 0.55 + (Math.random() - 0.5) * 0.55;
+        ant.angle += diff * 0.65 + (Math.random() - 0.5) * 0.4;
       } else {
         ant.angle += (Math.random() - 0.5) * 0.85;
       }
-      ant.turnTimer = 0.7 + Math.random() * 0.6;
+      ant.turnTimer = 0.55 + Math.random() * 0.5;
     }
 
-        // Quantum Phase Blink: teleports 8-14px through solid rock (strictly inside interiorMask, never across HiddenArt!)
-    const blinkCd = stats.phantom ? stats.phantom.blinkCdSec : 6.0;
+    // Quantum Phase Blink: teleports 8-14px (or +60% further with Singularity Rift mutation!) strictly inside interiorMask!
+    const blinkCd = (stats.phantom ? stats.phantom.blinkCdSec : 6.0) / rMult;
+    const rangeMult = (stats.phantom?.blinkRangeMult || 1.0) * (ant.riderBuffed ? 1.15 : 1);
+    const riftEvo = Boolean(stats.phantom?.riftEvolved);
     if ((ant.evoCooldown || 0) <= 0) {
       const angles = [ant.angle, ant.angle + 0.3, ant.angle - 0.3, ant.angle + 0.65, ant.angle - 0.65];
       let blinked = false;
+      const maxD = Math.round(14 * rangeMult);
+      const minD = Math.round(8 * rangeMult);
       for (let ai = 0; ai < angles.length && !blinked; ai++) {
         const testAng = angles[ai];
-        for (let dist = 14; dist >= 8; dist -= 2) {
+        for (let dist = maxD; dist >= minD; dist -= 2) {
           const tx = Math.round(ant.x + Math.cos(testAng) * dist);
           const ty = Math.round(ant.y + Math.sin(testAng) * dist);
           if (!world.inBounds(tx, ty) || !world.isInsidePlayable(tx, ty)) continue;
@@ -1198,16 +1871,42 @@ export class AntManager {
           if (cell === CellType.HiddenArt || cell === CellType.Sugar) continue;
           if (world.hasArtBetween(ant.x, ant.y, tx, ty)) continue;
 
-          // Departure quantum rift pulse
-          const depRes = world.dig(ant.x, ant.y, 2.4, 3 + auraDmg, ant.x, ant.y);
+          // Departure quantum rift pulse (with Singularity Rift, FULL blast explodes at BOTH departure AND arrival!)
+          const pMastery = Boolean(stats.phantom?.mastery);
+          const pMasteryDmgMult = pMastery ? 1.25 : 1.0;
+          const pMasteryRadBonus = pMastery ? 1.2 : 0;
+          const arrRad = ((riftEvo ? (stats.phantom?.riftBlastRadius || 4.5) : 2.7) + pMasteryRadBonus) * rMult;
+          const arrDmg = Math.round((riftEvo ? (stats.phantom?.riftBlastDmg || 7) + auraDmg : 5 + auraDmg) * rMult * pMasteryDmgMult * (stats.globalDmgMult || 1));
+          const depRad = riftEvo ? arrRad : (2.4 + pMasteryRadBonus) * rMult;
+          const depDmg = riftEvo ? arrDmg : Math.round((3 + auraDmg) * rMult * pMasteryDmgMult * (stats.globalDmgMult || 1));
+          const depRes = world.dig(ant.x, ant.y, depRad, depDmg, ant.x, ant.y);
           this.applyDigEvents(depRes, ant.x, ant.y, [110, 245, 255], world, particles, events, false, 'phantom');
-          particles.spawn(ant.x, ant.y, 130, 225, 255, 10, 22, 0.75, 1.5);
+          particles.spawn(ant.x, ant.y, 130, 225, 255, riftEvo ? 18 : 10, riftEvo ? 28 : 22, 0.85, 1.6);
+          if (riftEvo) {
+            particles.spawn(ant.x, ant.y, 195, 130, 255, 14, 24, 0.8, 1.5);
+            for (let pi = 0; pi < world.parasites.length; pi++) {
+              const p = world.parasites[pi];
+              if (p.dead || !p.awake) continue;
+              if (Math.hypot(p.x - ant.x, p.y - ant.y) <= depRad + 4.5) {
+                this.damageParasite(pi, depDmg * 2.4, world, particles, events, 'phantom', stats);
+              }
+            }
+          }
 
-          // Arrival quantum rift pulse (punches through soft/clay pockets, chunks stone/obsidian!)
-          const arrRes = world.dig(tx, ty, 2.7, 5 + auraDmg, tx, ty);
+          // Arrival quantum rift pulse (Singularity Rift blasts wider & damages awake parasites!)
+          const arrRes = world.dig(tx, ty, arrRad, arrDmg, tx, ty);
           this.applyDigEvents(arrRes, tx, ty, [185, 135, 255], world, particles, events, false, 'phantom');
-          particles.spawn(tx, ty, 190, 130, 255, 14, 28, 0.9, 1.7);
-          particles.spawn(tx, ty, 110, 250, 255, 10, 20, 0.7, 1.4);
+          particles.spawn(tx, ty, 190, 130, 255, riftEvo ? 20 : 14, 28, 0.9, 1.7);
+          particles.spawn(tx, ty, 110, 250, 255, riftEvo ? 16 : 10, 20, 0.7, 1.4);
+          if (riftEvo) {
+            for (let pi = 0; pi < world.parasites.length; pi++) {
+              const p = world.parasites[pi];
+              if (p.dead || !p.awake) continue;
+              if (Math.hypot(p.x - tx, p.y - ty) <= arrRad + 4.5) {
+                this.damageParasite(pi, arrDmg * 2.4, world, particles, events, 'phantom', stats);
+              }
+            }
+          }
 
           // Move ant cleanly into the opened destination pocket (if arrival carved open or was Empty)
           const landing = world.findNearestEmpty(tx, ty, 2);
@@ -1221,6 +1920,9 @@ export class AntManager {
             ant.evoCooldown = Math.max(2.6, blinkCd * 0.58);
           }
           events.phaseBlinks.push({ x: tx, y: ty });
+          // Spawn a 5s Quantum Rift at arrival (Scouts & Workers passing through gain +40% speed & +1 dmg!)
+          this.quantumRifts.push({ x: tx, y: ty, life: stats.riftDurationSec, maxLife: stats.riftDurationSec });
+          if (this.quantumRifts.length > 16) this.quantumRifts.shift();
           blinked = true;
           break;
         }
@@ -1231,10 +1933,10 @@ export class AntManager {
       }
     }
 
-    // Phase Ant Mutation (40 SP — "Quantum Sparks"): steady spark field around the ant (upgradeable via Spark Overload!)
+    // Phase Ant Mutation (30 SP — "Quantum Sparks"): steady spark field around the ant (upgradeable via Spark Overload & Rider +25%!)
     if (stats.phantom?.evolved && (ant.sparkTimer || 0) <= 0) {
-      ant.sparkTimer = 0.30;
-      const sparkR = stats.phantom.sparkRadius || 5.4;
+      ant.sparkTimer = 0.30 / rMult;
+      const sparkR = (stats.phantom.sparkRadius || 5.4) * rMult;
       const sparkRSq = sparkR * sparkR;
       const rCeil = Math.ceil(sparkR);
       const ax = Math.round(ant.x);
@@ -1253,8 +1955,12 @@ export class AntManager {
         }
       }
       if (targets.length > 0) {
-        const sparkDmg = 2 + stats.phantom.dmgBonus + (stats.phantom.sparkDmgBonus || 0) + auraDmg;
-        const strikeCount = Math.min(6, targets.length);
+        const sparkMasteryMult = stats.phantom.mastery ? 1.25 : 1.0;
+        const sparkDmg = Math.max(
+          1,
+          Math.round((2 + stats.phantom.dmgBonus + (stats.phantom.sparkDmgBonus || 0) + auraDmg) * 1.2 * sparkMasteryMult * rMult * (stats.globalDmgMult || 1))
+        );
+        const strikeCount = Math.min(ant.riderBuffed ? 9 : 7, targets.length);
         for (let k = 0; k < strikeCount; k++) {
           const pickIdx = Math.floor(Math.random() * targets.length);
           const hit = targets.splice(pickIdx, 1)[0];
@@ -1263,6 +1969,16 @@ export class AntManager {
           if (k < 2) {
             particles.spawn(hit.x, hit.y, 125, 238, 255, 1, 12, 0.28, 1.05);
           }
+        }
+      }
+      // Evolved Phase Ant Quantum Sparks ALSO damage awake Subterranean Parasites (+20% boosted!)
+      const pSparkDmg = (2 + stats.phantom.dmgBonus + (stats.phantom.sparkDmgBonus || 0) + auraDmg) * 1.4 * 1.2 * (stats.phantom.mastery ? 1.25 : 1.0);
+      for (let pi = 0; pi < world.parasites.length; pi++) {
+        const p = world.parasites[pi];
+        if (p.dead || !p.awake) continue;
+        if (Math.hypot(p.x - ant.x, p.y - ant.y) <= sparkR + 3.5) {
+          this.damageParasite(pi, pSparkDmg, world, particles, events, 'phantom', stats);
+          particles.spawn(p.x, p.y, 125, 238, 255, 3, 14, 0.35, 1.2);
         }
       }
     }
@@ -1297,7 +2013,7 @@ export class AntManager {
       if (ant.biteTimer <= 0) {
         ant.biteTimer = biteInterval;
         ant.biteFlash = 1;
-        const dmg = this.computeDamage(rawDmg, ahead, stats);
+        const dmg = this.computeDamage(rawDmg, ahead, stats, ant, beacon);
         const res = world.dig(probeX, probeY, cfg.baseRadius, dmg, ant.x, ant.y);
         this.applyDigEvents(res, probeX, probeY, cfg.rgb, world, particles, events, false, 'phantom');
       }
@@ -1352,9 +2068,11 @@ export class AntManager {
           break;
         }
 
-        // Collided with a solid block -> DETONATE!
-        const dmg = cfg.baseDamage + stats.queen.broodDmgBonus * 2 + (stats.globalDmgBonus || 0);
-        const blastRes = world.dig(ix, iy, cfg.baseRadius, dmg, ant.x, ant.y);
+        // Collided with a solid block -> DETONATE! (scaled by Volatile Hatchery & Rider +25%!)
+        const rMult = ant.riderBuffed ? 1.25 : 1;
+        const dmg = Math.round((cfg.baseDamage + stats.queen.broodDmgBonus * 2 + (stats.queen.beetleDmgBonus || 0) + (stats.globalDmgBonus || 0)) * rMult);
+        const blastR = (cfg.baseRadius + (stats.queen.beetleRadiusBonus || 0)) * rMult;
+        const blastRes = world.dig(ix, iy, blastR, dmg, ant.x, ant.y);
         this.applyDigEvents(blastRes, ix, iy, cfg.rgb, world, particles, events, false, 'beetle');
         particles.spawn(ix, iy, 255, 88, 44, 24, 42, 1.2, 2.2);
         particles.spawn(ix, iy, 255, 228, 118, 14, 30, 0.95, 1.7);
@@ -1374,19 +2092,64 @@ export class AntManager {
     particles: ParticleSystem,
     stats: ColonyStats,
     events: AntUpdateEvents,
+    beacon: PheromoneBeacon | null,
     rushMult: number
   ) {
     const cfg = ANT_TYPES.warrior;
-    const auraSpd = ant.queenBuffed ? 1.35 : 1;
-    const auraDmg = ant.queenBuffed ? 1 : 0;
-    const spdMult = stats.warrior.speedMult * auraSpd * rushMult;
-    const speed = cfg.baseSpeed * spdMult;
+    const auraSpd = ant.queenBuffed ? (stats.queen.auraSpeedMult || 1.35) : 1;
+    const auraDmg = ant.queenBuffed ? (stats.queen.auraDmgBonus || 1) : 0;
+    const rMult = ant.riderBuffed ? 1.25 : 1;
+    const spdMult = stats.warrior.speedMult * auraSpd * rushMult * rMult;
+    const speed = cfg.baseSpeed * spdMult * stats.tunnelSpeedMult;
     const biteInterval = cfg.baseBiteInterval / spdMult;
     const isClone = Boolean(ant.isWarriorClone);
-    const rawDmg = cfg.baseDamage + stats.warrior.dmgBonus + auraDmg;
-    const radius = isClone
-      ? cfg.baseRadius * 0.78 + stats.warrior.radiusBonus * 0.5
-      : cfg.baseRadius + stats.warrior.radiusBonus;
+    const rawDmg = Math.round((cfg.baseDamage + stats.warrior.dmgBonus + auraDmg) * rMult);
+    const radius = (isClone
+      ? cfg.baseRadius * 0.72 + stats.warrior.radiusBonus * 0.4
+      : cfg.baseRadius + stats.warrior.radiusBonus) * rMult;
+
+    // Warriors actively battle awake Subterranean Parasites (~2 aimed Warriors kill a Level 4-7 parasite!)
+    if (ant.biteTimer <= 0 && world.parasites.length > 0) {
+      for (let pi = 0; pi < world.parasites.length; pi++) {
+        const p = world.parasites[pi];
+        if (p.dead || !p.awake) continue;
+        if ((p.x - ant.x) * (p.x - ant.x) + (p.y - ant.y) * (p.y - ant.y) <= 8.0 * 8.0) {
+          const strengthFactor = isClone ? 0.5 : 1;
+          this.damageParasite(pi, rawDmg * 5.2 * strengthFactor, world, particles, events, 'warrior', stats);
+          ant.biteTimer = biteInterval;
+          ant.biteFlash = 1;
+          particles.spawn(p.x, p.y, 255, 130, 65, 6, 20, 0.55, 1.5);
+          break;
+        }
+      }
+    }
+
+    // Evolved Warrior Wall-Hugging Flanker AI: follows HiddenArt contours until blocks run out, then detaches at half strength!
+    if (isClone && !ant.detachedFromWall) {
+      ant.wallDryTimer = (ant.wallDryTimer || 0) + dt;
+      if (ant.wallDryTimer >= 1.8) {
+        // Wall stretch has no more breakable blocks -> detach from wall and weaken by another 2×!
+        const hugDir = ant.wallHugDir || 1;
+        ant.detachedFromWall = true;
+        ant.fixedAngle += hugDir * (Math.PI * 0.45);
+        ant.angle = ant.fixedAngle;
+      } else if (ant.turnTimer <= 0) {
+        const hugDir = ant.wallHugDir || 1;
+        const wallSide = -hugDir; // direction pointing INTO the wall we are hugging
+        const hasWall = this.hasNearbyArt(world, ant.x, ant.y, 3);
+        if (!hasWall) {
+          // Gently curve back toward the wall contour to hug around outer corners!
+          ant.fixedAngle += wallSide * 0.48;
+        } else if (this.hitsArtAlong(world, ant.x, ant.y, ant.fixedAngle, 2.2)) {
+          // Wall curves inward right ahead -> hug smoothly around inner bend
+          ant.fixedAngle += hugDir * 0.42;
+        }
+        ant.turnTimer = 0.22;
+      }
+    } else if (isClone && ant.detachedFromWall && ant.turnTimer <= 0) {
+      ant.fixedAngle += (Math.random() - 0.5) * 0.8;
+      ant.turnTimer = 0.7 + Math.random() * 0.5;
+    }
 
     ant.angle = ant.fixedAngle;
 
@@ -1397,8 +2160,9 @@ export class AntManager {
     const iy = Math.round(probeY);
 
     if (!world.inBounds(ix, iy)) {
+      const hitAngle = ant.fixedAngle;
       this.deflectWarrior(ant, world);
-      this.trySpawnWarriorClone(ant, world, particles, stats);
+      this.trySplitWarriorOnWall(ant, hitAngle, world, particles, stats);
       return;
     }
 
@@ -1420,21 +2184,33 @@ export class AntManager {
         const res = world.dig(ix, iy, radius, 1, ant.x, ant.y);
         this.applyDigEvents(res, ix, iy, cfg.rgb, world, particles, events);
       }
-      this.deflectWarrior(ant, world);
+      const hitAngle = ant.fixedAngle;
+      if (isClone && !ant.detachedFromWall) {
+        // Wall-hugging flanker glides strictly in its assigned contour direction!
+        ant.fixedAngle += (ant.wallHugDir || 1) * 0.55;
+        ant.angle = ant.fixedAngle;
+      } else {
+        this.deflectWarrior(ant, world);
+      }
       if (hitIndestructible) {
-        this.trySpawnWarriorClone(ant, world, particles, stats);
+        this.trySplitWarriorOnWall(ant, hitAngle, world, particles, stats);
       }
     } else {
       ant.legPhase += dt * 3.8;
       if (ant.biteTimer <= 0) {
-        const fullDmg = this.computeDamage(rawDmg, ahead, stats);
-        const dmg = isClone ? Math.max(1, Math.round(fullDmg * 0.5)) : fullDmg;
-        // Exact 50% DPS scaling for Warrior clones even when fullDmg is odd (e.g. 3 -> 2 dmg at 1.33x interval = exact 1.5!)
-        const cloneCadenceMult = isClone ? dmg / Math.max(0.5, fullDmg * 0.5) : 1;
+        const fullDmg = this.computeDamage(rawDmg, ahead, stats, ant, beacon);
+        // Warrior Flankers are ALWAYS 2× weaker than a regular Warrior (no extra detach weakening!)
+        const strengthFrac = isClone ? 0.5 : 1;
+        const targetDpsPerBite = Math.max(0.5, fullDmg * strengthFrac);
+        const dmg = isClone ? Math.max(1, Math.round(targetDpsPerBite)) : fullDmg;
+        const cloneCadenceMult = isClone ? dmg / targetDpsPerBite : 1;
         ant.biteTimer = biteInterval * cloneCadenceMult;
         ant.biteFlash = 1;
         const res = world.dig(probeX, probeY, radius, dmg, ant.x, ant.y);
         this.applyDigEvents(res, probeX, probeY, isClone ? [145, 230, 255] : cfg.rgb, world, particles, events, false, 'warrior');
+        if (isClone && (res.dugCount > 0 || res.damagedCount > 0)) {
+          ant.wallDryTimer = 0;
+        }
         // If corner-pinched against HiddenArt and bite dealt 0 real dig/damage, deflect cleanly instead of getting stuck!
         if (res.dugCount === 0 && res.damagedCount === 0 && !res.sugarHit) {
           this.deflectWarrior(ant, world);
@@ -1453,12 +2229,13 @@ export class AntManager {
     rushMult: number
   ) {
     const cfg = ANT_TYPES.queen;
+    const rMult = ant.riderBuffed ? 1.25 : 1;
 
-    ant.spawnTimer -= dt * stats.queen.spawnRateMult * rushMult;
+    ant.spawnTimer -= dt * stats.queen.spawnRateMult * rushMult * rMult;
     if (ant.spawnTimer <= 0) {
       ant.spawnTimer = 3.2;
-      this.spawnBrood(ant.x, ant.y, world, stats, particles, events);
-      this.spawnBrood(ant.x, ant.y, world, stats, particles, events);
+      this.spawnBrood(ant.x, ant.y, world, stats, particles, events, Boolean(ant.riderBuffed));
+      this.spawnBrood(ant.x, ant.y, world, stats, particles, events, Boolean(ant.riderBuffed));
       particles.spawn(ant.x, ant.y, 235, 120, 255, 5, 16, 0.7, 1.5);
     }
 

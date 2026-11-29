@@ -1,4 +1,4 @@
-import { ANT_TYPES, PLAYABLE_ANTS } from '../core/ants';
+import { ANT_TYPES, OUTPOST_QUOTAS, OUTPOST_SPAWN_INTERVALS, PLAYABLE_ANTS } from '../core/ants';
 import { SOUNDTRACKS } from '../core/audio';
 import {
   BOOSTY_URL,
@@ -37,14 +37,17 @@ import {
   DisplayMode,
   Language,
   LevelDefinition,
+  OutpostAntChoice,
   PLAYER_COLORS,
   PlayableAntId,
   ResolutionId,
   SkillIcon,
-  SkillNodeDef
+  SkillNodeDef,
+  SubterraneanOutpost
 } from '../core/types';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { SECRET_ARTIFACTS, renderArtifactSvg } from '../game/artifacts';
+import { BLESSINGS } from '../game/blessings';
 import { CHANGELOG, GAME_VERSION } from '../game/changelog';
 import { GameEngine } from '../game/engine';
 import { MenuBackground } from '../game/menuBg';
@@ -63,9 +66,10 @@ import {
 } from '../multiplayer/mpTransport';
 import { onlineDirectory } from '../multiplayer/onlineDirectory';
 
-const NODE_STEP = 74;
-const ORIGIN_X = 280;
-const ORIGIN_Y = 186;
+const NODE_STEP = 68;
+const ORIGIN_X = 256;
+const ORIGIN_Y = 188;
+const ST_CANVAS_SIZE = 512;
 const NICK_STORAGE_KEY = 'sugar_ants_nick_v1';
 const HINTS_DONE_KEY = 'sugar_ants_hints_done_v1';
 const LANG_CHOSEN_KEY = 'sugar_ants_lang_chosen_v1';
@@ -314,6 +318,7 @@ export class HudController {
   private menuGalleryCountEl = document.getElementById('menu-gallery-count')!;
   private menuMutCountEl = document.getElementById('menu-mut-count')!;
   private menuCurrencyValEl = document.getElementById('menu-currency-val')!;
+  private menuBlessingsValEl = document.getElementById('menu-blessings-val')!;
   private menuShopMetaEl = document.getElementById('menu-shop-meta')!;
   private menuVersionPillEl = document.getElementById('menu-version-pill')!;
 
@@ -338,10 +343,14 @@ export class HudController {
   private btnCrushAntsEl = document.getElementById('btn-crush-ants')!;
   private crushFabLabelEl = document.getElementById('crush-fab-label')!;
   private crushFabStatusEl = document.getElementById('crush-fab-status')!;
+  private btnOverdriveEl = document.getElementById('btn-overdrive')!;
+  private overdriveFabLabelEl = document.getElementById('overdrive-fab-label')!;
+  private overdriveFabStatusEl = document.getElementById('overdrive-fab-status')!;
   private mpTouchCamControlsEl = document.getElementById('mp-touch-cam-controls')!;
   private mpBtnTouchPanEl = document.getElementById('mp-btn-touch-pan')!;
   private levelNameEl = document.getElementById('level-name')!;
   private statMutCountEl = document.getElementById('stat-mut-count')!;
+  private statBlessingsCountEl = document.getElementById('stat-blessings-count')!;
   private statArtifactsCountEl = document.getElementById('stat-artifacts-count')!;
   private statAchCountEl = document.getElementById('stat-ach-count')!;
   private statSpEl = document.getElementById('stat-sp')!;
@@ -398,6 +407,7 @@ export class HudController {
 
   // Skill tree elements
   private stOverlayEl = document.getElementById('skill-tree-overlay')!;
+  private stCanvasWrapEl = document.getElementById('st-canvas-wrap')!;
   private stGeneralNodesEl = document.getElementById('st-general-nodes')!;
   private stLinksEl = document.getElementById('st-links') as unknown as SVGSVGElement;
   private stNodesEl = document.getElementById('st-nodes')!;
@@ -421,6 +431,7 @@ export class HudController {
   private selectedNodeId: string = 'worker_root';
   private lastBoughtNodeId: string | null = null;
   private lastSkillPointerType = 'mouse';
+  private touchSkillMode = false;
   private shopPreviewRafId = 0;
   private tutorialStep: 'launch' | 'zoom' | 'pan' | 'done' = 'launch';
   private introTimers: number[] = [];
@@ -498,7 +509,9 @@ export class HudController {
     this.bindButtons();
     this.bindUiSounds();
     this.applyExternalLinksPolicy();
-    this.menuBg.setSkin(this.engine.skillTree.state.settings.selectedSkin || 'classic');
+    const initialSkin = this.engine.skillTree.state.settings.selectedSkin || 'classic';
+    this.menuBg.setSkin(initialSkin);
+    this.applySkinTheme(initialSkin);
     this.applyLanguage();
     // Defer MenuBackground animation until Language Picker / Splash finishes so ZERO canvases render underneath them!
     this.showMainMenu(false);
@@ -515,6 +528,11 @@ export class HudController {
     } else {
       this.playStartupSplash();
     }
+  }
+
+  /** Applies selected ant skin as a live full-UI theme (`classic` / `alien` / `cosmic`)! */
+  private applySkinTheme(skin: AntSkinId) {
+    document.body.dataset.skin = skin || 'classic';
   }
 
   /** Strips all external links from the DOM when built with `hideExternalLinks = true` (e.g. `npm run build:store`) */
@@ -610,11 +628,13 @@ export class HudController {
     this.menuVersionPillEl.textContent = GAME_VERSION;
     setTitle('menu-btn-changelog', t('changelogTitle'));
     setTitle('menu-currency-pill', `${t('shopBalance')} — ${t('shopTitle')}`);
+    setTitle('menu-blessings-pill', t('tipBlessings'));
 
     // Classic HUD tooltips & labels
     setTitle('btn-menu', t('tipMainMenu'));
     setTitle('btn-levels', t('tipSelectLevel'));
     setTitle('btn-mutations', t('tipMutations'));
+    setTitle('btn-blessings', t('tipBlessings'));
     setTitle('btn-artifacts', t('tipArtifacts'));
     setTitle('btn-achievements', t('tipAchievements'));
     setTitle('chip-sp', t('tipSp'));
@@ -633,6 +653,8 @@ export class HudController {
     this.beaconFabLabelEl.textContent = t('beaconLabel');
     setTitle('btn-crush-ants', t('tipCrush'));
     this.crushFabLabelEl.textContent = t('crushLabel');
+    setTitle('btn-overdrive', t('tipOverdrive'));
+    this.overdriveFabLabelEl.textContent = t('overdriveLabel');
     this.syncTouchPanButton();
     setTitle('btn-guide-hud', t('tipGuide'));
     setTitle('btn-settings-hud', t('tipSettings'));
@@ -764,10 +786,11 @@ export class HudController {
   /** Original Epic 4-Beat Subterranean Intro: Blocks -> Ant Colony -> One Sugar -> Launch! */
   private playPreGameIntro(onComplete: () => void) {
     this.cancelPreGameIntro();
+    this.engine.introActive = true;
 
     const lvl = this.engine.world.level;
     const lvlIdx = Math.max(0, LEVELS.findIndex((l) => l.id === lvl.id));
-    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][lvlIdx] || String(lvlIdx + 1);
+    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][lvlIdx] || String(lvlIdx + 1);
     const totalBlocks = Math.max(1000, this.engine.world.stats.totalBreakable);
     const lvlDisplayName = loc(lvl.name, lvl.nameEn).toUpperCase();
     const blocksWord = t('introBlocksWord');
@@ -927,6 +950,7 @@ export class HudController {
     const finish = () => {
       if (done) return;
       done = true;
+      this.engine.introActive = false;
       this.clearIntroTimers();
       window.removeEventListener('keydown', onKey);
       el.removeEventListener('click', finish);
@@ -966,6 +990,7 @@ export class HudController {
   }
 
   private cancelPreGameIntro() {
+    this.engine.introActive = false;
     this.clearIntroTimers();
     if (this.introCancelFn) {
       const fn = this.introCancelFn;
@@ -1012,6 +1037,7 @@ export class HudController {
 
     document.getElementById('menu-btn-changelog')!.addEventListener('click', () => this.openChangelogModal());
     document.getElementById('menu-currency-pill')!.addEventListener('click', () => this.openShopModal());
+    document.getElementById('menu-blessings-pill')!.addEventListener('click', () => this.openBlessingsModal());
     document.getElementById('menu-btn-shop')!.addEventListener('click', () => this.openShopModal());
     document.getElementById('menu-btn-artifacts')!.addEventListener('click', () => this.openArtifactsModal());
     document.getElementById('menu-btn-achievements')!.addEventListener('click', () => this.openAchievementsModal());
@@ -1080,11 +1106,16 @@ export class HudController {
       this.closeAutoPopover();
       this.engine.crushAllAnts();
     });
+    this.btnOverdriveEl.addEventListener('click', () => {
+      this.closeAutoPopover();
+      this.engine.triggerOverdrivePulse();
+    });
     document.getElementById('btn-guide-hud')!.addEventListener('click', () => this.openGuideModal('ants'));
     document.getElementById('btn-settings-hud')!.addEventListener('click', () => this.openSettingsModal());
     document.getElementById('btn-reset-cam')!.addEventListener('click', () => this.engine.resetCamera());
     document.getElementById('btn-upgrades')!.addEventListener('click', () => this.openSkillTree());
     document.getElementById('btn-mutations')!.addEventListener('click', () => this.openMutationsModal());
+    document.getElementById('btn-blessings')!.addEventListener('click', () => this.openBlessingsModal());
     document.getElementById('btn-artifacts')!.addEventListener('click', () => this.openArtifactsModal());
     document.getElementById('btn-achievements')!.addEventListener('click', () => this.openAchievementsModal());
     document.getElementById('btn-levels')!.addEventListener('click', () => this.openLevelsModal());
@@ -1173,6 +1204,18 @@ export class HudController {
       e.stopPropagation();
       this.tryBuySkillNode(this.selectedNodeId);
     });
+    // Guarantee mobile / Android APK / touch-web ALWAYS selects skills to read first instead of buying on 1 tap!
+    window.addEventListener('touchstart', () => {
+      this.touchSkillMode = true;
+    }, { passive: true, capture: true });
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        this.touchSkillMode = true;
+      }
+    }, { passive: true, capture: true });
+    window.addEventListener('resize', () => {
+      if (this.skillTreeOpen) this.fitSkillTreeCanvas();
+    });
 
     // Modal close
     document.getElementById('modal-close')!.addEventListener('click', () => this.closeModal());
@@ -1186,6 +1229,12 @@ export class HudController {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           this.sugarFoundCtaEl.click();
+        }
+        return;
+      }
+      if (e.key === 'v' || e.key === 'V' || e.key === 'м' || e.key === 'М') {
+        if (this.mode === 'classic' && !this.skillTreeOpen && this.modalBackdropEl.classList.contains('hidden')) {
+          this.engine.triggerOverdrivePulse();
         }
         return;
       }
@@ -1409,6 +1458,7 @@ export class HudController {
     this.menuAchCountEl.textContent = `${achCnt}/${ACHIEVEMENTS.length}`;
     const cur = skillTree.state.sugarCurrency;
     this.menuCurrencyValEl.textContent = String(cur);
+    this.menuBlessingsValEl.textContent = String(skillTree.state.blessingPoints);
     this.menuShopMetaEl.textContent = `🍬 ${cur}`;
   }
 
@@ -1476,7 +1526,20 @@ export class HudController {
     }
   }
 
+  private lastToastMsg = '';
+  private lastToastAtMs = 0;
+
   showToast(message: string, variant: 'default' | 'ach' = 'default') {
+    const now = performance.now();
+    // Deduplicate rapid identical non-achievement toasts so DOM compositor NEVER gets flooded!
+    if (variant !== 'ach' && message === this.lastToastMsg && now - this.lastToastAtMs < 1800) {
+      return;
+    }
+    this.lastToastMsg = message;
+    this.lastToastAtMs = now;
+    while (this.toastContainerEl.childElementCount >= 3 && this.toastContainerEl.firstElementChild) {
+      this.toastContainerEl.firstElementChild.remove();
+    }
     const el = document.createElement('div');
     el.className = variant === 'ach' ? 'toast toast-ach' : 'toast';
     el.textContent = message;
@@ -2709,6 +2772,13 @@ export class HudController {
         <div class="badge-done" style="font-size:12.5px;padding:6px 14px;">
           ${t('artifactFoundBonus')}
         </div>
+        ${
+          artifact.buffRu
+            ? `<div class="artifact-buff-pill" style="font-size:12px;padding:5px 12px;">
+                ✦ ${escapeHtml(loc(artifact.buffRu, artifact.buffEn || artifact.buffRu))}
+              </div>`
+            : ''
+        }
       </div>
     `;
     const btn = document.createElement('button');
@@ -2752,6 +2822,7 @@ export class HudController {
           <div class="card-row-desc">
             ${found ? escapeHtml(loc(art.description, art.descriptionEn)) : t('artifactHiddenOn', { name: lvlName })}
           </div>
+          ${found && art.buffRu ? `<span class="artifact-buff-pill">✦ ${escapeHtml(loc(art.buffRu, art.buffEn || art.buffRu))}</span>` : ''}
         </div>
       `;
       this.modalBodyEl.appendChild(card);
@@ -3163,8 +3234,8 @@ export class HudController {
             ? ['DMG: 1', 'SPD: 10.0', 'CAP: 6', 'LIFE: 75s']
             : ['УРОН: 1', 'СКОР: 10.0', 'ЛИМИТ: 6', 'ЖИЗНЬ: 75с'],
           evo: en
-            ? 'Evolution (10 SP, after Level 1): +12% speed, +1 dmg, +1 cap, wider dig, 15% emerald micro-pulse.'
-            : 'Эволюция (10 ♦, после 1-го ур.): +12% скорости, +1 урон, +1 лимит, шире проход, 15% шанс импульса.'
+            ? 'Choose 1 of 2 (after Lvl 2 Sugar): Titan Worker (10 SP: +12% spd, +1 dmg, +1 cap, 15% pulse) OR Ant Rider (50 SP: halves Worker cap, mounts nearby allied ants to boost ALL their stats & evolution by +25%!).'
+            : 'Выбор 1 из 2 (после сахара на 2-м ур.): «Титан-труженик» (10 ♦: +12% скор., +1 урон, +1 лимит, 15% импульс) ИЛИ «Муравей-наездник» (50 ♦: лимит рабочих ÷2, садится на союзника и усиливает ВСЕ его характеристики и эволюцию на +25%!).'
         },
         {
           id: 'warrior',
@@ -3172,11 +3243,11 @@ export class HudController {
           name: loc(ANT_TYPES.warrior.name, ANT_TYPES.warrior.nameEn),
           role: loc(ANT_TYPES.warrior.description, ANT_TYPES.warrior.descriptionEn),
           stats: en
-            ? ['DMG: 3', 'SPD: 7.4', 'CAP: 2', 'CLEAVE: 1.95 (+0.85/lvl)']
-            : ['УРОН: 3', 'СКОР: 7.4', 'ЛИМИТ: 2', 'РАДИУС: 1.95 (+0.85/ур.)'],
+            ? ['DMG: 3', 'SPD: 7.4', 'BITE: 0.68s', 'ANTI-PARASITE']
+            : ['УРОН: 3', 'СКОР: 7.4', 'УКУС: 0.68с', 'ПРОТИВ ПАРАЗИТОВ'],
           evo: en
-            ? 'Evolution (20 SP, after Level 2): Hitting an indestructible wall spawns up to 2 spectral half-strength clones per summoned Warrior.'
-            : 'Эволюция (20 ♦, после 2-го ур.): Удар о нерушимый блок порождает до 2 призрачных клонов (в 2 раза слабее) на каждого призванного Воина.'
+            ? 'Evolution (20 SP, after Level 3 Sugar): First wall hit releases 2 wall-hugging flankers (always 2× weaker than a Warrior) going both ways along the contour; they detach cleanly when wall blocks end.'
+            : 'Эволюция (20 ♦, после сахара на 3-м ур.): Первый удар о стену выпускает 2 фланкеров (всегда в 2 раза слабее Воина) в обе стороны вдоль контура; когда блоки вдоль стены кончаются, они отходят, сохраняя силу.'
         },
         {
           id: 'scout',
@@ -3184,11 +3255,11 @@ export class HudController {
           name: loc(ANT_TYPES.scout.name, ANT_TYPES.scout.nameEn),
           role: loc(ANT_TYPES.scout.description, ANT_TYPES.scout.descriptionEn),
           stats: en
-            ? ['DMG: 1', 'SPD: 19.4', 'CAP: 4', 'ACID DOT: up to 3.5/s']
-            : ['УРОН: 1', 'СКОР: 19.4', 'ЛИМИТ: 4', 'ЯД: до 3.5/сек'],
+            ? ['DMG: 1', 'SPD: 19.4', 'CAP: 4', 'ACID VENOM']
+            : ['УРОН: 1', 'СКОР: 19.4', 'ЛИМИТ: 4', 'КИСЛОТНЫЙ ЯД'],
           evo: en
-            ? 'Evolution (20 SP, after Level 3): Colliding with another ant triggers a toxic blast & acid cloud.'
-            : 'Эволюция (20 ♦, после 3-го ур.): Столкновение с другим муравьём вызывает ядовитый взрыв вокруг.'
+            ? 'Evolution (20 SP, after Level 4 Sugar): Colliding with ANY ant (including Queen Brood!) fires 3–4 homing Acid Globules straight onto nearby rock or parasites!'
+            : 'Эволюция (20 ♦, после сахара на 4-м ур.): Столкновение с ЛЮБЫМ муравьём (включая выводок Матки!) выпускает 3–4 самонаводящихся кислотных брызга в ближайшие стены и паразитов!'
         },
         {
           id: 'queen',
@@ -3199,8 +3270,8 @@ export class HudController {
             ? ['AURA: +35% SPD & +1 DMG', 'RADIUS: 13px', 'CAP: 1', 'LIFE: 135s']
             : ['АУРА: +35% СКОР и +1 УРОН', 'РАДИУС: 13 пикс.', 'ЛИМИТ: 1', 'ЖИЗНЬ: 135с'],
           evo: en
-            ? 'Evolution (25 SP, after Level 4, Full Game): Doubles aura radius (×2 = 26px) + 5% chance to hatch an Exploding Beetle!'
-            : 'Эволюция (25 ♦, после 4-го ур., Полная игра): Удваивает радиус ауры (×2 = 26 пикс.) и даёт 5% шанс родить взрывного жучка!'
+            ? 'Choose 1 of 2 (31 SP, after Lvl 5 Sugar, Full Game): Swarm Empress (×2 aura & 10% chance for massive 1.5× Exploding Beetle + Volatile Hatchery) OR Brood Matriarch (×1.65 hatch, +2 aura dmg, stronger brood + Royal Decree).'
+            : 'Выбор 1 из 2 (31 ♦, после сахара на 5-м ур., Полная игра): «Императрица роя» (аура ×2 и 10% шанс крупного взрывного жучка ×1.5 + Взрывная кладка) ИЛИ «Матриарх-титан» (кладка ×1.65, аура +2 урона, сильный выводок + Королевский указ).'
         },
         {
           id: 'compass',
@@ -3217,8 +3288,11 @@ export class HudController {
           name: `${loc(ANT_TYPES.phantom.name, ANT_TYPES.phantom.nameEn)} (🍬 2)`,
           role: loc(ANT_TYPES.phantom.description, ANT_TYPES.phantom.descriptionEn),
           stats: en
-            ? ['DMG: 2', 'SPD: 10.6', 'CAP: 2', 'BLINK: every 6s']
-            : ['УРОН: 2', 'СКОР: 10.6', 'ЛИМИТ: 2', 'СКАЧОК: раз в 6с']
+            ? ['DMG: 2', 'SPD: 10.6', 'RIFT: +40% SPD & +1 DMG', '4s BUFF']
+            : ['УРОН: 2', 'СКОР: 10.6', 'РАЗЛОМ: +40% СКОР И +1 УРОН', 'БАФ 4С'],
+          evo: en
+            ? 'Choose 1 of 2 (30 SP, ALWAYS unlocked): Quantum Sparks (supercharged +20% sparks hitting rock & parasites + Spark Overload) OR Singularity Rift (+60% blink range, blast at BOTH start & arrival points, and +30% spd / +2 dmg Rift buff + Rift Resonance).'
+            : 'Выбор 1 из 2 (30 ♦, доступна ВСЕГДА): «Квантовые искры» (усиленные на +20% искры по породе и паразитам + Перегрузка искр) ИЛИ «Разлом сингулярности» (скачок +60%, взрыв на СТАРТЕ и ФИНИШЕ скачка и Разлом +30% скор. / +2 урона + Эхо разлома).'
         },
         {
           id: 'beetle',
@@ -3226,8 +3300,8 @@ export class HudController {
           name: loc(ANT_TYPES.beetle.name, ANT_TYPES.beetle.nameEn),
           role: loc(ANT_TYPES.beetle.description, ANT_TYPES.beetle.descriptionEn),
           stats: en
-            ? ['BLAST DMG: 12+', 'RADIUS: 5.2', 'SPD: 11.5', '5% FROM EVO QUEEN']
-            : ['УРОН ВЗРЫВА: 12+', 'РАДИУС: 5.2', 'СКОР: 11.5', '5% ОТ ЭВО-МАТКИ']
+            ? ['BLAST DMG: 12+', 'RADIUS: 7.8', 'SPD: 11.5', '10% FROM EVO QUEEN']
+            : ['УРОН ВЗРЫВА: 12+', 'РАДИУС: 7.8', 'СКОР: 11.5', '10% ОТ ЭВО-МАТКИ']
         }
       ];
 
@@ -3281,10 +3355,37 @@ export class HudController {
           kind: 'obsidian',
           accent: '#b46eff',
           name: en ? 'Obsidian' : 'Обсидиан',
-          hp: en ? '36 HP (Lvl 7–8: 54 HP)' : '36 HP (Ур. 7–8: 54 HP)',
+          hp: en ? '36 HP (Lvl 7–10: 54–58 HP)' : '36 HP (Ур. 7–10: 54–58 HP)',
           desc: en
-            ? 'The hardest breakable rock on extreme maps and deep pockets. Use Wide Cleave Warriors, Poison, Phase Ants & Beetles!'
-            : 'Самая прочная разрушаемая порода на сложных картах. Используйте Воинов с захватом, яд, Фазовых муравьёв и жучков!'
+            ? 'Hard volcanic glass in deep pockets. Use Wide Cleave Warriors, Poison, Phase Ants & Beetles!'
+            : 'Очень прочная порода на сложных картах. Используйте Воинов с захватом, яд, Фазовых муравьёв и жучков!'
+        },
+        {
+          kind: 'art',
+          accent: '#7de8ff',
+          name: en ? 'Quartz Vein (Lvl 3+)' : 'Кварцевая жила (Ур. 3+)',
+          hp: en ? '14 HP • Fog Flash' : '14 HP • Вспышка обзора',
+          desc: en
+            ? 'Luminous crystalline seam. Breaking it triggers a radiant flash that clears a wide fog-of-war radius!'
+            : 'Светящаяся кристаллическая жила. При разрушении даёт яркую вспышку, широко открывающую туман войны!'
+        },
+        {
+          kind: 'stone',
+          accent: '#ff9d42',
+          name: en ? 'Cracked Basalt (Lvl 6+)' : 'Треснувший базальт (Ур. 6+)',
+          hp: en ? '28 HP • Shatter Wave' : '28 HP • Трещина по соседям',
+          desc: en
+            ? 'Tough veined basalt. Shattering a block sends fracture shocks that damage 4 adjacent rock blocks!'
+            : 'Прочный базальт с янтарными трещинами. При поломке раскалывает 4 соседних блока!'
+        },
+        {
+          kind: 'obsidian',
+          accent: '#ff5a36',
+          name: en ? 'Magma Obsidian (Lvl 8+)' : 'Магматический обсидиан (Ур. 8+)',
+          hp: en ? '48 HP • Ember Eruption' : '48 HP • Жар по 8 соседям',
+          desc: en
+            ? 'Molten deep-core obsidian. Breaking it erupts fiery embers searing all 8 surrounding blocks!'
+            : 'Раскалённый глубинный обсидиан. При разрушении обжигает все 8 соседних блоков!'
         },
         {
           kind: 'art',
@@ -3292,8 +3393,8 @@ export class HudController {
           name: en ? 'Hidden Artwork (Indestructible)' : 'Скрытая картина (Нерушимый блок)',
           hp: en ? '∞ Indestructible' : '∞ Нерушимый',
           desc: en
-            ? 'Glowing pixel-art silhouette buried inside every map. Deflects ants, seals the map boundary, and triggers Evolved Warrior clones!'
-            : 'Светящиеся линии тайной картины внутри карты. Не разрушается, направляет муравьёв и активирует клонов Эво-Воина!'
+            ? 'Sculpted pixel-art relief buried inside every map. Deflects ants, seals the boundary, and triggers Evolved Warrior wall-flankers!'
+            : 'Объёмный рельеф тайной картины. Не разрушается, направляет муравьёв и запускает фланкеров Эво-Воина вдоль стен!'
         }
       ];
 
@@ -3361,13 +3462,49 @@ export class HudController {
             : 'Мерцающий древний кокон. При вскрытии освобождает 3 бесплатных союзных муравьёв (Рабочего, Разведчика и Воина)!'
         },
         {
+          color: '#b875ff',
+          emoji: '⚡',
+          name: en ? 'Energy Geode (Lvl 5+)' : 'Энерго-жеода (Ур. 5+)',
+          badge: en ? '7 HP • -50% Cooldowns' : '7 HP • −50% кулдаунов',
+          desc: en
+            ? 'Electric violet geode. Cracking it immediately cuts Bloodhound & Pheromone Beacon cooldowns in half!'
+            : 'Фиолетовая энерго-жеода. При вскрытии мгновенно сокращает оставшийся кулдаун Ищейки и Маяка на 50%!'
+        },
+        {
+          color: '#ffd845',
+          emoji: '🏰',
+          name: en ? 'Subterranean Outpost (Maps 9–10)' : 'Подземный форпост (Карты 9–10)',
+          badge: en ? 'Bonus Auto-Spawns' : 'Доп. авто-спавн отряда',
+          desc: en
+            ? 'Dormant underground hubs hidden across the 5× Mega-Maps. Dig to capture one, then click it to pick BONUS ants (3 Workers or 1 Ant Rider, 2 Scouts, 1 Warrior, or 1 Phase Ant) that respawn 20s after dying beyond your normal cap! Switching types replaces previous outpost ants.'
+            : 'Спящие базы на гигантских картах 9–10. Откопайте форпост и нажмите на него, чтобы выбрать ДОПОЛНИТЕЛЬНЫХ муравьёв (3 Рабочих или 1 Наездник, 2 Разведчика, 1 Воин или 1 Фазовый) — возрождаются через 20с после гибели сверх лимита! Смена типа заменяет старых муравьёв форпоста.'
+        },
+        {
+          color: '#ff4d88',
+          emoji: '👾',
+          name: en ? 'Sleeping Parasites (Lvl 4+)' : 'Подземные паразиты (Ур. 4+)',
+          badge: en ? 'Danger! • +1/+2 SP Reward' : 'Опасность! • Награда +1/+2 ♦',
+          desc: en
+            ? 'Awaken when uncovered: slowly refill tunnels and eat nearby ants (locking their slot briefly!). Avoid early, or eliminate with 2 aimed Warriors, heavy Scout poison, or Evolved Phase Ant sparks. Un-evolved Workers, Queens & Brood are pure food!'
+            : 'Просыпаются при вскрытии: потихоньку засыпают тоннели и поедают муравьёв рядом (слот освобождается не сразу!). Обходите на старте или убейте 2 Воинами, ядом Разведчиков или искрами Эво-Фазового. Обычные Рабочие, Матка и выводок — просто корм!'
+        },
+        {
           color: '#ff8ea0',
           emoji: '🏺',
           name: en ? 'Secret Artifact' : 'Секретная находка (Артефакт)',
-          badge: en ? '6 HP • +1 Start SP Forever' : '6 HP • +1 старт. ♦ навсегда',
+          badge: en ? '6 HP • +1 Start SP & Permanent Ant Buff' : '6 HP • +1 старт. ♦ и постоянный баф',
           desc: en
-            ? 'One unique relic hidden on each of the 8 maps. Collecting it permanently adds +1 starting Skill Point at the beginning of EVERY run!'
-            : 'По одному уникальному артефакту на каждой из 8 карт. Навсегда добавляет +1 стартовое очко навыков на каждом уровне!'
+            ? 'One unique relic hidden on each of the 10 maps. Collecting it permanently adds +1 starting Skill Point AND a unique permanent ant buff!'
+            : 'По одному уникальному артефакту на каждой из 10 карт. Навсегда добавляет +1 стартовое очко навыков И небольшой постоянный баф муравьям!'
+        },
+        {
+          color: '#ffe26a',
+          emoji: '✨',
+          name: en ? 'Altar of Blessings (100% Clear)' : 'Алтарь Благословений (за 100% карты)',
+          badge: en ? '+1 ✨ per 100% Map • 10 New Mechanics' : '+1 ✨ за 100% карты • 10 новых механик',
+          desc: en
+            ? 'Clearing any map to 100% awards +1 ✨ Blessing forever (up to 10). Unlock Overdrive Pulse (V), Crystal Magnet, Forward Outposts, Crystal Echo, Chain Spores, Golden Veins, Abyssal Sonar, Ancient Memory, Bountiful Harvest & Diamond Mandibles!'
+            : 'Полная очистка любой карты на 100% даёт +1 ✨ Благословение навсегда (до 10). Открывайте Импульс колонии (V), Магнит кристаллов, Ранние форпосты, Кристальный отголосок, Цепную детонацию, Золотые жилы, Сонар глубин, Древнюю память, Щедрый рой и Алмазные жвалы!'
         }
       ];
 
@@ -3398,10 +3535,10 @@ export class HudController {
         },
         {
           emoji: '📍',
-          title: en ? 'Pheromone Beacon (Key B)' : 'Феромонная метка (клавиша B)',
+          title: en ? 'Smart Flow-Field Beacon (Key B)' : 'Умная феромонная метка (клавиша B)',
           desc: en
-            ? 'Attracts free Workers, Phase Ants & Queen Brood toward a chosen spot for 30s (2 min cooldown, upgradeable via Potent Pheromones).'
-            : 'Притягивает Рабочих, Фазовых муравьёв и выводок Матки в выбранную точку на 30 сек (кулдаун 2 мин).'
+            ? 'Routes free Workers, Phase Ants & Queen Brood AROUND walls toward your chosen spot for 30s (1.5 min CD, upgradeable for longer duration & +8% tunnel speed per rank!).'
+            : 'Ведёт Рабочих, Фазовых и выводок Матки В ОБХОД стен к выбранной точке на 30 сек (кулдаун 1.5 мин, улучшается по длительности и +8% скорости по тоннелям за ранг!).'
         },
         {
           emoji: '💥',
@@ -3414,15 +3551,15 @@ export class HudController {
           emoji: '🛍',
           title: en ? 'Colony Shop & Secret Achievements' : 'Лавка колонии и секретные ачивки',
           desc: en
-            ? 'Earn up to 10 Sugar Currency (8 from level Sugars + 2 from Telegram & Boosty) to unlock the Secret Phase Ant (2) and Alien / Cosmic skins (4 each)!'
-            : 'Зарабатывайте до 10 сахарной валюты (8 за сахар на картах + 2 за Telegram и Boosty), чтобы открыть Фазового муравья (2) и скины (по 4)!'
+            ? 'Earn up to 12 Sugar Currency (10 from level Sugars + 2 from Telegram & Boosty) to unlock the Secret Phase Ant (2) and Alien / Cosmic skins (4 each)!'
+            : 'Зарабатывайте до 12 сахарной валюты (10 за сахар на картах + 2 за Telegram и Boosty), чтобы открыть Фазового муравья (2) и скины (по 4)!'
         },
         {
           emoji: '✨',
-          title: en ? 'Cosmic 100% Clear & Gallery' : 'Космический финал 100% и Галерея',
+          title: en ? '100% Clear Blessings, UI Skins & Gallery' : 'Благословения за 100%, скины UI и Галерея',
           desc: en
-            ? 'Reaching 99.5% auto-clears the remaining crumbs to unveil the iridescent artwork over an animated cosmic backdrop — saveable as high-res PNG!'
-            : 'При 99.5% раскопок карта автоматически очищается на 100%, открывая переливающийся рисунок на космическом фоне — его можно сохранить в PNG!'
+            ? 'Clearing a map to 100% grants +1 ✨ Blessing to unlock 8 permanent mechanics and saves the iridescent artwork to Gallery. Alien & Cosmic skins also dynamically theme the entire UI!'
+            : 'Полная очистка карты на 100% даёт +1 ✨ Благословение для 8 новых механик и сохраняет шедевр в Галерее. А скины «Инопланетный» и «Космический» преображают стиль всего интерфейса!'
         }
       ];
 
@@ -3465,7 +3602,7 @@ export class HudController {
     const st = skillTree.state;
     const cur = st.sugarCurrency;
     const activeSkin = st.settings.selectedSkin || 'classic';
-    const maxTotal = isDemoVersion ? 6 : 10;
+    const maxTotal = isDemoVersion ? 6 : LEVELS.length + 2;
 
     this.modalTitleEl.textContent = t('shopTitle');
     this.modalBodyEl.innerHTML = '';
@@ -3575,6 +3712,7 @@ export class HudController {
         btn.addEventListener('click', () => {
           if (skillTree.selectSkin(sk.id)) {
             this.menuBg.setSkin(sk.id);
+            this.applySkinTheme(sk.id);
             this.engine.audio.playUiClick();
             this.showToast(t('toastSkinEquipped', { name: sk.name }));
             this.renderShopContent();
@@ -3586,6 +3724,7 @@ export class HudController {
         btn.addEventListener('click', () => {
           if (sk.id !== 'classic' && skillTree.buySkin(sk.id)) {
             this.menuBg.setSkin(sk.id);
+            this.applySkinTheme(sk.id);
             this.engine.audio.playUpgrade();
             this.showToast(t('toastSkinBought', { name: sk.name }));
             this.syncMenuSummary();
@@ -3638,6 +3777,73 @@ export class HudController {
       this.shopPreviewRafId = requestAnimationFrame(renderPreviews);
     };
     this.shopPreviewRafId = requestAnimationFrame(renderPreviews);
+  }
+
+  /** Altar of Blessings: Spend +1 ✨ Blessing per 100%-cleared map to permanently unlock new gameplay mechanics! */
+  openBlessingsModal() {
+    this.openModal(t('blessingsTitle'));
+    this.renderBlessingsContent();
+  }
+
+  private renderBlessingsContent() {
+    const { skillTree } = this.engine;
+    const pts = skillTree.state.blessingPoints;
+    const unlocked = skillTree.state.unlockedBlessings;
+    const cleared100 = skillTree.state.blessingClaimedLevels.length;
+
+    this.modalTitleEl.textContent = t('blessingsTitle');
+    this.modalBodyEl.innerHTML = '';
+
+    const hero = document.createElement('div');
+    hero.className = 'shop-balance-bar';
+    hero.innerHTML = `
+      <div class="shop-balance-top">
+        <strong>${t('blessingsSummaryTitle', { n: pts })}</strong>
+        <span class="shop-balance-pill">✨ ${unlocked.length}/${BLESSINGS.length} <small>(100%: ${cleared100}/${LEVELS.length})</small></span>
+      </div>
+      <div class="shop-balance-hint">${t('blessingsSummaryDesc')}</div>
+    `;
+    this.modalBodyEl.appendChild(hero);
+
+    for (const b of BLESSINGS) {
+      const owned = skillTree.hasBlessing(b.id);
+      const card = document.createElement('div');
+      card.className = `blessing-card${owned ? ' owned' : ''}`;
+      card.style.setProperty('--bl-accent', b.accent);
+      card.innerHTML = `
+        <div class="blessing-icon-box">${b.icon}</div>
+        <div class="card-row-info" style="flex:1;min-width:0;">
+          <div class="card-row-title">
+            <span style="color:${owned ? b.accent : 'var(--text-main)'}">${escapeHtml(loc(b.name, b.nameEn))}</span>
+          </div>
+          <div class="card-row-desc">${escapeHtml(loc(b.description, b.descriptionEn))}</div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      if (owned) {
+        btn.className = 'action-btn primary';
+        btn.disabled = true;
+        btn.textContent = t('blessingOwned');
+      } else {
+        btn.className = `action-btn${pts >= b.cost ? ' primary' : ''}`;
+        btn.textContent = t('blessingUnlock', { cost: b.cost });
+        btn.addEventListener('click', () => {
+          if (skillTree.buyBlessing(b.id)) {
+            this.engine.syncWorldUpgrades();
+            this.engine.audio.playBlessingUnlock();
+            this.showToast(t('toastBlessingUnlocked', { name: loc(b.name, b.nameEn) }));
+            this.syncMenuSummary();
+            this.sync();
+            this.renderBlessingsContent();
+          } else {
+            this.showToast(t('toastNeedBlessing', { cost: b.cost }));
+          }
+        });
+      }
+      card.appendChild(btn);
+      this.modalBodyEl.appendChild(card);
+    }
   }
 
   /** Versioned Changelog Modal (Newest updates & key highlights at the top!) */
@@ -3789,6 +3995,7 @@ export class HudController {
 
     this.levelNameEl.textContent = loc(world.level.name, world.level.nameEn);
     this.statMutCountEl.textContent = String(skillTree.state.mutations.length);
+    this.statBlessingsCountEl.textContent = String(skillTree.state.blessingPoints);
     this.statArtifactsCountEl.textContent = `${skillTree.state.artifacts.length}/${SECRET_ARTIFACTS.length}`;
     this.statAchCountEl.textContent = `${skillTree.state.achievements.length}/${ACHIEVEMENTS.length}`;
     this.statSpEl.textContent = String(skillTree.state.skillPoints);
@@ -3859,6 +4066,24 @@ export class HudController {
       this.crushFabStatusEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     } else {
       this.crushFabStatusEl.textContent = t('ready');
+    }
+
+    // Left-side Colony Overdrive Pulse button (visible when Blessing is unlocked!)
+    const hasOverdrive = skillTree.hasBlessing('blessing_overdrive_pulse');
+    this.btnOverdriveEl.classList.toggle('hidden', !hasOverdrive);
+    if (hasOverdrive) {
+      const odActive = this.engine.overdriveTimer > 0;
+      const odCd = !odActive && this.engine.overdriveCooldown > 0;
+      this.btnOverdriveEl.classList.toggle('overdrive-active', odActive);
+      this.btnOverdriveEl.classList.toggle('beacon-cooldown', odCd);
+      if (odActive) {
+        this.overdriveFabStatusEl.textContent = `${Math.ceil(this.engine.overdriveTimer)}${t('secShort')}`;
+      } else if (odCd) {
+        const sec = Math.ceil(this.engine.overdriveCooldown);
+        this.overdriveFabStatusEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      } else {
+        this.overdriveFabStatusEl.textContent = t('ready');
+      }
     }
 
     this.upgradeBadgeEl.classList.toggle('hidden', !skillTree.hasAffordableNode());
@@ -4031,6 +4256,33 @@ export class HudController {
     this.lastBoughtNodeId = null;
     this.stOverlayEl.classList.remove('hidden');
     this.renderSkillTree(true);
+    requestAnimationFrame(() => this.fitSkillTreeCanvas());
+  }
+
+  /** Dynamically fits the 512x512 skill tree canvas cleanly inside the live viewport so NO evolution ever clips! */
+  private fitSkillTreeCanvas() {
+    const vp = this.stCanvasWrapEl.parentElement;
+    if (!vp) return;
+    const availW = Math.max(200, vp.clientWidth - 12);
+    const availH = Math.max(200, vp.clientHeight - 12);
+    const scale = Math.max(0.42, Math.min(1, availW / ST_CANVAS_SIZE, availH / ST_CANVAS_SIZE));
+    this.stCanvasWrapEl.style.setProperty('--st-scale', scale.toFixed(3));
+    this.stLinksEl.setAttribute('viewBox', `0 0 ${ST_CANVAS_SIZE} ${ST_CANVAS_SIZE}`);
+  }
+
+  /** Bulletproof touch / Android APK WebView / mobile-web detection so tapping a skill ALWAYS lets you read it first! */
+  private isTouchSkillInteraction(pointerType?: string): boolean {
+    if (this.touchSkillMode) return true;
+    if (pointerType === 'touch' || pointerType === 'pen') return true;
+    if (isMobileDevice()) return true;
+    if (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|wv\)/i.test(navigator.userAgent || '')) {
+      return true;
+    }
+    if (typeof window.matchMedia === 'function') {
+      if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches) return true;
+      if ((navigator.maxTouchPoints || 0) > 0 && !window.matchMedia('(pointer: fine)').matches) return true;
+    }
+    return false;
   }
 
   closeSkillTree() {
@@ -4051,6 +4303,8 @@ export class HudController {
         getRank: (id: string) => this.mp.getSkillRank(id),
         isVisible: (n: SkillNodeDef) => this.mp.isSkillVisible(n),
         isLevelUnlocked: (_n: SkillNodeDef) => true,
+        isSecretLocked: (_n: SkillNodeDef) => false,
+        isExcluded: (_n: SkillNodeDef) => false,
         getCost: (n: SkillNodeDef) => this.mp.getSkillCost(n),
         canBuy: (n: SkillNodeDef) => this.mp.canBuySkill(n),
         buy: (id: string) => this.mp.buySkill(id)
@@ -4062,6 +4316,8 @@ export class HudController {
       getRank: (id: string) => st.getRank(id),
       isVisible: (n: SkillNodeDef) => st.isNodeVisible(n),
       isLevelUnlocked: (n: SkillNodeDef) => st.isNodeLevelUnlocked(n),
+      isSecretLocked: (n: SkillNodeDef) => st.isNodeSecretLocked(n),
+      isExcluded: (n: SkillNodeDef) => st.isNodeExcluded(n),
       getCost: (n: SkillNodeDef) => st.getNodeCost(n),
       canBuy: (n: SkillNodeDef) => st.canBuyNode(n),
       buy: (id: string) => st.buyNode(id)
@@ -4130,9 +4386,10 @@ export class HudController {
 
       btn.addEventListener('pointerdown', (e) => {
         this.lastSkillPointerType = e.pointerType || 'mouse';
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') this.touchSkillMode = true;
       });
       btn.addEventListener('pointerenter', (e) => {
-        if (e.pointerType === 'mouse') {
+        if (e.pointerType === 'mouse' && !this.isTouchSkillInteraction('mouse')) {
           this.selectedNodeId = node.id;
           this.updateInspector(node);
           clearSelectedHighlight();
@@ -4142,8 +4399,7 @@ export class HudController {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const pType = (e as PointerEvent).pointerType || this.lastSkillPointerType;
-        const isTouch = pType === 'touch' || pType === 'pen' || (pType !== 'mouse' && isMobileDevice());
-        if (isTouch) {
+        if (this.isTouchSkillInteraction(pType) || this.selectedNodeId !== node.id) {
           this.selectedNodeId = node.id;
           this.updateInspector(node);
           clearSelectedHighlight();
@@ -4189,12 +4445,15 @@ export class HudController {
     visibleNodes.forEach((node, idx) => {
       const rank = adapter.getRank(node.id);
       const isMaxed = rank >= node.maxRank;
+      const secretLocked = adapter.isSecretLocked(node);
       const levelUnlocked = adapter.isLevelUnlocked(node);
+      const excluded = adapter.isExcluded(node);
       const canBuy = adapter.canBuy(node);
       const colors = BRANCH_COLORS[node.branch];
       let stateClass = 'state-locked';
       if (isMaxed) stateClass = 'state-maxed';
-      else if (!levelUnlocked) stateClass = 'state-locked state-level-locked';
+      else if (excluded) stateClass = 'state-locked state-excluded';
+      else if (secretLocked || !levelUnlocked) stateClass = 'state-locked state-level-locked';
       else if (canBuy) stateClass = 'state-available';
       else if (rank > 0) stateClass = 'state-owned';
 
@@ -4207,19 +4466,23 @@ export class HudController {
       el.style.setProperty('--node-bg', colors.bg);
       el.style.setProperty('--enter-delay', `${Math.min(240, idx * 22)}ms`);
       el.dataset.nodeId = node.id;
-      const rankOrLock = !levelUnlocked && rank === 0
+      const rankOrLock = (secretLocked || !levelUnlocked) && rank === 0
         ? '<span class="st-node-lock">🔒</span>'
         : node.maxRank > 1
           ? `<span class="st-node-rank">${rank}/${node.maxRank}</span>`
           : '';
-      el.innerHTML = `${renderSkillSvg(node.icon)}${rankOrLock}`;
+      const iconHtml = secretLocked
+        ? `<svg viewBox="0 0 28 28" fill="none"><text x="14" y="20" text-anchor="middle" fill="currentColor" font-size="18" font-weight="800" font-family="system-ui,sans-serif">?</text></svg>`
+        : renderSkillSvg(node.icon);
+      el.innerHTML = `${iconHtml}${rankOrLock}`;
 
       el.addEventListener('pointerdown', (e) => {
         this.lastSkillPointerType = e.pointerType || 'mouse';
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') this.touchSkillMode = true;
       });
 
       el.addEventListener('pointerenter', (e) => {
-        if (e.pointerType === 'mouse') {
+        if (e.pointerType === 'mouse' && !this.isTouchSkillInteraction('mouse')) {
           this.selectedNodeId = node.id;
           this.updateInspector(node);
           clearSelectedHighlight();
@@ -4230,8 +4493,7 @@ export class HudController {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         const pType = (e as PointerEvent).pointerType || this.lastSkillPointerType;
-        const isTouch = pType === 'touch' || pType === 'pen' || (pType !== 'mouse' && isMobileDevice());
-        if (isTouch) {
+        if (this.isTouchSkillInteraction(pType) || this.selectedNodeId !== node.id) {
           this.selectedNodeId = node.id;
           this.updateInspector(node);
           clearSelectedHighlight();
@@ -4252,6 +4514,7 @@ export class HudController {
       this.stNodesEl.appendChild(el);
     });
 
+    this.fitSkillTreeCanvas();
     const sel = SKILL_NODES.find((n) => n.id === this.selectedNodeId) || visibleNodes[0];
     if (sel) this.updateInspector(sel);
   }
@@ -4260,13 +4523,29 @@ export class HudController {
     const adapter = this.getSkillAdapter();
     const rank = adapter.getRank(node.id);
     const isMaxed = rank >= node.maxRank;
+    const secretLocked = adapter.isSecretLocked(node);
     const levelUnlocked = adapter.isLevelUnlocked(node);
+    const excluded = adapter.isExcluded(node);
     const cost = adapter.getCost(node);
     const canBuy = adapter.canBuy(node);
     const colors = BRANCH_COLORS[node.branch];
-    const title = loc(node.title, node.titleEn);
 
     this.stTooltipEl.style.setProperty('--tt-color', colors.main);
+    if (secretLocked && node.requiredClearLevelIndex !== undefined) {
+      const reqLvl = LEVELS[node.requiredClearLevelIndex];
+      const reqName = reqLvl ? loc(reqLvl.name, reqLvl.nameEn) : `#${node.requiredClearLevelIndex + 1}`;
+      this.stTtCatEl.textContent = t('stSecretCat');
+      this.stTtTitleEl.textContent = t('stSecretTitle');
+      this.stTtDescEl.textContent = t('stSecretDesc', { n: node.requiredClearLevelIndex + 1, name: reqName });
+      this.stTtCostEl.textContent = '🔒 ???';
+      this.stTtCostEl.className = 'st-tt-cost locked-lvl';
+      this.stTtBuyEl.classList.remove('hidden');
+      this.stTtBuyEl.textContent = '🔒 ???';
+      this.stTtBuyEl.disabled = true;
+      return;
+    }
+
+    const title = loc(node.title, node.titleEn);
     this.stTtCatEl.textContent = loc(node.category, node.categoryEn);
     this.stTtTitleEl.textContent = node.maxRank > 1 ? `${title} (${rank}/${node.maxRank})` : title;
     this.stTtDescEl.textContent = loc(node.description, node.descriptionEn);
@@ -4275,8 +4554,14 @@ export class HudController {
       this.stTtCostEl.textContent = t('stMaxed');
       this.stTtCostEl.className = 'st-tt-cost maxed';
       this.stTtBuyEl.classList.add('hidden');
+    } else if (excluded) {
+      this.stTtCostEl.textContent = t('stExcluded');
+      this.stTtCostEl.className = 'st-tt-cost locked-lvl';
+      this.stTtBuyEl.classList.remove('hidden');
+      this.stTtBuyEl.textContent = `✕ ♦ ${cost}`;
+      this.stTtBuyEl.disabled = true;
     } else if (!levelUnlocked && node.requiredLevelIndex !== undefined) {
-      if (isDemoVersion && node.id === 'queen_evo') {
+      if (isDemoVersion && (node.id === 'queen_evo' || node.id === 'queen_evo_matriarch')) {
         this.stTtCostEl.textContent = t('demoQueenEvoLocked');
       } else {
         const reqLvl = LEVELS[node.requiredLevelIndex];
@@ -4508,7 +4793,36 @@ export class HudController {
 
     const box = document.createElement('div');
     box.className = 'story-preview-box';
-    box.innerHTML = `<p>${t('postSugarText', { name: escapeHtml(loc(level.name, level.nameEn)) })}</p>`;
+    const unlockNotesRu = [
+      'Открыта Карта 2 и Магазин Колонии (за первую сахарную валюту 🍬)!',
+      'Открыта Эволюция Рабочего (10 ♦) + новая порода «Кварцевая жила» на Карте 3!',
+      'Открыта Эволюция Воина «Расщепляющий таран» (20 ♦) + Спящие подземные паразиты на Карте 4!',
+      'Открыта Эволюция Разведчика «Кислотный залп» (20 ♦) + находка «Энерго-жеода» на Карте 5!',
+      'Открыта Эволюция Матки «Императрица роя» (25 ♦) + порода «Треснувший базальт» на Карте 6!',
+      'Открыт общий навык «Синергия роя» + усиленные Кристальные паразиты (+2 ♦)!',
+      'Открыт 4-й ранг Маяка «Передовой призыв» + порода «Магматический обсидиан» на Карте 8!',
+      'Открыта МЕГА-КАРТА 9 «Эпоха Гигантов» (×5 масштаб!), Подземные Форпосты и навык «Экспресс-тоннели»!',
+      'Открыта финальная МЕГА-КАРТА 10 «Ковчег Пришельцев» (×5 масштаб!) и «Квантовый усилитель»!',
+      'Вы покорили ВСЕ 10 карт! Получен вечный бонус мастера колонии: +10% к скорости всех муравьёв!'
+    ];
+    const unlockNotesEn = [
+      'Unlocked Map 2 and the Colony Shop (spend your first 🍬 Sugar Currency)!',
+      'Unlocked Worker Evolution (10 SP) + Quartz Vein rock starting on Map 3!',
+      'Unlocked Warrior Evolution: Wall-Splitter (20 SP) + Sleeping Subterranean Parasites on Map 4!',
+      'Unlocked Scout Evolution: Acid Volley (20 SP) + Energy Geode finds on Map 5!',
+      'Unlocked Queen Evolution: Swarm Empress (25 SP) + Cracked Basalt rock on Map 6!',
+      'Unlocked General Skill "Swarm Synergy" + tougher Crystal Parasites (+2 SP reward)!',
+      'Unlocked Beacon Rank 4 Forward Spawn + Magma Obsidian rock on Map 8!',
+      'Unlocked 5× MEGA-MAP 9 "Age of Giants", Subterranean Outposts & "Tunnel Express" skill!',
+      'Unlocked final 5× MEGA-MAP 10 "Alien Ark" & "Quantum Amplifier" cap boost skill!',
+      'You conquered ALL 10 maps! Earned permanent Colony Master bonus: +10% speed for all ants!'
+    ];
+    const unlockNote = idx >= 0 && idx < unlockNotesRu.length ? (getLang() === 'en' ? unlockNotesEn[idx] : unlockNotesRu[idx]) : '';
+    box.innerHTML = `<p>${t('postSugarText', { name: escapeHtml(loc(level.name, level.nameEn)) })}</p>${
+      unlockNote
+        ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(60,232,122,0.12);border:1px solid rgba(60,232,122,0.34);font-size:12.5px;"><strong style="color:#7dffb2;">${t('newUnlockHeading')}</strong><div style="margin-top:4px;color:var(--text-main);">${escapeHtml(unlockNote)}</div></div>`
+        : ''
+    }`;
     this.modalBodyEl.appendChild(box);
 
     const actions = document.createElement('div');
@@ -4660,6 +4974,65 @@ export class HudController {
     }
   }
 
+  /** Interactive picker modal for captured Subterranean Outposts on 5× Mega-Maps (9 & 10)! */
+  openOutpostModal(outpost: SubterraneanOutpost) {
+    const en = getLang() === 'en';
+    this.openModal(`${t('outpostTitle')} #${outpost.id}`);
+    this.modalBodyEl.innerHTML = '';
+
+    const desc = document.createElement('div');
+    desc.className = 'card-row-desc';
+    desc.style.marginBottom = '10px';
+    desc.textContent = t('outpostDesc');
+    this.modalBodyEl.appendChild(desc);
+
+    const choices: OutpostAntChoice[] = ['worker', 'scout', 'warrior', 'phantom'];
+    const riderActive = this.engine.skillTree.getRank('worker_evo_rider') > 0;
+    for (const antType of choices) {
+      const unlocked = this.engine.skillTree.isAntUnlocked(antType);
+      const cfg = ANT_TYPES[antType];
+      const quota = antType === 'worker' && riderActive ? 1 : OUTPOST_QUOTAS[antType];
+      const interval = OUTPOST_SPAWN_INTERVALS[antType];
+      const isSelected = outpost.assignedAnt === antType;
+      const alive = this.engine.ants.countOutpostAnts(outpost.id, antType);
+
+      const row = document.createElement('div');
+      row.className = `card-row${!unlocked ? ' locked-row' : ''}`;
+      row.style.borderColor = isSelected ? cfg.color : '';
+      const name = antType === 'worker' && riderActive ? (en ? 'Ant Rider' : 'Муравей-наездник') : loc(cfg.name, cfg.nameEn);
+      const sub = unlocked
+        ? en
+          ? `+${quota} bonus ${name}${quota > 1 ? 's' : ''} (respawns ${interval}s after death • active: ${alive}/${quota})`
+          : `+${quota} доп. «${name}» (новый через ${interval}с после гибели • активно: ${alive}/${quota})`
+        : en
+          ? 'Unlock this ant first in the Skill Tree / Shop'
+          : 'Сначала откройте этого муравья в древе навыков / лавке';
+
+      row.innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px;width:100%;">
+          <div class="guide-icon-box" style="width:40px;height:40px;border-color:${cfg.color};">${renderGuideAntSvg(antType, cfg.color)}</div>
+          <div class="card-row-info" style="flex:1;">
+            <div class="card-row-title" style="color:${cfg.color};">${escapeHtml(name)} <span class="badge-done" style="margin-left:6px;">+${quota}</span></div>
+            <div class="card-row-desc">${escapeHtml(sub)}</div>
+          </div>
+          <button class="action-btn${isSelected ? ' primary' : ''}" ${!unlocked ? 'disabled' : ''}>
+            ${isSelected ? (en ? '✓ Active' : '✓ Активен') : en ? 'Assign' : 'Выбрать'}
+          </button>
+        </div>
+      `;
+      const btn = row.querySelector('button')!;
+      if (unlocked) {
+        btn.addEventListener('click', () => {
+          this.engine.assignOutpostAnt(outpost.id, antType);
+          this.engine.audio.playUpgrade();
+          this.showToast(t('toastOutpostAssigned', { n: quota, name }));
+          this.closeModal();
+        });
+      }
+      this.modalBodyEl.appendChild(row);
+    }
+  }
+
   openSettingsModal() {
     this.openModal(t('settingsTitle'));
     this.renderSettingsContent();
@@ -4693,6 +5066,21 @@ export class HudController {
     }
     langRow.appendChild(langWrap);
     this.modalBodyEl.appendChild(langRow);
+
+    // 1a. Subterranean Parasites toggle (Level 4+ — default ON, toggleable for pure zen mode!)
+    const paraRow = document.createElement('div');
+    paraRow.className = 'card-row';
+    paraRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setParasitesTitle')}</div><div class="card-row-desc">${t('setParasitesDesc')}</div></div>`;
+    const paraOn = s.parasitesEnabled !== false;
+    const paraBtn = document.createElement('button');
+    paraBtn.className = `action-btn${paraOn ? ' primary' : ''}`;
+    paraBtn.textContent = paraOn ? (getLang() === 'en' ? 'On' : 'Вкл') : getLang() === 'en' ? 'Off' : 'Выкл';
+    paraBtn.addEventListener('click', () => {
+      skillTree.updateSettings({ parasitesEnabled: !paraOn });
+      this.renderSettingsContent();
+    });
+    paraRow.appendChild(paraBtn);
+    this.modalBodyEl.appendChild(paraRow);
 
     // 1b. PC / Desktop Display Mode (Fullscreen / Windowed) & Resolution Selector!
     if (isDesktopApp() || !isMobileDevice()) {
