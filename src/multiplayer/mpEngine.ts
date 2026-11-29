@@ -1,7 +1,7 @@
 import { ANT_TYPES, QUEEN_AURA_RADIUS } from '../core/ants';
 import { MeditativeAudio } from '../core/audio';
 import { subscribeBackgroundTick } from '../core/bgTicker';
-import { getOptimalDpr, isMobileDevice, isTouchPrimaryDevice } from '../core/device';
+import { getOptimalDpr, isTouchPrimaryDevice } from '../core/device';
 import { LEVELS } from '../core/levels';
 import { ParticleSystem } from '../core/particles';
 import { computeReachableMask, computeReachableWithDist, isReachableTerrainSquare } from '../core/reachability';
@@ -152,6 +152,8 @@ export class MultiplayerEngine {
   camera: Camera = { x: 200, y: 125, zoom: 3.2 };
   state: MpMatchState;
   active = false;
+  /** Skips canvas drawing while fullscreen overlays (e.g. Skill Tree) cover the viewport on mobile */
+  renderPaused = false;
   seed = 1337;
   private voteTickAccum = 0;
   private achievementSpeedMult = 1;
@@ -426,7 +428,7 @@ export class MultiplayerEngine {
     const loop = () => {
       if (!this.active) return;
       stepWallClock();
-      this.render();
+      if (!this.renderPaused) this.render();
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);
@@ -2385,7 +2387,7 @@ export class MultiplayerEngine {
   private render() {
     const { width: w, height: h } = this;
     const pal = this.state.level.palette;
-    const mobile = isMobileDevice();
+    const mobile = isTouchPrimaryDevice();
     const now = performance.now();
     const rebuildInterval = mobile ? 50 : 28;
     if (this.lastRebuildMs === 0 || now - this.lastRebuildMs >= rebuildInterval) {

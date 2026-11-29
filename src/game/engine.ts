@@ -678,8 +678,8 @@ export class GameEngine {
       this.skillTree.hasBlessing('blessing_spore_chain'),
       this.skillTree.hasBlessing('blessing_royal_harvest')
     );
-    // Recreate WorldRenderer whenever world dimensions change (e.g. Maps 6/7/8!)
-    this.renderer = new WorldRenderer(this.world.width, this.world.height);
+    // Reuse existing WorldRenderer canvases & starfield cache so switching maps avoids heavy GPU realloc/GC stalls on mobile!
+    this.renderer.resizeWorld(this.world.width, this.world.height);
     this.ants.clear();
     this.particles.particles = [];
     this.clearSugarBurstTimers();

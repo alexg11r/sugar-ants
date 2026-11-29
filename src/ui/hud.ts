@@ -466,11 +466,24 @@ export class HudController {
     PlayableAntId,
     { btn: HTMLButtonElement; nameEl: HTMLElement; countEl: HTMLElement }
   >();
+  private stBuiltKey = '';
+  private stNodeMap = new Map<
+    string,
+    { btn: HTMLButtonElement; secretLocked: boolean; lockedBadge: boolean; rank: number; className: string }
+  >();
+  private stLinkLines: { line: SVGLineElement; nodeId: string; reqId: string; branchColor: string; owned: boolean }[] = [];
 
   constructor(engine: GameEngine, mp: MultiplayerEngine, menuBg: MenuBackground) {
     this.engine = engine;
     this.mp = mp;
     this.menuBg = menuBg;
+
+    // Activate bulletproof mobile/Android WebView CSS GPU profile (covers landscape & tablets too!)
+    const syncMobileClass = () => {
+      document.body.classList.toggle('is-mobile', isTouchPrimaryDevice());
+    };
+    syncMobileClass();
+    window.addEventListener('resize', syncMobileClass);
 
     this.localNick =
       localStorage.getItem(NICK_STORAGE_KEY) || `Муравей-${Math.floor(10 + Math.random() * 89)}`;
@@ -673,6 +686,7 @@ export class HudController {
     }
 
     // Skill Tree inspector static text
+    this.stBuiltKey = '';
     setText('st-general-title', `✦ ${t('stGeneralTitle')}`);
     setText('st-points-label', t('stAvailableSp'));
     if (!this.skillTreeOpen) {
@@ -773,6 +787,14 @@ export class HudController {
   private playPreGameIntro(onComplete: () => void) {
     this.cancelPreGameIntro();
     this.engine.introActive = true;
+    this.menuBg.stop();
+    // Hide HUD layers underneath the opaque intro so mobile GPU composites ONLY the intro!
+    this.hudTopEl.classList.add('hidden');
+    this.hudBottomEl.classList.add('hidden');
+    this.beaconDockEl.classList.add('hidden');
+    this.touchCamControlsEl.classList.add('hidden');
+    this.epicClearBannerEl.classList.add('hidden');
+    const isMobile = isTouchPrimaryDevice();
 
     const lvl = this.engine.world.level;
     const lvlIdx = Math.max(0, LEVELS.findIndex((l) => l.id === lvl.id));
@@ -886,20 +908,25 @@ export class HudController {
       }
 
       el.dataset.beat = String(b.step);
-      el.classList.remove('beat-impact');
-      for (const w of waves) w.style.animation = 'none';
-      this.introStageEl.style.animation = 'none';
-
       this.introVisualEl.innerHTML = b.svg;
       this.introKickerEl.textContent = b.kicker;
       this.introSmallEl.textContent = b.small;
 
-      // ONE batched layout flush instead of 5 separate synchronous reflows per beat!
-      void this.introStageEl.offsetWidth;
-
-      el.classList.add('beat-impact');
-      for (const w of waves) w.style.animation = '';
-      this.introStageEl.style.animation = '';
+      if (!isMobile) {
+        el.classList.remove('beat-impact');
+        for (const w of waves) w.style.animation = 'none';
+        this.introStageEl.style.animation = 'none';
+        // ONE batched layout flush instead of 5 separate synchronous reflows per beat!
+        void this.introStageEl.offsetWidth;
+        el.classList.add('beat-impact');
+        for (const w of waves) w.style.animation = '';
+        this.introStageEl.style.animation = '';
+      } else {
+        // Lightweight pure GPU-composited stage swap on mobile (zero shockwaves/shake reflow!)
+        this.introStageEl.style.animation = 'none';
+        void this.introStageEl.offsetWidth;
+        this.introStageEl.style.animation = '';
+      }
 
       // Update progress segments
       dots.forEach((dot, idx) => {
@@ -909,16 +936,21 @@ export class HudController {
 
       this.engine.audio.playIntroBeat(b.step);
 
-      // Odometer count-up for real block count on Beat 0!
+      // Odometer count-up for real block count on Beat 0 (throttled to ~20 Hz on mobile for zero DOM jank!)
       if (b.rollTo !== undefined) {
         const target = b.rollTo;
         const startMs = performance.now();
         const durMs = 900;
+        const minStepMs = isMobile ? 52 : 24;
+        let lastDrawMs = -minStepMs;
         const tick = (now: number) => {
           const p = Math.min(1, (now - startMs) / durMs);
-          const eased = 1 - Math.pow(1 - p, 3);
-          const cur = Math.round(target * eased);
-          this.introBigEl.textContent = `${formatNum(cur)} ${blocksWord}`;
+          if (p >= 1 || now - lastDrawMs >= minStepMs) {
+            lastDrawMs = now;
+            const eased = 1 - Math.pow(1 - p, 3);
+            const cur = Math.round(target * eased);
+            this.introBigEl.textContent = `${formatNum(cur)} ${blocksWord}`;
+          }
           if (p < 1) {
             this.introRafId = requestAnimationFrame(tick);
           } else {
@@ -942,7 +974,7 @@ export class HudController {
       el.removeEventListener('click', finish);
       this.introCancelFn = null;
       el.classList.add('fade-out');
-      setTimeout(() => el.classList.add('hidden'), 420);
+      setTimeout(() => el.classList.add('hidden'), isMobile ? 300 : 420);
       onComplete();
     };
 
@@ -956,14 +988,19 @@ export class HudController {
     el.addEventListener('click', finish);
     window.addEventListener('keydown', onKey);
 
-    for (const b of beats) {
-      if (b.delayMs === 0) {
-        showBeat(b);
-      } else {
-        this.introTimers.push(window.setTimeout(() => showBeat(b), b.delayMs));
+    // Wait 1 paint frame before launching Beat 0 so synchronous World generation GC finishes BEFORE animations start!
+    this.introRafId = requestAnimationFrame(() => {
+      this.introRafId = 0;
+      if (done) return;
+      for (const b of beats) {
+        if (b.delayMs === 0) {
+          showBeat(b);
+        } else {
+          this.introTimers.push(window.setTimeout(() => showBeat(b), b.delayMs));
+        }
       }
-    }
-    this.introTimers.push(window.setTimeout(finish, 9300));
+      this.introTimers.push(window.setTimeout(finish, 9300));
+    });
   }
 
   private clearIntroTimers() {
@@ -4236,10 +4273,13 @@ export class HudController {
     if (this.mode === 'classic') {
       this.engine.paused = true;
       notifyYandexGameplayStop();
+    } else if (this.mode === 'mp') {
+      this.mp.renderPaused = true;
     }
     this.lastBoughtNodeId = null;
     this.stOverlayEl.classList.remove('hidden');
-    this.renderSkillTree(true);
+    // Skip staggered 45-node entry animation on mobile for instant 0ms open!
+    this.renderSkillTree(!isTouchPrimaryDevice());
     requestAnimationFrame(() => this.fitSkillTreeCanvas());
   }
 
@@ -4266,6 +4306,8 @@ export class HudController {
     if (this.mode === 'classic') {
       this.engine.paused = false;
       notifyYandexGameplayStart();
+    } else if (this.mode === 'mp') {
+      this.mp.renderPaused = false;
     }
     this.stOverlayEl.classList.add('hidden');
     if (this.mode === 'classic') this.sync();
@@ -4324,10 +4366,6 @@ export class HudController {
     const adapter = this.getSkillAdapter();
     this.lastRenderedSp = adapter.sp;
     this.stPointsNumEl.textContent = String(adapter.sp);
-    this.stNodesEl.classList.toggle('st-entering', animateEnter);
-    this.stNodesEl.innerHTML = '';
-    this.stLinksEl.innerHTML = '';
-    this.stGeneralNodesEl.innerHTML = '';
 
     const visibleNodes = SKILL_NODES.filter((n) => n.panel !== 'side' && adapter.isVisible(n));
     const sideNodes = SKILL_NODES.filter((n) => n.panel === 'side');
@@ -4335,33 +4373,120 @@ export class HudController {
     const visibleSet = new Set(visibleNodes.map((n) => n.id));
     if (!allDisplayed.some((n) => n.id === this.selectedNodeId)) this.selectedNodeId = 'worker_root';
 
-    const clearSelectedHighlight = () => {
-      this.stNodesEl.querySelectorAll('.st-node.selected').forEach((n) => n.classList.remove('selected'));
-      this.stGeneralNodesEl.querySelectorAll('.st-node.selected').forEach((n) => n.classList.remove('selected'));
-    };
+    const layoutKey = `${this.mode}|${visibleNodes.map((n) => n.id).join(',')}|${sideNodes.map((n) => n.id).join(',')}`;
+    const canReuseDom = layoutKey === this.stBuiltKey && !animateEnter && this.stNodeMap.size === allDisplayed.length;
 
-    // Render General Colony Upgrades as matching glowing skill-tree cells (ячейки)!
-    this.stGeneralNodesEl.classList.toggle('st-entering', animateEnter);
-    sideNodes.forEach((node, idx) => {
+    const computeNodeVisual = (node: SkillNodeDef, isSide: boolean) => {
       const rank = adapter.getRank(node.id);
       const isMaxed = rank >= node.maxRank;
+      const secretLocked = isSide ? false : adapter.isSecretLocked(node);
+      const levelUnlocked = isSide ? true : adapter.isLevelUnlocked(node);
+      const excluded = isSide ? false : adapter.isExcluded(node);
       const canBuy = adapter.canBuy(node);
-      const colors = BRANCH_COLORS[node.branch];
       let stateClass = 'state-locked';
       if (isMaxed) stateClass = 'state-maxed';
+      else if (excluded) stateClass = 'state-locked state-excluded';
+      else if (secretLocked || !levelUnlocked) stateClass = 'state-locked state-level-locked';
       else if (canBuy) stateClass = 'state-available';
       else if (rank > 0) stateClass = 'state-owned';
 
-      const btn = document.createElement('button');
-      btn.className = `st-node st-general-node shape-${node.shape} ${stateClass}${this.selectedNodeId === node.id ? ' selected' : ''}${this.lastBoughtNodeId === node.id ? ' just-bought' : ''}`;
-      btn.style.setProperty('--node-color', colors.main);
-      btn.style.setProperty('--node-glow', colors.glow);
-      btn.style.setProperty('--node-bg', colors.bg);
-      btn.style.setProperty('--enter-delay', `${Math.min(200, idx * 28)}ms`);
-      btn.dataset.nodeId = node.id;
-      btn.title = loc(node.title, node.titleEn);
-      btn.innerHTML = `${renderSkillSvg(node.icon)}${node.maxRank > 1 ? `<span class="st-node-rank">${rank}/${node.maxRank}</span>` : ''}`;
+      const basePrefix = isSide ? `st-node st-general-node shape-${node.shape}` : `st-node shape-${node.shape}`;
+      const className = `${basePrefix} ${stateClass}${this.selectedNodeId === node.id ? ' selected' : ''}${this.lastBoughtNodeId === node.id ? ' just-bought' : ''}`;
+      const lockedBadge = !isSide && (secretLocked || !levelUnlocked) && rank === 0;
+      return { rank, secretLocked, lockedBadge, className };
+    };
 
+    const buildNodeInnerHtml = (node: SkillNodeDef, rank: number, secretLocked: boolean, lockedBadge: boolean) => {
+      const rankOrLock = lockedBadge
+        ? '<span class="st-node-lock">🔒</span>'
+        : node.maxRank > 1
+          ? `<span class="st-node-rank">${rank}/${node.maxRank}</span>`
+          : '';
+      const iconHtml = secretLocked
+        ? `<svg viewBox="0 0 28 28" fill="none"><text x="14" y="20" text-anchor="middle" fill="currentColor" font-size="18" font-weight="800" font-family="system-ui,sans-serif">?</text></svg>`
+        : renderSkillSvg(node.icon);
+      return `${iconHtml}${rankOrLock}`;
+    };
+
+    if (canReuseDom) {
+      // Zero-teardown fast in-place update (<0.3ms on mobile when buying skills or receiving SP!)
+      this.stNodesEl.classList.remove('st-entering');
+      this.stGeneralNodesEl.classList.remove('st-entering');
+      for (const link of this.stLinkLines) {
+        const bothOwned = adapter.getRank(link.nodeId) > 0 && adapter.getRank(link.reqId) > 0;
+        if (bothOwned !== link.owned) {
+          link.owned = bothOwned;
+          link.line.setAttribute('stroke', bothOwned ? link.branchColor : 'rgba(150, 185, 168, 0.25)');
+          link.line.setAttribute('stroke-width', bothOwned ? '3' : '2');
+          if (bothOwned) {
+            link.line.classList.add('st-link-flow');
+            link.line.removeAttribute('stroke-dasharray');
+          } else {
+            link.line.classList.remove('st-link-flow');
+            link.line.setAttribute('stroke-dasharray', '4 4');
+          }
+        }
+      }
+      for (const node of sideNodes) {
+        const entry = this.stNodeMap.get(node.id);
+        if (!entry) continue;
+        const v = computeNodeVisual(node, true);
+        if (entry.className !== v.className) {
+          entry.btn.className = v.className;
+          entry.className = v.className;
+        }
+        if (entry.rank !== v.rank) {
+          entry.rank = v.rank;
+          const badge = entry.btn.querySelector('.st-node-rank');
+          if (badge) badge.textContent = `${v.rank}/${node.maxRank}`;
+          else entry.btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, false);
+        }
+      }
+      for (const node of visibleNodes) {
+        const entry = this.stNodeMap.get(node.id);
+        if (!entry) continue;
+        const v = computeNodeVisual(node, false);
+        if (entry.className !== v.className) {
+          entry.btn.className = v.className;
+          entry.className = v.className;
+        }
+        if (entry.secretLocked !== v.secretLocked || entry.lockedBadge !== v.lockedBadge) {
+          entry.secretLocked = v.secretLocked;
+          entry.lockedBadge = v.lockedBadge;
+          entry.rank = v.rank;
+          entry.btn.innerHTML = buildNodeInnerHtml(node, v.rank, v.secretLocked, v.lockedBadge);
+        } else if (entry.rank !== v.rank) {
+          entry.rank = v.rank;
+          const badge = entry.btn.querySelector('.st-node-rank');
+          if (badge) badge.textContent = `${v.rank}/${node.maxRank}`;
+          else if (node.maxRank > 1) entry.btn.innerHTML = buildNodeInnerHtml(node, v.rank, v.secretLocked, v.lockedBadge);
+        }
+      }
+      const sel = SKILL_NODES.find((n) => n.id === this.selectedNodeId) || visibleNodes[0];
+      if (sel) this.updateInspector(sel);
+      return;
+    }
+
+    // Full build via DocumentFragments (single batched DOM paint on first open or new branch unlock!)
+    this.stBuiltKey = layoutKey;
+    this.stNodeMap.clear();
+    this.stLinkLines = [];
+    this.stNodesEl.classList.toggle('st-entering', animateEnter);
+    this.stGeneralNodesEl.classList.toggle('st-entering', animateEnter);
+    this.stNodesEl.innerHTML = '';
+    this.stLinksEl.innerHTML = '';
+    this.stGeneralNodesEl.innerHTML = '';
+
+    const clearSelectedHighlight = () => {
+      for (const entry of this.stNodeMap.values()) {
+        if (entry.btn.classList.contains('selected')) {
+          entry.btn.classList.remove('selected');
+          entry.className = entry.btn.className;
+        }
+      }
+    };
+
+    const bindNodeHandlers = (btn: HTMLButtonElement, node: SkillNodeDef) => {
       btn.addEventListener('pointerdown', (e) => {
         this.lastSkillPointerType = e.pointerType || 'mouse';
         if (e.pointerType === 'touch' || e.pointerType === 'pen') this.touchSkillMode = true;
@@ -4372,6 +4497,8 @@ export class HudController {
           this.updateInspector(node);
           clearSelectedHighlight();
           btn.classList.add('selected');
+          const entry = this.stNodeMap.get(node.id);
+          if (entry) entry.className = btn.className;
         }
       });
       btn.addEventListener('click', (e) => {
@@ -4382,9 +4509,12 @@ export class HudController {
           this.updateInspector(node);
           clearSelectedHighlight();
           btn.classList.add('selected');
+          const entry = this.stNodeMap.get(node.id);
+          if (entry) entry.className = btn.className;
           return;
         }
-        if (adapter.canBuy(node)) {
+        const liveAdapter = this.getSkillAdapter();
+        if (liveAdapter.canBuy(node)) {
           this.selectedNodeId = node.id;
           this.tryBuySkillNode(node.id);
         } else {
@@ -4392,14 +4522,37 @@ export class HudController {
           this.updateInspector(node);
           clearSelectedHighlight();
           btn.classList.add('selected');
+          const entry = this.stNodeMap.get(node.id);
+          if (entry) entry.className = btn.className;
         }
       });
-      this.stGeneralNodesEl.appendChild(btn);
-    });
+    };
 
+    // Render General Colony Upgrades as matching glowing skill-tree cells (ячейки)!
+    const genFrag = document.createDocumentFragment();
+    sideNodes.forEach((node, idx) => {
+      const colors = BRANCH_COLORS[node.branch];
+      const v = computeNodeVisual(node, true);
+      const btn = document.createElement('button');
+      btn.className = v.className;
+      btn.style.setProperty('--node-color', colors.main);
+      btn.style.setProperty('--node-glow', colors.glow);
+      btn.style.setProperty('--node-bg', colors.bg);
+      btn.style.setProperty('--enter-delay', `${Math.min(200, idx * 28)}ms`);
+      btn.dataset.nodeId = node.id;
+      btn.title = loc(node.title, node.titleEn);
+      btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, false);
+      bindNodeHandlers(btn, node);
+      this.stNodeMap.set(node.id, { btn, secretLocked: false, lockedBadge: false, rank: v.rank, className: v.className });
+      genFrag.appendChild(btn);
+    });
+    this.stGeneralNodesEl.appendChild(genFrag);
+
+    const linksFrag = document.createDocumentFragment();
     for (const node of visibleNodes) {
       const x1 = ORIGIN_X + node.gx * NODE_STEP;
       const y1 = ORIGIN_Y + node.gy * NODE_STEP;
+      const branchColor = BRANCH_COLORS[node.branch].main;
       for (const reqId of node.requires) {
         if (!visibleSet.has(reqId)) continue;
         const parent = SKILL_NODES.find((p) => p.id === reqId);
@@ -4412,31 +4565,22 @@ export class HudController {
         line.setAttribute('y1', String(y2));
         line.setAttribute('x2', String(x1));
         line.setAttribute('y2', String(y1));
-        line.setAttribute('stroke', bothOwned ? BRANCH_COLORS[node.branch].main : 'rgba(150, 185, 168, 0.25)');
+        line.setAttribute('stroke', bothOwned ? branchColor : 'rgba(150, 185, 168, 0.25)');
         line.setAttribute('stroke-width', bothOwned ? '3' : '2');
         if (bothOwned) line.classList.add('st-link-flow');
         else line.setAttribute('stroke-dasharray', '4 4');
-        this.stLinksEl.appendChild(line);
+        this.stLinkLines.push({ line, nodeId: node.id, reqId: parent.id, branchColor, owned: bothOwned });
+        linksFrag.appendChild(line);
       }
     }
+    this.stLinksEl.appendChild(linksFrag);
 
+    const nodesFrag = document.createDocumentFragment();
     visibleNodes.forEach((node, idx) => {
-      const rank = adapter.getRank(node.id);
-      const isMaxed = rank >= node.maxRank;
-      const secretLocked = adapter.isSecretLocked(node);
-      const levelUnlocked = adapter.isLevelUnlocked(node);
-      const excluded = adapter.isExcluded(node);
-      const canBuy = adapter.canBuy(node);
       const colors = BRANCH_COLORS[node.branch];
-      let stateClass = 'state-locked';
-      if (isMaxed) stateClass = 'state-maxed';
-      else if (excluded) stateClass = 'state-locked state-excluded';
-      else if (secretLocked || !levelUnlocked) stateClass = 'state-locked state-level-locked';
-      else if (canBuy) stateClass = 'state-available';
-      else if (rank > 0) stateClass = 'state-owned';
-
+      const v = computeNodeVisual(node, false);
       const el = document.createElement('button');
-      el.className = `st-node shape-${node.shape} ${stateClass}${this.selectedNodeId === node.id ? ' selected' : ''}${this.lastBoughtNodeId === node.id ? ' just-bought' : ''}`;
+      el.className = v.className;
       el.style.left = `${ORIGIN_X + node.gx * NODE_STEP}px`;
       el.style.top = `${ORIGIN_Y + node.gy * NODE_STEP}px`;
       el.style.setProperty('--node-color', colors.main);
@@ -4444,53 +4588,12 @@ export class HudController {
       el.style.setProperty('--node-bg', colors.bg);
       el.style.setProperty('--enter-delay', `${Math.min(240, idx * 22)}ms`);
       el.dataset.nodeId = node.id;
-      const rankOrLock = (secretLocked || !levelUnlocked) && rank === 0
-        ? '<span class="st-node-lock">🔒</span>'
-        : node.maxRank > 1
-          ? `<span class="st-node-rank">${rank}/${node.maxRank}</span>`
-          : '';
-      const iconHtml = secretLocked
-        ? `<svg viewBox="0 0 28 28" fill="none"><text x="14" y="20" text-anchor="middle" fill="currentColor" font-size="18" font-weight="800" font-family="system-ui,sans-serif">?</text></svg>`
-        : renderSkillSvg(node.icon);
-      el.innerHTML = `${iconHtml}${rankOrLock}`;
-
-      el.addEventListener('pointerdown', (e) => {
-        this.lastSkillPointerType = e.pointerType || 'mouse';
-        if (e.pointerType === 'touch' || e.pointerType === 'pen') this.touchSkillMode = true;
-      });
-
-      el.addEventListener('pointerenter', (e) => {
-        if (e.pointerType === 'mouse' && !this.isTouchSkillInteraction('mouse')) {
-          this.selectedNodeId = node.id;
-          this.updateInspector(node);
-          clearSelectedHighlight();
-          el.classList.add('selected');
-        }
-      });
-
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const pType = (e as PointerEvent).pointerType || this.lastSkillPointerType;
-        if (this.isTouchSkillInteraction(pType) || this.selectedNodeId !== node.id) {
-          this.selectedNodeId = node.id;
-          this.updateInspector(node);
-          clearSelectedHighlight();
-          el.classList.add('selected');
-          return;
-        }
-        if (adapter.canBuy(node)) {
-          this.selectedNodeId = node.id;
-          this.tryBuySkillNode(node.id);
-        } else {
-          this.selectedNodeId = node.id;
-          this.updateInspector(node);
-          clearSelectedHighlight();
-          el.classList.add('selected');
-        }
-      });
-
-      this.stNodesEl.appendChild(el);
+      el.innerHTML = buildNodeInnerHtml(node, v.rank, v.secretLocked, v.lockedBadge);
+      bindNodeHandlers(el, node);
+      this.stNodeMap.set(node.id, { btn: el, secretLocked: v.secretLocked, lockedBadge: v.lockedBadge, rank: v.rank, className: v.className });
+      nodesFrag.appendChild(el);
     });
+    this.stNodesEl.appendChild(nodesFrag);
 
     this.fitSkillTreeCanvas();
     const sel = SKILL_NODES.find((n) => n.id === this.selectedNodeId) || visibleNodes[0];
@@ -4564,6 +4667,7 @@ export class HudController {
      ========================================================= */
   private openModal(title: string) {
     this.closeAutoPopover();
+    if (this.mode === 'menu') this.menuBg.stop();
     this.modalTitleEl.textContent = title;
     this.modalBackdropEl.classList.remove('hidden');
   }
@@ -4573,6 +4677,14 @@ export class HudController {
     this.lobbyBrowserOpen = false;
     this.stopLobbyBrowserRefresh();
     this.modalBackdropEl.classList.add('hidden');
+    if (
+      this.mode === 'menu' &&
+      !this.mainMenuEl.classList.contains('hidden') &&
+      this.splashOverlayEl.classList.contains('hidden') &&
+      this.introOverlayEl.classList.contains('hidden')
+    ) {
+      this.menuBg.start();
+    }
   }
 
   openLevelsModal() {

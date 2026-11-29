@@ -20,9 +20,9 @@ export function isTouchPrimaryDevice(): boolean {
   return false;
 }
 
-/** Caps devicePixelRatio to 1 on mobile (cuts GPU fill-rate by 2.25x-9x while pixel-art stays razor-sharp) and 2 on desktop */
+/** Caps devicePixelRatio to 1 on mobile/touch (cuts GPU fill-rate by 2.25x-9x while pixel-art stays razor-sharp) and 2 on desktop */
 export function getOptimalDpr(): number {
   if (typeof window === 'undefined') return 1;
   const raw = window.devicePixelRatio || 1;
-  return isMobileDevice() ? 1 : Math.min(raw, 2);
+  return isTouchPrimaryDevice() ? 1 : Math.min(raw, 2);
 }

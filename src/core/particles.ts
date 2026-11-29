@@ -1,9 +1,9 @@
-import { isMobileDevice } from './device';
+import { isTouchPrimaryDevice } from './device';
 import { Particle } from './types';
 
 export class ParticleSystem {
   particles: Particle[] = [];
-  private readonly maxParticles = isMobileDevice() ? 70 : 320;
+  private readonly maxParticles = isTouchPrimaryDevice() ? 64 : 320;
   private overwriteCursor = 0;
 
   spawn(

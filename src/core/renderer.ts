@@ -1,5 +1,5 @@
 import { ANT_TYPES, OUTPOST_QUOTAS, QUEEN_AURA_RADIUS } from './ants';
-import { isMobileDevice } from './device';
+import { isTouchPrimaryDevice } from './device';
 import { AcidGlobule, Ant, AntSkinId, AntTypeId, CellType, PheromoneBeacon, QuantumRift, ScentPoint } from './types';
 import { World } from './world';
 import { ParticleSystem } from './particles';
@@ -707,7 +707,7 @@ export class WorldRenderer {
 
   private width = 0;
   private height = 0;
-  private mobile = isMobileDevice();
+  private mobile = isTouchPrimaryDevice();
   private lastWorldRef: World | null = null;
   private lastVisualVersion = -1;
   private lastRebuildMs = 0;
@@ -921,34 +921,40 @@ export class WorldRenderer {
   }
 
   resizeWorld(width: number, height: number) {
-    this.mobile = isMobileDevice();
+    this.mobile = isTouchPrimaryDevice();
+    const sameSize = this.width === width && this.height === height;
     this.width = width;
     this.height = height;
-    this.offscreen.width = width;
-    this.offscreen.height = height;
-    this.imgData = this.offCtx.createImageData(width, height);
-    this.imgData32 = new Uint32Array(this.imgData.data.buffer);
+    if (!sameSize) {
+      this.offscreen.width = width;
+      this.offscreen.height = height;
+      this.imgData = this.offCtx.createImageData(width, height);
+      this.imgData32 = new Uint32Array(this.imgData.data.buffer);
 
-    this.glowCanvas.width = width;
-    this.glowCanvas.height = height;
-    this.glowImgData = this.glowCtx.createImageData(width, height);
-    this.glowData32 = new Uint32Array(this.glowImgData.data.buffer);
+      this.glowCanvas.width = width;
+      this.glowCanvas.height = height;
+      this.glowImgData = this.glowCtx.createImageData(width, height);
+      this.glowData32 = new Uint32Array(this.glowImgData.data.buffer);
 
-    this.tileGridX = Math.ceil(width / this.tileBufSize);
-    this.tileHadGlow = new Uint8Array(this.tileGridX * Math.ceil(height / this.tileBufSize));
+      this.tileGridX = Math.ceil(width / this.tileBufSize);
+      this.tileHadGlow = new Uint8Array(this.tileGridX * Math.ceil(height / this.tileBufSize));
+
+      this.bloomW = Math.max(1, Math.ceil(width * 0.36));
+      this.bloomH = Math.max(1, Math.ceil(height * 0.36));
+      this.bloomCanvas.width = this.bloomW;
+      this.bloomCanvas.height = this.bloomH;
+
+      this.bloomWideW = Math.max(1, Math.ceil(width * 0.15));
+      this.bloomWideH = Math.max(1, Math.ceil(height * 0.15));
+      this.bloomWideCanvas.width = this.bloomWideW;
+      this.bloomWideCanvas.height = this.bloomWideH;
+    } else {
+      this.tileHadGlow.fill(0);
+    }
     this.bloomDirty = false;
     this.bloomDirtyMaxX = -1;
     this.bloomDirtyMaxY = -1;
-
-    this.bloomW = Math.max(1, Math.ceil(width * 0.36));
-    this.bloomH = Math.max(1, Math.ceil(height * 0.36));
-    this.bloomCanvas.width = this.bloomW;
-    this.bloomCanvas.height = this.bloomH;
-
-    this.bloomWideW = Math.max(1, Math.ceil(width * 0.15));
-    this.bloomWideH = Math.max(1, Math.ceil(height * 0.15));
-    this.bloomWideCanvas.width = this.bloomWideW;
-    this.bloomWideCanvas.height = this.bloomWideH;
+    this.lastWorldRef = null;
     this.lastVisualVersion = -1;
   }
 

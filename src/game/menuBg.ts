@@ -1,4 +1,4 @@
-import { getOptimalDpr, isMobileDevice } from '../core/device';
+import { getOptimalDpr, isTouchPrimaryDevice } from '../core/device';
 import { drawDetailedAnt, UNEXPLORED_BG_HEX } from '../core/renderer';
 import { AntSkinId, AntTypeId } from '../core/types';
 
@@ -53,7 +53,7 @@ export class MenuBackground {
   }
 
   private resize() {
-    this.mobile = isMobileDevice();
+    this.mobile = isTouchPrimaryDevice();
     const dpr = getOptimalDpr();
     this.viewW = Math.max(1, window.innerWidth);
     this.viewH = Math.max(1, window.innerHeight);
