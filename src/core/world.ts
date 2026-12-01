@@ -869,9 +869,14 @@ export class World {
     const isFirstMap = this.level.id === 'prism';
     const isMegaMap = this.level.id === 'dino-epoch' || this.level.id === 'alien-ark';
     let baseCrystals = isMegaMap ? Math.round(this.level.crystalCount * 0.7) : this.level.crystalCount;
-    // Balance: reduce total crystals by 10% on all maps except the first 3 (Maps 4-10)
+    // Balance: prior -10% on Maps 4-10, plus -10% on Map 2 and -20% on Maps 3-10 (Map 1 unchanged)
     if (lvlIdx >= 3) {
       baseCrystals = Math.max(12, Math.round(baseCrystals * 0.9));
+    }
+    if (lvlIdx === 1) {
+      baseCrystals = Math.max(12, Math.round(baseCrystals * 0.9));
+    } else if (lvlIdx >= 2) {
+      baseCrystals = Math.max(12, Math.round(baseCrystals * 0.8));
     }
     const targetCrystalCount = baseCrystals + (isFirstMap ? 4 : 0);
 
