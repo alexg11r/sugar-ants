@@ -168,12 +168,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Worker Evolution (Choose 1 of 2)',
     title: 'Эволюция: Титан-труженик',
     titleEn: 'Evolution: Titan Worker',
-    description: 'Эволюция Рабочих: +12% к скорости, +1 к урону, +1 к лимиту, чуть шире проход и 15% шанс изумрудного микро-импульса по соседним блокам. Блокирует «Муравья-наездника». (После сахара на 2-м ур.)',
-    descriptionEn: 'Worker evolution: +12% speed, +1 damage, +1 cap, slightly wider tunnel, and 15% emerald micro-pulse on nearby blocks. Locks Ant Rider. (After Level 2 Sugar)',
-    cost: 10,
+    description: 'Эволюция Рабочих: +12% к скорости, +1 к урону, +1 к лимиту, чуть шире проход и 15% шанс изумрудного микро-импульса по соседним блокам. Блокирует «Муравья-наездника». (После сахара на 1-м ур.)',
+    descriptionEn: 'Worker evolution: +12% speed, +1 damage, +1 cap, slightly wider tunnel, and 15% emerald micro-pulse on nearby blocks. Locks Ant Rider. (After Level 1 Sugar)',
+    cost: 15,
     maxRank: 1,
     requires: ['worker_cap'],
-    requiredLevelIndex: 1,
+    requiredLevelIndex: 0,
     exclusiveWith: 'worker_evo_rider'
   },
   {
@@ -226,8 +226,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'New Ant',
     title: 'Муравей-воин',
     titleEn: 'Warrior Ant',
-    description: 'Тяжёлый таран: идёт строго в выбранном направлении и крушит несколько блоков сразу.',
-    descriptionEn: 'Heavy battering ram: marches straight along your aimed line and smashes multiple blocks at once.',
+    description: 'Тяжёлый таран: идёт строго в выбранном направлении и крушит несколько блоков сразу. Разблокировка даёт +1 ♦ за каждый кристалл и 5-мин. бонус!',
+    descriptionEn: 'Heavy battering ram: marches straight along your aimed line and smashes multiple blocks at once. Unlocking grants +1 ♦ per crystal & 5-min bonus!',
     cost: 3,
     maxRank: 1,
     requires: ['worker_root']
@@ -273,16 +273,36 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'warrior',
     shape: 'square',
     icon: 'evo',
-    category: 'Эволюция Воина',
-    categoryEn: 'Warrior Evolution',
+    category: 'Эволюция Воина (Выбор 1 из 2)',
+    categoryEn: 'Warrior Evolution (Choose 1 of 2)',
     title: 'Эволюция: Расщепляющий таран',
     titleEn: 'Evolution: Wall-Splitter',
-    description: 'При первом столкновении с нерушимой стеной Воин выпускает в обе стороны вдоль неё 2 фланкеров (в 2 раза слабее Воина), огибающих и выгрызающих контур. Когда блоки вдоль стены кончаются, они отходят от стены, сохраняя силу. (Открывается после нахождения сахара на 3-м уровне)',
-    descriptionEn: 'On first collision with an indestructible wall, Warriors split off 2 opposite-direction flankers (2× weaker than a Warrior) that hug and carve the contour, detaching once wall blocks run out. (Unlocks after finding Sugar on Level 3)',
+    description: 'При первом столкновении с нерушимой стеной Воин выпускает в обе стороны вдоль неё 2 фланкеров (в 2 раза слабее Воина), огибающих и выгрызающих контур. Блокирует «Сейсмический молот». (После сахара на 3-м ур.)',
+    descriptionEn: 'On first collision with an indestructible wall, Warriors split off 2 opposite-direction flankers (2× weaker than a Warrior) that hug and carve the contour. Locks Seismic Hammer. (After Level 3 Sugar)',
     cost: 20,
     maxRank: 1,
     requires: ['warrior_cleave'],
-    requiredLevelIndex: 2
+    requiredLevelIndex: 2,
+    exclusiveWith: 'warrior_evo_seismic'
+  },
+  {
+    id: 'warrior_evo_seismic',
+    gx: -3,
+    gy: 2,
+    branch: 'warrior',
+    shape: 'square',
+    icon: 'cleave',
+    category: 'Эволюция Воина (Выбор 1 из 2)',
+    categoryEn: 'Warrior Evolution (Choose 1 of 2)',
+    title: 'Эволюция: Сейсмический молот',
+    titleEn: 'Evolution: Seismic Hammer',
+    description: 'Каждый 3-й удар Воина вызывает округлую сейсмическую ударную волну вокруг точки удара, нанося умеренный урон всем соседним блокам и паразитам в радиусе. Блокирует «Расщепляющий таран». (После сахара на 6-м ур.)',
+    descriptionEn: 'Every 3rd Warrior strike unleashes a circular seismic shockwave around the impact point, dealing moderate AoE damage to surrounding blocks and parasites. Locks Wall-Splitter. (After Level 6 Sugar)',
+    cost: 24,
+    maxRank: 1,
+    requires: ['warrior_spd'],
+    requiredLevelIndex: 5,
+    exclusiveWith: 'warrior_evo'
   },
   {
     id: 'warrior_cap',
@@ -349,8 +369,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'New Ant',
     title: 'Муравей-разведчик',
     titleEn: 'Scout Ant',
-    description: 'Стремительный рикошетчик! Быстро разведывает карту и наносит серии укусов при отскоках.',
-    descriptionEn: 'Lightning ricochet explorer! Rapidly maps tunnels and chips rock on every bounce.',
+    description: 'Стремительный рикошетчик! Быстро разведывает карту и наносит серии укусов при отскоках. Разблокировка даёт +1 ♦ за каждый кристалл и 5-мин. бонус!',
+    descriptionEn: 'Lightning ricochet explorer! Rapidly maps tunnels and chips rock on every bounce. Unlocking grants +1 ♦ per crystal & 5-min bonus!',
     cost: 2,
     maxRank: 1,
     requires: ['worker_spd', 'worker_dmg']
@@ -396,16 +416,36 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'scout',
     shape: 'square',
     icon: 'evo',
-    category: 'Эволюция Разведчика',
-    categoryEn: 'Scout Evolution',
+    category: 'Эволюция Разведчика (Выбор 1 из 2)',
+    categoryEn: 'Scout Evolution (Choose 1 of 2)',
     title: 'Эволюция: Кислотный залп',
     titleEn: 'Evolution: Acid Volley',
-    description: 'При столкновении с любым союзным муравьём (включая выводок Матки!) Разведчик выпускает 3–4 самонаводящихся кислотных брызга до ближайших стен породы или паразитов. (Открывается после нахождения сахара на 4-м уровне)',
-    descriptionEn: 'When colliding with any allied ant (including Queen brood!), Evolved Scouts fire 3–4 homing Acid Globules across open space onto nearby rock or parasites. (Unlocks after finding Sugar on Level 4)',
+    description: 'При столкновении с любым союзным муравьём (включая выводок Матки!) Разведчик выпускает 3–4 самонаводящихся кислотных брызга до ближайших стен породы или паразитов. Блокирует «Плазменный рикошет». (После сахара на 4-м ур.)',
+    descriptionEn: 'When colliding with any allied ant (including Queen brood!), Evolved Scouts fire 3–4 homing Acid Globules across open space onto nearby rock or parasites. Locks Plasma Ricochet. (After Level 4 Sugar)',
     cost: 20,
     maxRank: 1,
     requires: ['scout_poison'],
-    requiredLevelIndex: 3
+    requiredLevelIndex: 3,
+    exclusiveWith: 'scout_evo_plasma'
+  },
+  {
+    id: 'scout_evo_plasma',
+    gx: 3,
+    gy: 3,
+    branch: 'scout',
+    shape: 'square',
+    icon: 'bounce',
+    category: 'Эволюция Разведчика (Выбор 1 из 2)',
+    categoryEn: 'Scout Evolution (Choose 1 of 2)',
+    title: 'Эволюция: Плазменный рикошет',
+    titleEn: 'Evolution: Plasma Ricochet',
+    description: 'Каждый отскок от стены даёт заряд плазмы (до 6 стаков на 3.5 сек): +35% к урону за заряд! Каждый 3-й отскок подряд пробивает стену насквозь плазменным лучом (4 пикс.) с ожогом породы и паразитов. Блокирует «Кислотный залп». (После сахара на 7-м ур.)',
+    descriptionEn: 'Each wall bounce grants a Plasma stack (up to 6 stacks for 3.5s): +35% damage per stack! Every 3rd consecutive bounce fires a piercing 4 px Plasma Beam straight into the wall, scorching rock and parasites. Locks Acid Volley. (After Level 7 Sugar)',
+    cost: 24,
+    maxRank: 1,
+    requires: ['scout_cap'],
+    requiredLevelIndex: 6,
+    exclusiveWith: 'scout_evo'
   },
   {
     id: 'scout_dmg',
@@ -489,9 +529,9 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'New Ant',
     title: 'Матка',
     titleEn: 'Queen Ant',
-    description: 'Неспешно ползёт, выпускает выводок и усиливает всех союзных муравьёв в малом радиусе вокруг себя (+35% скорости, +1 урон).',
-    descriptionEn: 'Slowly marches, spawns brood, and buffs all nearby allied ants in a small aura (+35% speed, +1 damage).',
-    cost: 5,
+    description: 'Неспешно ползёт, выпускает выводок и усиливает всех союзных муравьёв в малом радиусе вокруг себя (+35% скорости, +1 урон). Разблокировка даёт +1 ♦ за каждый кристалл и 5-мин. бонус!',
+    descriptionEn: 'Slowly marches, spawns brood, and buffs all nearby allied ants in a small aura (+35% speed, +1 damage). Unlocking grants +1 ♦ per crystal & 5-min bonus!',
+    cost: 7,
     maxRank: 1,
     requires: ['worker_dmg', 'scout_unlock']
   },
@@ -575,8 +615,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Queen Evolution (Choose 1 of 2)',
     title: 'Эволюция: Императрица роя',
     titleEn: 'Evolution: Swarm Empress',
-    description: 'Удваивает радиус ауры Матки (×2) и даёт 10% шанс породить крупного взрывного жучка (радиус взрыва ×1.5!), разносящего породу при столкновении. Блокирует вторую мутацию Матки. (После сахара на 5-м ур.)',
-    descriptionEn: 'Doubles Queen aura radius (×2) and grants a 10% chance to hatch a heavy Exploding Beetle (1.5× blast radius!) that shatters rock on impact. Locks the other Queen evolution. (After Level 5 Sugar)',
+    description: 'Удваивает радиус ауры Матки (×2) и превращает её в обжигающую ауру, которая медленно выжигает породу и паразитов вокруг Матки (вместо усиления союзников), а также даёт 10% шанс породить взрывного жучка (радиус взрыва ×1.5!). Блокирует «Матриарха-титана». (После сахара на 5-м ур.)',
+    descriptionEn: 'Doubles Queen aura radius (×2) and turns it into a Scorching Aura that slowly burns rock blocks and parasites around the Queen (instead of buffing allies), plus grants a 10% chance to hatch an Exploding Beetle (1.5× blast radius!). Locks Brood Matriarch. (After Level 5 Sugar)',
     cost: 31,
     maxRank: 1,
     requires: ['queen_brood_life'],
@@ -799,27 +839,9 @@ export const SKILL_NODES: SkillNodeDef[] = [
     requires: []
   },
   {
-    id: 'colony_crystal',
-    gx: -10,
-    gy: 2,
-    branch: 'colony',
-    shape: 'circle',
-    icon: 'crystal',
-    panel: 'side',
-    category: 'Общие улучшения',
-    categoryEn: 'General Upgrades',
-    title: 'Чистый кристалл',
-    titleEn: 'Pure Crystal',
-    description: '+1 дополнительное очко навыков с каждого найденного кристалла.',
-    descriptionEn: '+1 extra Skill Point from every broken crystal.',
-    cost: 8,
-    maxRank: 2,
-    requires: []
-  },
-  {
     id: 'all_vision',
     gx: -10,
-    gy: 3,
+    gy: 2,
     branch: 'colony',
     shape: 'circle',
     icon: 'radar',
@@ -837,7 +859,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
   {
     id: 'all_beacon',
     gx: -10,
-    gy: 4,
+    gy: 3,
     branch: 'colony',
     shape: 'square',
     icon: 'beacon',
@@ -855,7 +877,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
   {
     id: 'colony_synergy',
     gx: -10,
-    gy: 5,
+    gy: 4,
     branch: 'colony',
     shape: 'circle',
     icon: 'swarm',
@@ -874,7 +896,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
   {
     id: 'colony_express',
     gx: -10,
-    gy: 6,
+    gy: 5,
     branch: 'colony',
     shape: 'square',
     icon: 'speed',
@@ -893,7 +915,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
   {
     id: 'colony_quantum_cap',
     gx: -10,
-    gy: 7,
+    gy: 6,
     branch: 'colony',
     shape: 'circle',
     icon: 'phase',
@@ -943,14 +965,15 @@ export interface ColonyStats {
   compassCooldownSec: number;
   compassDuration: number;
   worker: { speedMult: number; dmgBonus: number; dmgMult?: number; lifeMult: number; maxActive: number; evolved: boolean; riderEvolved?: boolean; mastery?: boolean };
-  warrior: { speedMult: number; dmgBonus: number; dmgMult?: number; radiusBonus: number; maxActive: number; evolved: boolean; mastery?: boolean };
-  scout: { speedMult: number; dmgBonus: number; dmgMult?: number; lifeMult: number; maxActive: number; poisonRank: number; evolved: boolean; mastery?: boolean };
+  warrior: { speedMult: number; dmgBonus: number; dmgMult?: number; radiusBonus: number; maxActive: number; evolved: boolean; seismicEvolved?: boolean; mastery?: boolean };
+  scout: { speedMult: number; dmgBonus: number; dmgMult?: number; lifeMult: number; maxActive: number; poisonRank: number; evolved: boolean; plasmaEvolved?: boolean; mastery?: boolean };
   queen: {
     spawnRateMult: number;
     broodDmgBonus: number;
     broodLifeMult: number;
     maxActive: number;
     evolved: boolean;
+    burnAura?: boolean;
     matriarchEvolved?: boolean;
     mastery?: boolean;
     auraSpeedMult?: number;
@@ -1003,7 +1026,8 @@ function createDefaultSettings(): GameSettings {
     displayMode: 'fullscreen',
     resolution: 'auto',
     selectedSkin: 'classic',
-    parasitesEnabled: true
+    parasitesEnabled: true,
+    uiScale: 1
   };
 }
 
@@ -1054,6 +1078,7 @@ function createDefaultSave(): SaveState {
     completedLevels: [],
     mutationClaimedLevels: [],
     mutations: [],
+    pendingMutationPicks: 0,
     artifacts: [],
     achievements: [],
     sugarCurrency: 0,
@@ -1071,6 +1096,56 @@ function createDefaultSave(): SaveState {
   };
 }
 
+const SAVE_CODE_PREFIX = 'SA1-';
+
+function fnv1a32Hex(str: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function encodeBase64UrlUtf8(json: string): string {
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64UrlUtf8(b64url: string): string {
+  const padLen = (4 - (b64url.length % 4)) % 4;
+  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export type SaveImportResult =
+  | {
+      ok: true;
+      summary: {
+        maps: number;
+        achievements: number;
+        mutations: number;
+        pendingMutations: number;
+        artifacts: number;
+        blessingPoints: number;
+        unlockedBlessings: number;
+        currency: number;
+      };
+    }
+  | {
+      ok: false;
+      reason: 'empty' | 'format' | 'checksum' | 'data';
+    };
+
 export class SkillTreeManager {
   state: SaveState;
   onAchievementUnlocked: ((ach: AchievementDef) => void) | null = null;
@@ -1082,144 +1157,231 @@ export class SkillTreeManager {
     setLang(this.state.settings.language);
   }
 
+  private parseAndMigrate(parsed: Partial<SaveState>): SaveState {
+    const def = createDefaultSave();
+    const ranks = { ...def.nodeRanks, ...(parsed.nodeRanks || {}) };
+    ranks.worker_root = 1;
+
+    const parsedSettings = (parsed.settings || {}) as Partial<GameSettings>;
+    const legacyVol = typeof parsedSettings.volume === 'number' ? parsedSettings.volume : undefined;
+    const rawMode = parsedSettings.autoSummonMode;
+    const autoSummonMode: AutoSummonMode =
+      rawMode === 'beacon' || rawMode === 'nest' || rawMode === 'smart' ? rawMode : 'smart';
+    const rawDisplay = parsedSettings.displayMode;
+    const displayMode: DisplayMode = rawDisplay === 'windowed' ? 'windowed' : 'fullscreen';
+    const validRes: ResolutionId[] = ['auto', '1280x720', '1366x768', '1600x900', '1920x1080', '2560x1440'];
+    const resolution: ResolutionId =
+      typeof parsedSettings.resolution === 'string' && validRes.includes(parsedSettings.resolution as ResolutionId)
+        ? (parsedSettings.resolution as ResolutionId)
+        : 'auto';
+    const validSkins: AntSkinId[] = ['classic', 'cyber', 'royal', 'alien', 'cosmic'];
+    const unlockedSkins: AntSkinId[] = Array.isArray(parsed.unlockedSkins)
+      ? Array.from(new Set(['classic', ...parsed.unlockedSkins.filter((sk): sk is AntSkinId => validSkins.includes(sk as AntSkinId))]))
+      : ['classic'];
+    const rawSkin = parsedSettings.selectedSkin;
+    const selectedSkin: AntSkinId =
+      typeof rawSkin === 'string' && unlockedSkins.includes(rawSkin as AntSkinId) ? (rawSkin as AntSkinId) : 'classic';
+
+    const settings: GameSettings = {
+      ...createDefaultSettings(),
+      ...parsedSettings,
+      language: parsedSettings.language === 'en' ? 'en' : 'ru',
+      musicVolume:
+        typeof parsedSettings.musicVolume === 'number'
+          ? parsedSettings.musicVolume
+          : (legacyVol ?? 0.65),
+      sfxVolume:
+        typeof parsedSettings.sfxVolume === 'number'
+          ? parsedSettings.sfxVolume
+          : (legacyVol ?? 0.75),
+      autoSummonMode,
+      autoSummonTypes: {
+        ...createDefaultAutoSummonTypes(),
+        ...(parsedSettings.autoSummonTypes || {})
+      },
+      displayMode,
+      resolution,
+      selectedSkin,
+      parasitesEnabled: parsedSettings.parasitesEnabled !== false,
+      uiScale:
+        typeof parsedSettings.uiScale === 'number' && Number.isFinite(parsedSettings.uiScale)
+          ? Math.max(0.85, Math.min(1.2, Math.round(parsedSettings.uiScale * 20) / 20))
+          : 1
+    };
+
+    const completedLevels = Array.isArray(parsed.completedLevels) ? parsed.completedLevels.filter((x) => typeof x === 'string') : [];
+    const sugarCurrencyLevels = Array.isArray(parsed.sugarCurrencyLevels) ? [...parsed.sugarCurrencyLevels] : [];
+    const sugarCurrencyClaims = Array.isArray(parsed.sugarCurrencyClaims) ? [...parsed.sugarCurrencyClaims] : [];
+    let sugarCurrency = typeof parsed.sugarCurrency === 'number' && Number.isFinite(parsed.sugarCurrency) ? Math.max(0, Math.floor(parsed.sugarCurrency)) : 0;
+    // Seamless migration: grant +1 Sugar Currency for any previously completed levels not yet credited!
+    for (const lvlId of completedLevels) {
+      if (!sugarCurrencyLevels.includes(lvlId)) {
+        sugarCurrencyLevels.push(lvlId);
+        sugarCurrency += 1;
+      }
+    }
+    const records: Record<string, LevelRecord> = {};
+    if (parsed.records && typeof parsed.records === 'object') {
+      for (const [k, v] of Object.entries(parsed.records)) {
+        records[k] = { ...createEmptyRecord(), ...(v || {}) };
+      }
+    }
+    // Migrate existing completed levels into Gallery records cleanly!
+    for (const lvlId of completedLevels) {
+      if (!records[lvlId]) records[lvlId] = createEmptyRecord();
+      records[lvlId].sugarFound = true;
+      if (!records[lvlId].discoveredAt) records[lvlId].discoveredAt = Date.now();
+    }
+    // Seamless migration for 100%-clear Blessings: grant +1 Blessing for any already-100%-cleared map!
+    const blessingClaimedLevels = Array.isArray(parsed.blessingClaimedLevels) ? [...parsed.blessingClaimedLevels] : [];
+    const rawUnlockedBlessings = Array.isArray(parsed.unlockedBlessings) ? (parsed.unlockedBlessings as string[]) : [];
+    let blessingPoints =
+      typeof parsed.blessingPoints === 'number' && Number.isFinite(parsed.blessingPoints)
+        ? Math.max(0, Math.floor(parsed.blessingPoints))
+        : 0;
+    // Migrate removed Auto-Beacon blessing cleanly by refunding +1 Blessing Point!
+    const unlockedBlessings: BlessingId[] = [];
+    for (const bid of rawUnlockedBlessings) {
+      if (bid === 'blessing_auto_beacon') {
+        blessingPoints += 1;
+      } else {
+        unlockedBlessings.push(bid as BlessingId);
+      }
+    }
+    for (const [lvlId, rec] of Object.entries(records)) {
+      if (rec.cleared100 && !blessingClaimedLevels.includes(lvlId)) {
+        blessingClaimedLevels.push(lvlId);
+        blessingPoints += 1;
+      }
+    }
+
+    const parsedCareer = (parsed.career || {}) as Partial<CareerStats>;
+    const career: CareerStats = {
+      ...createDefaultCareer(),
+      ...parsedCareer,
+      sugarsFound:
+        typeof parsedCareer.sugarsFound === 'number'
+          ? parsedCareer.sugarsFound
+          : completedLevels.length,
+      antSpawnsByType: {
+        ...createDefaultAntSpawns(),
+        ...(parsedCareer.antSpawnsByType || {})
+      }
+    };
+
+    return {
+      skillPoints: typeof parsed.skillPoints === 'number' && Number.isFinite(parsed.skillPoints) ? Math.max(0, Math.floor(parsed.skillPoints)) : 0,
+      nodeRanks: ranks,
+      completedLevels,
+      mutationClaimedLevels: Array.isArray(parsed.mutationClaimedLevels)
+        ? parsed.mutationClaimedLevels
+        : [],
+      mutations: Array.isArray(parsed.mutations) ? (parsed.mutations as MutationId[]) : [],
+      pendingMutationPicks:
+        typeof parsed.pendingMutationPicks === 'number' && Number.isFinite(parsed.pendingMutationPicks)
+          ? Math.max(0, Math.min(16, Math.floor(parsed.pendingMutationPicks)))
+          : 0,
+      artifacts: Array.isArray(parsed.artifacts) ? (parsed.artifacts as string[]) : [],
+      achievements: Array.isArray(parsed.achievements) ? (parsed.achievements as string[]) : [],
+      sugarCurrency,
+      sugarCurrencyLevels,
+      sugarCurrencyClaims,
+      blessingPoints,
+      blessingClaimedLevels,
+      unlockedBlessings,
+      unlockedSkins,
+      secretAntUnlocked: Boolean(parsed.secretAntUnlocked),
+      career,
+      records,
+      currentLevelId: typeof parsed.currentLevelId === 'string' ? parsed.currentLevelId : def.currentLevelId,
+      settings
+    };
+  }
+
   private load(): SaveState {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createDefaultSave();
       const parsed = JSON.parse(raw) as Partial<SaveState>;
-      const def = createDefaultSave();
-      const ranks = { ...def.nodeRanks, ...(parsed.nodeRanks || {}) };
-      ranks.worker_root = 1;
-
-      const parsedSettings = (parsed.settings || {}) as Partial<GameSettings>;
-      const legacyVol = typeof parsedSettings.volume === 'number' ? parsedSettings.volume : undefined;
-      const rawMode = parsedSettings.autoSummonMode;
-      const autoSummonMode: AutoSummonMode =
-        rawMode === 'beacon' || rawMode === 'nest' || rawMode === 'smart' ? rawMode : 'smart';
-      const rawDisplay = parsedSettings.displayMode;
-      const displayMode: DisplayMode = rawDisplay === 'windowed' ? 'windowed' : 'fullscreen';
-      const validRes: ResolutionId[] = ['auto', '1280x720', '1366x768', '1600x900', '1920x1080', '2560x1440'];
-      const resolution: ResolutionId =
-        typeof parsedSettings.resolution === 'string' && validRes.includes(parsedSettings.resolution as ResolutionId)
-          ? (parsedSettings.resolution as ResolutionId)
-          : 'auto';
-      const validSkins: AntSkinId[] = ['classic', 'cyber', 'royal', 'alien', 'cosmic'];
-      const unlockedSkins: AntSkinId[] = Array.isArray(parsed.unlockedSkins)
-        ? Array.from(new Set(['classic', ...parsed.unlockedSkins.filter((sk): sk is AntSkinId => validSkins.includes(sk as AntSkinId))]))
-        : ['classic'];
-      const rawSkin = parsedSettings.selectedSkin;
-      const selectedSkin: AntSkinId =
-        typeof rawSkin === 'string' && unlockedSkins.includes(rawSkin as AntSkinId) ? (rawSkin as AntSkinId) : 'classic';
-
-      const settings: GameSettings = {
-        ...createDefaultSettings(),
-        ...parsedSettings,
-        language: parsedSettings.language === 'en' ? 'en' : 'ru',
-        musicVolume:
-          typeof parsedSettings.musicVolume === 'number'
-            ? parsedSettings.musicVolume
-            : (legacyVol ?? 0.65),
-        sfxVolume:
-          typeof parsedSettings.sfxVolume === 'number'
-            ? parsedSettings.sfxVolume
-            : (legacyVol ?? 0.75),
-        autoSummonMode,
-        autoSummonTypes: {
-          ...createDefaultAutoSummonTypes(),
-          ...(parsedSettings.autoSummonTypes || {})
-        },
-        displayMode,
-        resolution,
-        selectedSkin,
-        parasitesEnabled: parsedSettings.parasitesEnabled !== false
-      };
-
-      const completedLevels = Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [];
-      const sugarCurrencyLevels = Array.isArray(parsed.sugarCurrencyLevels) ? [...parsed.sugarCurrencyLevels] : [];
-      const sugarCurrencyClaims = Array.isArray(parsed.sugarCurrencyClaims) ? [...parsed.sugarCurrencyClaims] : [];
-      let sugarCurrency = typeof parsed.sugarCurrency === 'number' && Number.isFinite(parsed.sugarCurrency) ? Math.max(0, Math.floor(parsed.sugarCurrency)) : 0;
-      // Seamless migration: grant +1 Sugar Currency for any previously completed levels not yet credited!
-      for (const lvlId of completedLevels) {
-        if (!sugarCurrencyLevels.includes(lvlId)) {
-          sugarCurrencyLevels.push(lvlId);
-          sugarCurrency += 1;
-        }
-      }
-      const records: Record<string, LevelRecord> = {};
-      if (parsed.records && typeof parsed.records === 'object') {
-        for (const [k, v] of Object.entries(parsed.records)) {
-          records[k] = { ...createEmptyRecord(), ...(v || {}) };
-        }
-      }
-      // Migrate existing completed levels into Gallery records cleanly!
-      for (const lvlId of completedLevels) {
-        if (!records[lvlId]) records[lvlId] = createEmptyRecord();
-        records[lvlId].sugarFound = true;
-        if (!records[lvlId].discoveredAt) records[lvlId].discoveredAt = Date.now();
-      }
-      // Seamless migration for 100%-clear Blessings: grant +1 Blessing for any already-100%-cleared map!
-      const blessingClaimedLevels = Array.isArray(parsed.blessingClaimedLevels) ? [...parsed.blessingClaimedLevels] : [];
-      const rawUnlockedBlessings = Array.isArray(parsed.unlockedBlessings) ? (parsed.unlockedBlessings as string[]) : [];
-      let blessingPoints =
-        typeof parsed.blessingPoints === 'number' && Number.isFinite(parsed.blessingPoints)
-          ? Math.max(0, Math.floor(parsed.blessingPoints))
-          : 0;
-      // Migrate removed Auto-Beacon blessing cleanly by refunding +1 Blessing Point!
-      const unlockedBlessings: BlessingId[] = [];
-      for (const bid of rawUnlockedBlessings) {
-        if (bid === 'blessing_auto_beacon') {
-          blessingPoints += 1;
-        } else {
-          unlockedBlessings.push(bid as BlessingId);
-        }
-      }
-      for (const [lvlId, rec] of Object.entries(records)) {
-        if (rec.cleared100 && !blessingClaimedLevels.includes(lvlId)) {
-          blessingClaimedLevels.push(lvlId);
-          blessingPoints += 1;
-        }
-      }
-
-      const parsedCareer = (parsed.career || {}) as Partial<CareerStats>;
-      const career: CareerStats = {
-        ...createDefaultCareer(),
-        ...parsedCareer,
-        sugarsFound:
-          typeof parsedCareer.sugarsFound === 'number'
-            ? parsedCareer.sugarsFound
-            : completedLevels.length,
-        antSpawnsByType: {
-          ...createDefaultAntSpawns(),
-          ...(parsedCareer.antSpawnsByType || {})
-        }
-      };
-
-      return {
-        skillPoints: typeof parsed.skillPoints === 'number' ? parsed.skillPoints : 0,
-        nodeRanks: ranks,
-        completedLevels,
-        mutationClaimedLevels: Array.isArray(parsed.mutationClaimedLevels)
-          ? parsed.mutationClaimedLevels
-          : [],
-        mutations: Array.isArray(parsed.mutations) ? (parsed.mutations as MutationId[]) : [],
-        artifacts: Array.isArray(parsed.artifacts) ? (parsed.artifacts as string[]) : [],
-        achievements: Array.isArray(parsed.achievements) ? (parsed.achievements as string[]) : [],
-        sugarCurrency,
-        sugarCurrencyLevels,
-        sugarCurrencyClaims,
-        blessingPoints,
-        blessingClaimedLevels,
-        unlockedBlessings,
-        unlockedSkins,
-        secretAntUnlocked: Boolean(parsed.secretAntUnlocked),
-        career,
-        records,
-        currentLevelId: typeof parsed.currentLevelId === 'string' ? parsed.currentLevelId : def.currentLevelId,
-        settings
-      };
+      return this.parseAndMigrate(parsed);
     } catch {
       return createDefaultSave();
     }
+  }
+
+  /** Exports a compact, checksum-protected Player Save Code (SA1-...) to transfer all progress & achievements across versions/devices! */
+  exportSaveCode(): string {
+    this.flushPendingSave();
+    const payload = JSON.stringify({
+      v: 1,
+      state: this.state
+    });
+    const encoded = encodeBase64UrlUtf8(payload);
+    const check = fnv1a32Hex(encoded);
+    return `${SAVE_CODE_PREFIX}${encoded}-${check}`;
+  }
+
+  /** Validates and imports a Player Save Code (SA1-...), preserving this device's display/language/UI scale settings while transferring ALL progress! */
+  importSaveCode(rawCode: string): SaveImportResult {
+    const cleaned = (rawCode || '').replace(/\s+/g, '');
+    if (!cleaned) return { ok: false, reason: 'empty' };
+    if (!cleaned.startsWith(SAVE_CODE_PREFIX)) return { ok: false, reason: 'format' };
+    const body = cleaned.slice(SAVE_CODE_PREFIX.length);
+    const lastDash = body.lastIndexOf('-');
+    if (lastDash <= 0) return { ok: false, reason: 'format' };
+    const encoded = body.slice(0, lastDash);
+    const check = body.slice(lastDash + 1).toLowerCase();
+    if (check.length !== 8 || !/^[0-9a-f]{8}$/.test(check)) return { ok: false, reason: 'format' };
+    if (fnv1a32Hex(encoded) !== check) return { ok: false, reason: 'checksum' };
+
+    try {
+      const json = decodeBase64UrlUtf8(encoded);
+      const parsedWrapper = JSON.parse(json) as { v?: number; state?: Partial<SaveState> };
+      const rawState = parsedWrapper && parsedWrapper.state && typeof parsedWrapper.state === 'object'
+        ? parsedWrapper.state
+        : (parsedWrapper as unknown as Partial<SaveState>);
+      if (!rawState || typeof rawState !== 'object') return { ok: false, reason: 'data' };
+
+      const prevLocal = this.state.settings;
+      const migrated = this.parseAndMigrate(rawState);
+      // Keep the destination device's local language, display mode, resolution & UI scale, while adopting imported skin & audio!
+      migrated.settings.language = prevLocal.language;
+      migrated.settings.displayMode = prevLocal.displayMode;
+      migrated.settings.resolution = prevLocal.resolution;
+      migrated.settings.uiScale = prevLocal.uiScale;
+      if (!this.isLevelUnlockedForState(migrated, migrated.currentLevelId)) {
+        migrated.currentLevelId = LEVELS[0].id;
+      }
+
+      this.state = migrated;
+      this.saveThrottleDirty = false;
+      this.save();
+
+      return {
+        ok: true,
+        summary: {
+          maps: migrated.completedLevels.length,
+          achievements: migrated.achievements.length,
+          mutations: migrated.mutations.length,
+          pendingMutations: migrated.pendingMutationPicks || 0,
+          artifacts: migrated.artifacts.length,
+          blessingPoints: migrated.blessingPoints,
+          unlockedBlessings: migrated.unlockedBlessings.length,
+          currency: migrated.sugarCurrency
+        }
+      };
+    } catch {
+      return { ok: false, reason: 'data' };
+    }
+  }
+
+  private isLevelUnlockedForState(st: SaveState, levelId: string): boolean {
+    const idx = LEVELS.findIndex((l) => l.id === levelId);
+    if (idx < 0) return false;
+    if (isDemoVersion && idx >= DEMO_MAX_LEVELS) return false;
+    if (idx === 0) return true;
+    const prevLevel = LEVELS[idx - 1];
+    return st.completedLevels.includes(prevLevel.id);
   }
 
   save() {
@@ -1374,14 +1536,14 @@ export class SkillTreeManager {
     return true;
   }
 
-  /** Permanent +1% DAMAGE to ALL ants for each unlocked achievement (replaces speed bonus for smoother late-game FPS!) */
+  /** Permanent +1% DAMAGE to ALL ants for each unlocked achievement */
   getAchievementDmgMult(): number {
     return 1 + this.state.achievements.length * 0.01;
   }
 
-  /** Deprecated alias kept returning 1.0 for multiplayer/compat callers */
+  /** Permanent +1% SPEED to ALL ants for each unlocked achievement */
   getAchievementSpeedMult(): number {
-    return 1.0;
+    return 1 + this.state.achievements.length * 0.01;
   }
 
   /** Explicitly unlock a trigger-based achievement (compass, zoom_macro, visit_telegram, credits_ant_click, etc.) */
@@ -1495,6 +1657,17 @@ export class SkillTreeManager {
     this.evaluateAchievements();
   }
 
+  /** Claims one unspent mutation pick chosen manually by the player (e.g. from Save Transfer codes!) */
+  claimPendingMutation(id: MutationId): boolean {
+    const pending = this.state.pendingMutationPicks || 0;
+    if (pending <= 0 || this.state.mutations.includes(id)) return false;
+    this.state.mutations.push(id);
+    this.state.pendingMutationPicks = Math.max(0, pending - 1);
+    this.save();
+    this.evaluateAchievements();
+    return true;
+  }
+
   hasClaimedMutationForLevel(levelId: string): boolean {
     // Fix 7/9 mutation bug: if legacy saves marked more levels claimed than actual mutations owned, allow claiming!
     if (
@@ -1556,7 +1729,15 @@ export class SkillTreeManager {
   }
 
   isNodeLevelUnlocked(node: SkillNodeDef): boolean {
-    if (isDemoVersion && (node.id === 'queen_evo' || node.id === 'queen_evo_matriarch')) return false;
+    if (
+      isDemoVersion &&
+      (node.id === 'queen_evo' ||
+        node.id === 'queen_evo_matriarch' ||
+        node.id === 'warrior_evo_seismic' ||
+        node.id === 'scout_evo_plasma')
+    ) {
+      return false;
+    }
     if (this.isNodeSecretLocked(node)) return false;
     if (node.requiredLevelIndex === undefined) return true;
     const reqLvl = LEVELS[node.requiredLevelIndex];
@@ -1634,6 +1815,7 @@ export class SkillTreeManager {
     const echoMult = this.hasMutation('colony_echo') ? 1.3 : 1.0;
     const metabMult = this.hasMutation('fast_metabolism') ? 1.18 : 1.0;
     const achDmgMult = this.getAchievementDmgMult();
+    const achSpeedMult = this.getAchievementSpeedMult();
     const acidBonus = this.hasMutation('acid_jaws') ? 1 : 0;
     const twinBonus = this.hasMutation('twin_workers') ? 2 : 0;
     const hasCompassMut = this.hasMutation('compass_cd');
@@ -1641,12 +1823,19 @@ export class SkillTreeManager {
     const workerRider = r('worker_evo_rider') > 0;
     const workerMastery = r('worker_mastery') > 0;
     const warriorEvo = r('warrior_evo') > 0;
+    const warriorSeismic = r('warrior_evo_seismic') > 0;
     const warriorMastery = r('warrior_mastery') > 0;
     const scoutEvo = r('scout_evo') > 0;
+    const scoutPlasma = r('scout_evo_plasma') > 0;
     const scoutMastery = r('scout_mastery') > 0;
     const queenEvo = r('queen_evo') > 0;
     const queenMatriarch = r('queen_evo_matriarch') > 0;
     const queenMastery = r('queen_mastery') > 0;
+    const crystalUnlockBonus =
+      (r('warrior_unlock') > 0 ? 1 : 0) +
+      (r('scout_unlock') > 0 ? 1 : 0) +
+      (r('queen_unlock') > 0 ? 1 : 0) +
+      (this.state.secretAntUnlocked ? 1 : 0);
     const queenBeetleAmp = r('queen_evo_beetle_amp');
     const queenAuraAmp = r('queen_evo_aura_amp');
     const phantomEvoSparks = r('phantom_evo') > 0;
@@ -1661,7 +1850,7 @@ export class SkillTreeManager {
     const boostCap = (base: number) =>
       qCapRank > 0 ? Math.max(base + qCapRank, Math.round(base * (1 + qCapRank * 0.10))) : base;
     const allMapsMasterDmg = this.state.completedLevels.length >= LEVELS.length ? 1.1 : 1.0;
-    const finalGlobalSpeed = metabMult;
+    const finalGlobalSpeed = metabMult * achSpeedMult;
     const finalGlobalDmgMult = achDmgMult * allMapsMasterDmg;
 
     // Permanent ant buffs granted by each discovered Secret Artifact (damage/utility instead of speed, keeping tunnel speed!)
@@ -1707,7 +1896,7 @@ export class SkillTreeManager {
       sporeChainBlessing: this.hasBlessing('blessing_spore_chain'),
       magneticCrystalBlessing: this.hasBlessing('blessing_magnetic_sp'),
       titanJawsBlessing: this.hasBlessing('blessing_titan_jaws'),
-      crystalBonus: r('colony_crystal'),
+      crystalBonus: crystalUnlockBonus,
       crystalLuckChance: (this.hasMutation('crystal_luck') ? 0.25 : 0) + goldenVeinsLuck,
       hardBlockBonusDmg: r('colony_armor') + acidBonus,
       queenAnomaly: this.hasMutation('queen_anomaly'),
@@ -1733,6 +1922,7 @@ export class SkillTreeManager {
         radiusBonus: r('warrior_cleave') * 0.85 + artWarriorCleave,
         maxActive: boostCap(2 + r('warrior_cap')),
         evolved: warriorEvo,
+        seismicEvolved: warriorSeismic,
         mastery: warriorMastery
       },
       scout: {
@@ -1743,6 +1933,7 @@ export class SkillTreeManager {
         maxActive: boostCap(4 + r('scout_cap') * 3),
         poisonRank: r('scout_poison'),
         evolved: scoutEvo,
+        plasmaEvolved: scoutPlasma,
         mastery: scoutMastery
       },
       queen: {
@@ -1751,6 +1942,7 @@ export class SkillTreeManager {
         broodLifeMult: (1 + r('queen_brood_life') * 0.25) * (queenMatriarch ? 1.5 : 1),
         maxActive: boostCap(1 + r('queen_brood_life') + (queenAuraAmp >= 3 ? 1 : 0)),
         evolved: queenEvo,
+        burnAura: queenEvo,
         matriarchEvolved: queenMatriarch,
         mastery: queenMastery,
         auraSpeedMult: 1.35 + queenAuraAmp * 0.12,

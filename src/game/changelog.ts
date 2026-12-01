@@ -7,10 +7,32 @@ export interface ChangelogEntry {
   highlightsEn: string[];
 }
 
-export const GAME_VERSION = 'v1.5.0';
+export const GAME_VERSION = 'v1.6.0';
 
 /** Newest versions & most impactful changes always at the top! */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v1.6.0',
+    date: '01.12.2026',
+    titleRu: 'Косметика, баланс, новые эволюции и исправления',
+    titleEn: 'Visual Overhaul, Balance, New Evolutions & Bug Fixes',
+    highlightsRu: [
+      'Новый живой пиксель-арт стиль меню и игры: анимированные диорамы в окнах, муравейник в Древе навыков, верхний вид пещеры в главном меню и улучшенная графика пород, кристаллов и Гнезда.',
+      '2 новые альтернативные эволюции: «Сейсмический молот» для Воина (округлая ударная волна каждый 3-й удар) и «Плазменный рикошет» для Разведчика (стаки плазмы и пробивающий луч). У «Императрицы роя» аура теперь медленно выжигает породу вокруг Матки.',
+      'Переработан баланс кристаллов, навыков и ачивок: открытие каждого нового класса муравьёв (+ Фазовый) даёт +1 ♦ за кристаллы и 5-мин. бонус, +1 бесплатный переброс мутаций за сахар, каждая ачивка даёт +1% к скорости и урону, усилена сложность ачивок и обновлены цены навыков.',
+      'Озвучка всех меню, отдельные звуки открытия муравьёв, эволюций и покупок в Лавке + 5 новых секретных пасхалок и достижений.',
+      'Перенос сохранений по коду игрока (SA1-...), масштаб интерфейса (85%–120%) и объединённые плашки громкости в Настройках, подсветка доступных благословений и умные подсказки для новичков.',
+      'Фикс багов и оптимизация: исправлено управление камерой по умолчанию на мобильных, возвращены все анимации интро в окне itch.io на ПК, убраны лаги на мобилках, исправлены блики у стен и зависание стартовой подсказки.'
+    ],
+    highlightsEn: [
+      'Fresh living pixel-art Sanctuary UI & in-game visuals: animated modal dioramas, subterranean Anthill Skill Tree, top-down cavern Main Menu, and upgraded rock, crystal & Nest pixel art.',
+      '2 new alternative Evolutions: Warrior "Seismic Hammer" (circular shockwave every 3rd strike) and Scout "Plasma Ricochet" (stacking plasma charge & piercing wall beam). Swarm Empress Queen now wields a scorching aura that burns surrounding rock.',
+      'Rebalanced crystals, skills & achievements: unlocking each new ant class (+ Phase Ant) adds +1 ♦ to crystals & 5-min drops, 1 free mutation reroll per Sugar, +1% speed AND +1% damage per achievement, tougher milestones, and tuned skill costs.',
+      'Complete UI hover/click SFX across all menus, distinct milestone fanfares for new ants, evolutions & Colony Shop purchases, plus 5 new hidden Easter eggs & secret achievements.',
+      'Save Transfer via Player Code (SA1-...), UI Scale (85%–120%) & integrated mute volume plaques in Settings, glowing indicators for available Blessings, and new-player contextual hints.',
+      'Bug fixes & optimization: pan-by-default mobile touch controls, restored full PC intro animations inside itch.io embeds, smoother mobile FPS, fixed wall glints and stuck tutorial hint.'
+    ]
+  },
   {
     version: 'v1.5.0',
     date: '28.11.2026',

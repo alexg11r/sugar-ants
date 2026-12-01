@@ -307,7 +307,7 @@
         <div class="menu-top-left-bar">
           <button id="menu-btn-changelog" class="menu-corner-btn" title="История обновлений">
             <span>📋</span>
-            <span id="menu-version-pill">v1.5.0</span>
+            <span id="menu-version-pill">v1.6.0</span>
           </button>
           <button id="menu-currency-pill" class="menu-corner-btn menu-currency-pill" title="Сахарная валюта — Лавка колонии">
             <span>🍬</span>
@@ -421,7 +421,7 @@
 
           <!-- Clean Minimal Footer with Full Game Hover Tooltip + Telegram -->
           <div class="menu-bottom-bar">
-            <span class="credits-author">v1.5.0 • made by <strong>GrAx</strong></span>
+            <span class="credits-author">v1.6.0 • made by <strong>GrAx</strong></span>
             <div class="menu-footer-links">
               <div class="full-game-wrap" data-external-link="boosty">
                 <button
@@ -436,7 +436,7 @@
                 </button>
                 <div class="full-game-popover" role="tooltip">
                   <div id="fg-tip-title" class="fg-tip-title">✦ Полная версия (разовая покупка навсегда)</div>
-                  <div id="fg-tip-body" class="fg-tip-body">4 новых масштабных уровня • больше находок • эволюция Матки • космический скин</div>
+                  <div id="fg-tip-body" class="fg-tip-body">6 новых масштабных и мега-карт (всего 10) • Подземные форпосты • 10 находок и 10 Благословений • эволюции Матки и космический скин</div>
                 </div>
               </div>
               <a
@@ -457,9 +457,19 @@
         </div>
       </section>
 
-      <!-- Fullscreen Visual Skill Tree Overlay (Non-overlapping Inspector Layout!) -->
+      <!-- Fullscreen Visual Skill Tree Overlay (Living Subterranean Root-Tree + Ornate Pixel Filigree!) -->
       <div id="skill-tree-overlay" class="skill-tree-overlay hidden">
-        <button id="skill-tree-close" class="st-close-btn" aria-label="Закрыть дерево навыков">X</button>
+        <canvas id="st-bg-canvas" class="st-bg-canvas" aria-hidden="true"></canvas>
+
+        <div class="st-top-bar">
+          <div class="st-title-block">
+            <div id="st-header-title" class="st-header-title">ДРЕВО НАВЫКОВ</div>
+            <button id="skill-tree-close" class="st-close-btn" aria-label="Закрыть дерево навыков">
+              <span class="st-back-key">ESC</span>
+              <span id="st-back-label">Назад</span>
+            </button>
+          </div>
+        </div>
 
         <div class="st-layout">
           <aside class="st-general-panel">
@@ -489,7 +499,11 @@
 
             <div class="st-points-box">
               <div id="st-points-label" class="st-points-label">Доступно очков</div>
-              <div class="st-points-val">♦ <span id="st-points-num">0</span></div>
+              <div class="st-points-val">
+                <div id="st-points-digits" class="st-points-digits"></div>
+                <span id="st-points-num" class="st-points-num-sr">0</span>
+                <span class="st-points-gem">♦</span>
+              </div>
             </div>
           </aside>
         </div>
@@ -568,12 +582,23 @@
         </div>
       </footer>
 
-      <!-- Generic Modal Backdrop (Levels / Sugar+Mutations / Artifacts / Settings / Credits / Lobby) -->
+      <!-- Generic Modal Backdrop (Sanctuary Codex with Live Pixel-Art Diorama Banner!) -->
       <div id="modal-backdrop" class="modal-backdrop hidden">
         <div id="modal-card" class="modal-card">
+          <span class="mc-corner tl" aria-hidden="true"></span>
+          <span class="mc-corner tr" aria-hidden="true"></span>
+          <span class="mc-corner bl" aria-hidden="true"></span>
+          <span class="mc-corner br" aria-hidden="true"></span>
           <div class="modal-header">
-            <h2 id="modal-title">Заголовок</h2>
-            <button id="modal-close" class="icon-btn" aria-label="Закрыть">✕</button>
+            <div class="modal-title-wrap">
+              <span class="modal-title-orn" aria-hidden="true">❖</span>
+              <h2 id="modal-title">Заголовок</h2>
+            </div>
+            <button id="modal-close" class="icon-btn modal-close-btn" aria-label="Закрыть">✕</button>
+          </div>
+          <div id="modal-scene-wrap" class="modal-scene-wrap">
+            <canvas id="modal-scene-canvas" class="modal-scene-canvas"></canvas>
+            <div class="modal-scene-frame" aria-hidden="true"></div>
           </div>
           <div id="modal-body" class="modal-body"></div>
         </div>

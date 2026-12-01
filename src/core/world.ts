@@ -276,10 +276,11 @@ export class World {
 
   markDirtyRect(x0: number, y0: number, x1: number, y1: number) {
     if (this.dirtyFull) return;
-    const cx0 = Math.max(0, Math.min(this.width - 1, Math.floor(x0)));
-    const cy0 = Math.max(0, Math.min(this.height - 1, Math.floor(y0)));
-    const cx1 = Math.max(0, Math.min(this.width - 1, Math.ceil(x1)));
-    const cy1 = Math.max(0, Math.min(this.height - 1, Math.ceil(y1)));
+    // 2px margin ensures 2px directional wall AO cast shadows & 3D bevel edges stay seamless across 64x64 tile boundaries!
+    const cx0 = Math.max(0, Math.min(this.width - 1, Math.floor(x0) - 2));
+    const cy0 = Math.max(0, Math.min(this.height - 1, Math.floor(y0) - 2));
+    const cx1 = Math.max(0, Math.min(this.width - 1, Math.ceil(x1) + 2));
+    const cy1 = Math.max(0, Math.min(this.height - 1, Math.ceil(y1) + 2));
     if (cx1 < cx0 || cy1 < cy0) return;
 
     const ts = this.dirtyTileSize;
@@ -862,9 +863,18 @@ export class World {
       }
     }
 
-    // 5. Place Skill Point Crystals (2 nearby on every map + 4 extra close-range starter crystals on Map 1!)
+    // 5. Place Skill Point Crystals (2 nearby on every map + 4 extra on Map 1 + 25% near-start cluster on Maps 8-10!)
     let placedCrystals = 0;
+    const lvlIdx = this.level.levelIndex ?? 0;
     const isFirstMap = this.level.id === 'prism';
+    const isMegaMap = this.level.id === 'dino-epoch' || this.level.id === 'alien-ark';
+    let baseCrystals = isMegaMap ? Math.round(this.level.crystalCount * 0.7) : this.level.crystalCount;
+    // Balance: reduce total crystals by 10% on all maps except the first 3 (Maps 4-10)
+    if (lvlIdx >= 3) {
+      baseCrystals = Math.max(12, Math.round(baseCrystals * 0.9));
+    }
+    const targetCrystalCount = baseCrystals + (isFirstMap ? 4 : 0);
+
     const nearBands: { rMin: number; rMax: number; sectorStart?: number; sectorSpan?: number }[] = [
       { rMin: 15, rMax: 24 },
       { rMin: 18, rMax: 27 }
@@ -909,9 +919,23 @@ export class World {
       }
     }
 
-    const isMegaMap = this.level.id === 'dino-epoch' || this.level.id === 'alien-ark';
-    const baseCrystals = isMegaMap ? Math.round(this.level.crystalCount * 0.7) : this.level.crystalCount;
-    const targetCrystalCount = baseCrystals + (isFirstMap ? 4 : 0);
+    // Maps 8, 9, 10 (lvlIdx >= 7): +25% denser crystal cluster around the starting Nest!
+    if (lvlIdx >= 7) {
+      const nearStartTarget = Math.min(targetCrystalCount, placedCrystals + Math.max(8, Math.round(targetCrystalCount * 0.25)));
+      const nearMaxR = isMegaMap ? 128 : 88;
+      for (let attempt = 0; attempt < 1800 && placedCrystals < nearStartTarget; attempt++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 20 + Math.sqrt(Math.random()) * (nearMaxR - 20);
+        const cx = Math.round(this.nestX + Math.cos(ang) * dist);
+        const cy = Math.round(this.nestY + Math.sin(ang) * dist);
+        if (!this.inBounds(cx, cy) || this.reachableMask[cy * w + cx] !== 1) continue;
+        if (Math.hypot(cx - this.sugarX, cy - this.sugarY) < 15) continue;
+        if (this.tryPlaceCrystal(cx, cy)) {
+          placedCrystals++;
+        }
+      }
+    }
+
     const maxCrystalAttempts = Math.max(2600, targetCrystalCount * 24);
     for (let attempt = 0; attempt < maxCrystalAttempts && placedCrystals < targetCrystalCount; attempt++) {
       const cx = Math.floor(w * 0.08 + Math.random() * (w * 0.84));
@@ -929,7 +953,6 @@ export class World {
     // 5b. Place Hidden Underground Finds (scaled gently with map area & difficulty!)
     const areaScale = Math.max(1, Math.sqrt((w * h) / (440 * 280)));
     const extraFinds = Math.round((diff - 1) * 3.5 + (areaScale - 1) * 7);
-    const lvlIdx = this.level.levelIndex ?? 0;
     const harvestMult = this.royalHarvestActive ? 1.35 : 1.0;
     this.placeSpecialFinds(CellType.ExplosiveSpore, 9 + extraFinds, 24);
     this.placeSpecialFinds(CellType.SugarDust, Math.round((7 + Math.floor(extraFinds * 0.8)) * harvestMult), 26);
@@ -2026,9 +2049,18 @@ export class World {
     return Math.min(1, this.stats.dugBreakable / this.stats.totalBreakable);
   }
 
-  /** True once >= 98% of interior blocks are cleared and map is still being mopped up toward 99.5% */
+  /** Hidden cleanup assist: active once >= 90% of interior blocks are cleared */
   isEndgameCleanup(): boolean {
-    return !this.stats.mapCleared && this.getDigProgress() >= 0.98;
+    return !this.stats.mapCleared && this.getDigProgress() >= 0.9;
+  }
+
+  /** Hidden purposeful steering probability (50% from 90-98%, 78% at >=98%) so ants finish remaining pockets instead of hitting empty walls! */
+  getCleanupSteerChance(): number {
+    if (this.stats.mapCleared) return 0;
+    const p = this.getDigProgress();
+    if (p >= 0.98) return 0.78;
+    if (p >= 0.9) return 0.5;
+    return 0;
   }
 
   /**
@@ -2086,10 +2118,12 @@ export class World {
     const isEdge = this.isEdge;
     const edgeSpots: { x: number; y: number }[] = [];
     const fallbackSpots: { x: number; y: number }[] = [];
+    const isMega = w * h > 400_000;
+    const stride = isMega && this.getDigProgress() < 0.975 ? 2 : 1;
 
-    for (let y = 1; y < h - 1; y++) {
+    for (let y = 1; y < h - 1; y += stride) {
       const row = y * w;
-      for (let x = 1; x < w - 1; x++) {
+      for (let x = 1; x < w - 1; x += stride) {
         const idx = row + x;
         if (interior[idx] !== 1) continue;
         const c = cells[idx] as CellType;
@@ -2116,7 +2150,7 @@ export class World {
     }
 
     this.cleanupSpotsVersion = this.visualVersion;
-    this.cleanupNextRefreshMs = nowMs + 650;
+    this.cleanupNextRefreshMs = nowMs + (isMega ? 950 : 650);
   }
 
   /**

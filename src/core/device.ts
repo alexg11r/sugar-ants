@@ -1,23 +1,26 @@
-/** Lightweight runtime mobile/touch detection for FPS, DPR, bloom & touch UI optimizations */
-export function isMobileDevice(): boolean {
-  if (typeof window === 'undefined') return false;
-  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const narrow = Math.min(window.innerWidth || 1024, window.innerHeight || 768) <= 768;
-  return coarse || narrow;
-}
-
-/** Bulletproof touch-primary device check (mobile browsers, tablets, Android APK WebViews) */
+/** Bulletproof touch-primary device check (mobile browsers, tablets, Android APK WebViews — NEVER triggers on PC itch.io iframes!) */
 export function isTouchPrimaryDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  if (isMobileDevice()) return true;
   if (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|wv\)/i.test(navigator.userAgent || '')) {
     return true;
   }
   if (typeof window.matchMedia === 'function') {
-    if (window.matchMedia('(hover: none)').matches) return true;
-    if ((navigator.maxTouchPoints || 0) > 0 && !window.matchMedia('(pointer: fine)').matches) return true;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const fine = window.matchMedia('(pointer: fine)').matches;
+    const noHover = window.matchMedia('(hover: none)').matches;
+    if (coarse && !fine) return true;
+    if (noHover && !fine) return true;
+    if ((navigator.maxTouchPoints || 0) > 0 && !fine) return true;
   }
   return false;
+}
+
+/** Lightweight runtime mobile/touch detection (excludes desktop mouse users in small itch.io / windowed iframes!) */
+export function isMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isTouchPrimaryDevice()) return true;
+  const hasFineMouse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+  return !hasFineMouse && Math.min(window.innerWidth || 1024, window.innerHeight || 768) <= 540;
 }
 
 /** Caps devicePixelRatio to 1 on mobile/touch (cuts GPU fill-rate by 2.25x-9x while pixel-art stays razor-sharp) and 2 on desktop */

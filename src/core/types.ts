@@ -110,6 +110,14 @@ export interface Ant {
   ridingAntId?: number;
   /** True while a Worker Rider is mounted on this ant (+25% all stats & evolution power!) */
   riderBuffed?: boolean;
+  /** Strike counter for Warrior alt-evo (Seismic Hammer: shockwave every 3rd hit or on hard rock/parasite) */
+  seismicCount?: number;
+  /** Consecutive bounce charge stacks for Scout alt-evo (Plasma Ricochet: up to 6 stacks, +35% dmg/stack) */
+  plasmaStacks?: number;
+  /** Decay timer for Scout Plasma Ricochet stacks */
+  plasmaTimer?: number;
+  /** Burn aura tick timer for Empress Queen (scorches rock blocks & parasites around her) */
+  burnAuraTimer?: number;
 }
 
 export interface SubterraneanParasite {
@@ -307,6 +315,8 @@ export interface GameSettings {
   selectedSkin: AntSkinId;
   /** Enables sleeping subterranean parasites on Level 4+ (default true; can be toggled for pure zen mode) */
   parasitesEnabled?: boolean;
+  /** UI scale multiplier (0.85 to 1.20, default 1.0) */
+  uiScale?: number;
 }
 
 export interface ArtifactDef {
@@ -370,6 +380,8 @@ export interface SaveState {
   completedLevels: string[];
   mutationClaimedLevels: string[];
   mutations: MutationId[];
+  /** Unspent mutation picks (e.g. from Save Transfer codes — lets the player choose mutations themselves!) */
+  pendingMutationPicks?: number;
   artifacts: string[];
   achievements: string[];
   /** Spendable Sugar Currency (max 12: 10 from level Sugars + 2 from Telegram/Boosty achievements) */

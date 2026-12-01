@@ -82,7 +82,7 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   tipSelectLevel: { ru: 'Выбор уровня', en: 'Select Map' },
   tipMutations: { ru: 'Активные мутации', en: 'Active Mutations' },
   tipArtifacts: { ru: 'Секретные находки (+1 стартовое очко навыков)', en: 'Secret Finds (+1 starting Skill Point each)' },
-  tipAchievements: { ru: 'Ачивки (+1% к скорости всех муравьёв за каждую)', en: 'Achievements (+1% all-ant speed each)' },
+  tipAchievements: { ru: 'Ачивки (+1% к скорости и урону всех муравьёв за каждую)', en: 'Achievements (+1% all-ant speed & damage each)' },
   tipSp: { ru: 'Очки навыков (из кристаллов и находок)', en: 'Skill Points (from crystals & finds)' },
   tipSpTimer: { ru: 'Бонусное +1 очко навыков каждые 5 минут', en: 'Bonus +1 Skill Point every 5 minutes' },
   toastTimedSp: { ru: '⏳ +1 ♦ очко навыков (бонус за 5 минут)!', en: '⏳ +1 ♦ Skill Point (5-minute bonus)!' },
@@ -251,7 +251,7 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   statSpores: { ru: 'Взрывных спор', en: 'Explosive Spores' },
   statDust: { ru: 'Сахарной пыли', en: 'Sugar Dust Veins' },
   statCocoons: { ru: 'Древних коконов', en: 'Ancient Cocoons' },
-  statSpeedBonus: { ru: 'Бонус урона (ачивки)', en: 'Damage Bonus (ach.)' },
+  statSpeedBonus: { ru: 'Бонус ачивок (скор. и урон)', en: 'Ach. Bonus (Spd & Dmg)' },
   statStartSpBonus: { ru: 'Старт. очки (находки)', en: 'Start SP (artifacts)' },
   statClearedMaps: { ru: 'Карт на 100%', en: '100% Cleared Maps' },
   recordsTitle: { ru: 'Личные рекорды по картам', en: 'Personal Records by Map' },
@@ -281,13 +281,13 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   artifactHiddenOn: { ru: 'Спрятано в породе на карте «{name}»', en: 'Hidden deep inside "{name}"' },
 
   achTitle: { ru: '🏆 Ачивки ({n}/{total})', en: '🏆 Achievements ({n}/{total})' },
-  achSpeedTitle: { ru: 'Бонус урона всех муравьёв', en: 'All-Ant Damage Bonus' },
-  achSpeedPill: { ru: '⚔ +{n}% к урону', en: '⚔ +{n}% Damage' },
+  achSpeedTitle: { ru: 'Бонус скорости и урона муравьёв', en: 'All-Ant Speed & Damage Bonus' },
+  achSpeedPill: { ru: '⚡⚔ +{n}% к скор. и урону', en: '⚡⚔ +{n}% Spd & Dmg' },
   achSummaryDesc: {
-    ru: 'Каждая открытая ачивка навсегда добавляет <strong>+1% к урону всех муравьёв</strong> (в Классике и Коопе).',
-    en: 'Every unlocked achievement permanently grants <strong>+1% damage to all ants</strong> (in Classic & Co-op).'
+    ru: 'Каждая открытая ачивка навсегда добавляет <strong>+1% к скорости и +1% к урону всех муравьёв</strong> (в Классике и Коопе).',
+    en: 'Every unlocked achievement permanently grants <strong>+1% speed & +1% damage to all ants</strong> (in Classic & Co-op).'
   },
-  achUnlockedToast: { ru: '🏆 Ачивка: {name} (+1% к урону!)', en: '🏆 Achievement: {name} (+1% Damage!)' },
+  achUnlockedToast: { ru: '🏆 Ачивка: {name} (+1% к скорости и урону!)', en: '🏆 Achievement: {name} (+1% Speed & Damage!)' },
 
   mutTitle: { ru: '🧬 Мутации колонии', en: '🧬 Colony Mutations' },
   mutEmptyTitle: { ru: 'Пока нет мутаций', en: 'No Mutations Yet' },
@@ -353,18 +353,30 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   fullGameBtn: { ru: 'Полная игра', en: 'Full Game' },
   fullGameTooltipTitle: { ru: '✦ Полная версия (разовая покупка навсегда)', en: '✦ Full Game (one-time purchase forever)' },
   fullGameTooltipBody: {
-    ru: '4 новых масштабных уровня • больше секретных находок • эволюция Матки • дополнительный космический скин',
-    en: '4 new massive levels • more secret finds • Queen Evolution • exclusive Cosmic ant skin'
+    ru: '6 новых масштабных и мега-карт (всего 10) • Подземные форпосты • 10 находок и 10 Благословений • разветвлённые эволюции Матки и космический скин',
+    en: '6 new massive & mega maps (10 total) • Subterranean Outposts • 10 artifacts & 10 Blessings • branching Queen Evolutions & Cosmic skin'
   },
   fullGameModalTitle: { ru: '✦ Полная игра — Sugar Ants', en: '✦ Full Game — Sugar Ants' },
   fullGameLead: {
-    ru: 'Разовая покупка навсегда на Boosty — без подписок, все будущие обновления включены!',
-    en: 'One-time purchase forever on Boosty — no subscription, all future updates included!'
+    ru: 'Разовая покупка навсегда на Boosty — без подписок, все обновления (включая v1.6.0) уже внутри!',
+    en: 'One-time purchase forever on Boosty — no subscription, all updates (including v1.6.0) included!'
   },
-  fullGameFeat1: { ru: '🗺 4 новых масштабных уровня (Древо Жизни, Хрустальная Гидра, Пепельный Феникс, Бездна Левиафана)', en: '🗺 4 new massive levels (Tree of Life, Crystal Hydra, Ember Phoenix, Void Leviathan)' },
-  fullGameFeat2: { ru: '🏺 Больше подземных секретных находок (+4 стартовых ♦ навсегда) и Эволюция Матки', en: '🏺 More underground secret artifacts (+4 permanent start ♦) & Queen Evolution' },
-  fullGameFeat3: { ru: '🚀 Дополнительный космический футуристичный скин для всех муравьёв', en: '🚀 Exclusive futuristic Cosmic skin for every ant in your colony' },
-  fullGameFeat4: { ru: '💎 Разовая покупка навсегда — ПК, Android и Web в одном доступе', en: '💎 One-time purchase forever — PC, Android & Web editions included' },
+  fullGameFeat1: {
+    ru: '🗺 6 новых масштабных и мега-карт (Древо Жизни, Хрустальная Гидра, Пепельный Феникс, Бездна Левиафана, Эпоха Динозавров и Ковчег Пришельцев) с Подземными форпостами и паразитами',
+    en: '🗺 6 new massive & giant mega-maps (Tree of Life, Crystal Hydra, Ember Phoenix, Void Leviathan, Dino Epoch & Alien Ark) featuring Subterranean Outposts & parasites'
+  },
+  fullGameFeat2: {
+    ru: '🏺 Все 10 секретных находок (+10 стартовых ♦ и бафы навсегда), 10 Благословений Алтаря, 16 Мутаций и 5 тайных ромбических навыков мастерства',
+    en: '🏺 All 10 underground artifacts (+10 permanent start ♦ & buffs), 10 Altar Blessings, 16 Mutations & 5 hidden diamond mastery skills'
+  },
+  fullGameFeat3: {
+    ru: '👑 Разветвлённые эволюции Матки («Императрица роя» / «Матриарх-титан»), Рабочего-наездника и Фазового муравья + Космический скин и Галерея шедевров',
+    en: '👑 Branching Queen Evolutions (Swarm Empress / Brood Matriarch), Ant Rider & Phase Ant paths + Cosmic Fleet skin & Artwork Gallery'
+  },
+  fullGameFeat4: {
+    ru: '💎 Разовая покупка навсегда — ПК (Windows), Android APK и Web-версия в одном доступе',
+    en: '💎 One-time purchase forever — PC (Windows), Android APK & Web editions all included'
+  },
 
   // Shop, Currency, Secret Achievements, Changelog & Exit
   shopBtn: { ru: 'ЛАВКА', en: 'SHOP' },
@@ -413,8 +425,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   demoBtnFull: { ru: 'Полная игра', en: 'Full Game' },
   demoCompleteTitle: { ru: '🎉 Демо-версия пройдена!', en: '🎉 Demo Complete!' },
   demoCompleteSub: {
-    ru: 'Вы прошли все 4 уровня демо-версии! В полной игре (разовая покупка навсегда) вас ждут ещё 4 масштабных уровня, больше находок, эволюция Матки и космический скин.',
-    en: 'You completed all 4 demo levels! In the Full Game (one-time purchase forever), 4 more massive levels, extra secret finds, Queen Evolution & the Cosmic skin await.'
+    ru: 'Вы прошли все 4 уровня демо-версии! В полной игре (разовая покупка навсегда) вас ждут ещё 6 масштабных и гигантских карт с Подземными форпостами, все 10 находок и Благословений, разветвлённые эволюции Матки, 5 тайных навыков и космический скин.',
+    en: 'You completed all 4 demo levels! In the Full Game (one-time purchase forever), 6 more massive & giant maps with Subterranean Outposts, all 10 artifacts & Blessings, branching Queen Evolutions, 5 hidden mastery skills & the Cosmic skin await.'
   },
   demoQrBoostyTitle: { ru: 'Полная игра на Boosty', en: 'Full Game on Boosty' },
   demoQrBoostyHint: {
@@ -543,6 +555,146 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   toastFirstParasiteTip: {
     ru: '👾 Проснулся подземный паразит! Он засыпает тоннели и ест муравьёв — лучше всего с ними справляется Воин!',
     en: '👾 A Subterranean Parasite awakened! It refills tunnels & eats ants — Warriors counter them best!'
+  },
+  toastTimedSpMulti: {
+    ru: '⏳ Бонус времени: ♦ +{n} очк. навыков!',
+    en: '⏳ Timed bonus: ♦ +{n} Skill Points!'
+  },
+  mutRerollBtn: {
+    ru: '🎲 Перебросить выбор (1)',
+    en: '🎲 Reroll Choices (1)'
+  },
+  mutRerollUsed: {
+    ru: '🎲 Переброс использован',
+    en: '🎲 Reroll Used'
+  },
+  setUiScaleTitle: {
+    ru: '📐 Масштаб интерфейса',
+    en: '📐 UI Scale'
+  },
+  setUiScaleDesc: {
+    ru: 'Размер меню, кнопок и HUD (игровое поле не меняется)',
+    en: 'Size of menus, buttons & HUD (game canvas stays sharp)'
+  },
+  setClickToMute: {
+    ru: 'нажми на плашку, чтобы выкл/вкл',
+    en: 'click plaque to mute/unmute'
+  },
+  setMutedLabel: {
+    ru: 'Выключено (нажми, чтобы включить)',
+    en: 'Muted (click to unmute)'
+  },
+  hintFirstCrystal: {
+    ru: '♦ Первый кристалл! Откройте «Навыки» (внизу справа), чтобы усилить колонию!',
+    en: '♦ First crystal! Open "Skills" (bottom right) to upgrade your colony!'
+  },
+  hintWarriorDrag: {
+    ru: '⚔ Совет: зажмите и потяните Воина в нужную сторону — он пойдёт строго по стрелке!',
+    en: '⚔ Tip: press and drag when launching a Warrior to aim them straight along the arrow!'
+  },
+  hintBeaconUnused: {
+    ru: '📍 Совет: используйте «Метку» (слева или клавиша B), чтобы направить всех Рабочих в нужную сторону!',
+    en: '📍 Tip: use the Pheromone Beacon (left or key B) to guide all Workers toward a target!'
+  },
+  toastSecretHearth: {
+    ru: '🔥 Священный сине-золотой огонь зажёгся! Секрет «Хранитель очага» открыт!',
+    en: '🔥 The sacred blue-gold flame ignited! Secret "Hearth Keeper" unlocked!'
+  },
+  toastSecretAnthill: {
+    ru: '💛 Золотое Сердце муравейника отозвалось! Секрет «Сердце муравейника» открыт!',
+    en: '💛 The Golden Heart of the Anthill resonated! Secret "Heart of the Anthill" unlocked!'
+  },
+  toastSecretSugarCode: {
+    ru: '👑 Код колонии принят! Золотая процессия Матки выходит на парад!',
+    en: '👑 Colony Code accepted! The golden Queen procession marches forth!'
+  },
+  toastSecretNestBow: {
+    ru: '🏛️ Шёпот Матки: «Колония чувствует твою заботу!» — салют Гнезда!',
+    en: '🏛️ Queen\'s whisper: "The colony feels your care!" — Nest fireworks!'
+  },
+  toastSecretLogoSparks: {
+    ru: '✨ Вывеска SUGAR ANTS вспыхнула звёздным дождём! Секрет открыт!',
+    en: '✨ The SUGAR ANTS plaque erupted in golden starlight! Secret unlocked!'
+  },
+  saveTransferTitle: {
+    ru: '💾 Перенос сохранения (Код игрока)',
+    en: '💾 Save Transfer (Player Code)'
+  },
+  saveTransferDesc: {
+    ru: 'Скопируйте свой код и вставьте его в новую версию игры (или на другое устройство), чтобы перенести все ачивки, карты, мутации, артефакты, благословения и скины.',
+    en: 'Copy your Player Code and paste it into a new version (or another device) to transfer all achievements, maps, mutations, artifacts, blessings & skins.'
+  },
+  saveCodePlaceholder: {
+    ru: 'Вставьте код игрока (SA1-...) или нажмите «Скопировать код»',
+    en: 'Paste Player Code (SA1-...) or click "Copy Code"'
+  },
+  saveCopyBtn: {
+    ru: '📋 Скопировать код',
+    en: '📋 Copy Code'
+  },
+  saveImportBtn: {
+    ru: '📥 Загрузить код',
+    en: '📥 Import Code'
+  },
+  saveCopiedToast: {
+    ru: '📋 Код игрока скопирован в буфер! Сохраните его в надёжном месте.',
+    en: '📋 Player Code copied to clipboard! Keep it somewhere safe.'
+  },
+  saveCopiedManualToast: {
+    ru: '📋 Код сформирован в поле — скопируйте его (Ctrl+C).',
+    en: '📋 Player Code generated in the box — copy it with Ctrl+C.'
+  },
+  saveImportSuccessToast: {
+    ru: '✅ Сохранение перенесено! Карт: {maps}, Ачивок: {ach}, Мутаций: {mut}, Артефактов: {art}',
+    en: '✅ Save imported! Maps: {maps}, Achievements: {ach}, Mutations: {mut}, Artifacts: {art}'
+  },
+  saveImportErrEmpty: {
+    ru: 'Вставьте код игрока (SA1-...) в поле перед загрузкой.',
+    en: 'Paste a Player Code (SA1-...) into the box first.'
+  },
+  saveImportErrFormat: {
+    ru: 'Неверный формат кода — код игрока должен начинаться с «SA1-».',
+    en: 'Invalid code format — a Player Code must start with "SA1-".'
+  },
+  saveImportErrChecksum: {
+    ru: 'Код повреждён или скопирован не полностью. Проверьте, что скопировали всю строку целиком.',
+    en: 'Code checksum mismatch — please make sure you copied the entire string.'
+  },
+  saveImportErrData: {
+    ru: 'Не удалось прочитать данные из этого кода сохранения.',
+    en: 'Could not read save data from this code.'
+  },
+  saveLoadedModalTitle: {
+    ru: '✅ Сохранение успешно загружено!',
+    en: '✅ Save Loaded Successfully!'
+  },
+  saveLoadedModalSub: {
+    ru: 'Весь прогресс, достижения, рекорды и ресурсы перенесены в эту версию игры.',
+    en: 'All progress, achievements, records & resources have been transferred to this version.'
+  },
+  saveLoadedOkBtn: {
+    ru: 'Отлично!',
+    en: 'Awesome!'
+  },
+  mutPendingBannerTitle: {
+    ru: '🧬 Доступно выборов мутаций: {n}',
+    en: '🧬 Unspent Mutation Picks: {n}'
+  },
+  mutPendingBannerDesc: {
+    ru: 'Выберите сами, какие постоянные мутации колонии открыть (на каждый выбор доступен 1 бесплатный переброс).',
+    en: 'Choose which permanent colony mutations to unlock yourself (1 free reroll per pick).'
+  },
+  mutPendingPickBtn: {
+    ru: '🧬 Выбрать мутацию ({n})',
+    en: '🧬 Choose Mutation ({n})'
+  },
+  mutPendingPickerTitle: {
+    ru: '🧬 Выбор мутации (осталось: {n})',
+    en: '🧬 Choose a Mutation ({n} left)'
+  },
+  mutPendingPickerIntro: {
+    ru: 'Выберите 1 из 3 постоянных мутаций для вашей колонии:',
+    en: 'Choose 1 of 3 permanent mutations for your colony:'
   },
 
   // Multiplayer HUD & Lobby

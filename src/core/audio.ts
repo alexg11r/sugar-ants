@@ -1457,4 +1457,72 @@ export class MeditativeAudio {
     this.playWarmResonantTone(280, 0.22, 0.06 * intensity, 'triangle', 0, 1200);
     this.playToneInternal(560, 0.24, 0.042 * intensity, 'sine', 0.03);
   }
+
+  /** Triumphant ascending colony horn & crystalline chord when unlocking a new Ant class on a map! */
+  playAntUnlock() {
+    this.ensureStarted();
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    this.playSubImpact(145, 58, 0.42, 0.22);
+    const notes = [293.66, 369.99, 440.0, 587.33, 739.99];
+    notes.forEach((f, idx) => {
+      const delay = idx * 0.065;
+      this.playWarmResonantTone(f * 0.5, 0.62, 0.072, 'triangle', delay, 1650);
+      this.playToneInternal(f, 0.72, 0.088, idx === notes.length - 1 ? 'triangle' : 'sine', delay);
+    });
+    this.playToneInternal(1174.66, 0.85, 0.048, 'sine', 0.28);
+  }
+
+  /** Dramatic resonant harmonic swell + shimmering metamorphosis chime when unlocking an Evolution / Mutation! */
+  playEvolutionUnlock() {
+    this.ensureStarted();
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    this.playSubImpact(195, 42, 0.68, 0.3);
+    const chord = [220.0, 329.63, 440.0, 554.37, 659.25, 880.0];
+    chord.forEach((f, idx) => {
+      const delay = idx * 0.055;
+      this.playWarmResonantTone(f, 0.95, 0.068, idx < 3 ? 'sawtooth' : 'triangle', delay, 1250 + idx * 240);
+    });
+    const shimmer = [880.0, 1108.73, 1318.51, 1760.0];
+    shimmer.forEach((f, idx) => {
+      this.playToneInternal(f, 0.78, 0.052, 'sine', 0.22 + idx * 0.065);
+    });
+  }
+
+  /** Epic royal treasure fanfare when purchasing an item in the Colony Shop! */
+  playShopPurchase() {
+    this.ensureStarted();
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    this.playSubImpact(170, 46, 0.72, 0.3);
+    const fanfare = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5];
+    fanfare.forEach((f, idx) => {
+      const delay = idx * 0.072;
+      this.playWarmResonantTone(f * 0.5, 0.88, 0.075, 'triangle', delay, 1800);
+      this.playToneInternal(f, 0.92, 0.082, 'sine', delay);
+    });
+    // Golden final crown sparkle
+    this.playToneInternal(1318.51, 1.05, 0.055, 'sine', 0.46);
+    this.playToneInternal(1567.98, 1.15, 0.052, 'sine', 0.54);
+    this.playToneInternal(2093.0, 1.25, 0.042, 'sine', 0.62);
+  }
+
+  /** Mysterious glittering chime when discovering a hidden Easter Egg! */
+  playSecretChime() {
+    this.ensureStarted();
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    this.playSubImpact(130, 55, 0.38, 0.16);
+    const notes = [523.25, 659.25, 783.99, 987.77, 1318.51, 1567.98];
+    notes.forEach((f, idx) => {
+      this.playToneInternal(f, 0.68, 0.068, idx % 2 === 0 ? 'sine' : 'triangle', idx * 0.06);
+    });
+  }
+
+  /** Crisp playful twinkling spark when clicking the Main Menu SUGAR ANTS logo! */
+  playLogoSpark(combo = 1) {
+    this.ensureStarted();
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    const pent = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+    const base = pent[(Math.max(1, combo) - 1) % pent.length];
+    this.playToneInternal(base, 0.24, 0.068, 'sine', 0);
+    this.playToneInternal(base * 1.5, 0.28, 0.048, 'triangle', 0.035);
+  }
 }

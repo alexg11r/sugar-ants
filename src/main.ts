@@ -1,4 +1,5 @@
 import './style.css';
+import './sanctuary-theme.css';
 import { MeditativeAudio } from './core/audio';
 import { initYandexSdk } from './core/yandexSdk';
 import { GameEngine } from './game/engine';
@@ -24,6 +25,10 @@ const engine = new GameEngine(canvas, skillTree, audio, {
   onArtifactFound: (artifact) => hud?.openArtifactFoundModal(artifact),
   onMapCleared: (level) => hud?.showClassicEpicClearBanner(level),
   onOutpostClicked: (outpost) => hud?.openOutpostModal(outpost),
+  onCrystalCollected: (gained) => hud?.notifyCrystalCollected(gained),
+  onWarriorDeploy: (dragged) => hud?.notifyWarriorDeployed(dragged),
+  onBeaconPlaced: () => hud?.notifyBeaconUsed(),
+  onNestClick: () => hud?.notifyNestClicked(),
   onToast: (msg) => hud?.showToast(msg),
   onFirstInteract: () => hud?.notifyTutorialAction('launch'),
   onZoomInteract: () => hud?.notifyTutorialAction('zoom'),

@@ -731,7 +731,7 @@ export class MultiplayerEngine {
       sugarDustDurationSec: 15,
       sporeChainBlessing: false,
       magneticCrystalBlessing: false,
-      crystalBonus: r('colony_crystal'),
+      crystalBonus: (r('warrior_unlock') > 0 ? 1 : 0) + (r('scout_unlock') > 0 ? 1 : 0) + (r('queen_unlock') > 0 ? 1 : 0),
       crystalLuckChance: 0,
       hardBlockBonusDmg: r('colony_armor'),
       queenAnomaly: false,
@@ -750,7 +750,8 @@ export class MultiplayerEngine {
         dmgBonus: r('warrior_dmg'),
         radiusBonus: r('warrior_cleave') * 0.85,
         maxActive: 2 + r('warrior_cap'),
-        evolved: warriorEvo
+        evolved: warriorEvo,
+        seismicEvolved: r('warrior_evo_seismic') > 0
       },
       scout: {
         speedMult: (1 + r('scout_spd') * 0.25) * achSpd,
@@ -758,14 +759,16 @@ export class MultiplayerEngine {
         lifeMult: 1 + r('scout_life') * 0.4,
         maxActive: 4 + r('scout_cap') * 3,
         poisonRank: r('scout_poison'),
-        evolved: scoutEvo
+        evolved: scoutEvo,
+        plasmaEvolved: r('scout_evo_plasma') > 0
       },
       queen: {
         spawnRateMult: (1 + r('queen_rate') * 0.25) * achSpd,
         broodDmgBonus: r('queen_brood_dmg'),
         broodLifeMult: 1 + r('queen_brood_life') * 0.35,
         maxActive: 1 + r('queen_brood_life'),
-        evolved: queenEvo
+        evolved: queenEvo,
+        burnAura: queenEvo
       }
     };
   }

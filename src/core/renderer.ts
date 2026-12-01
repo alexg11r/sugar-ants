@@ -724,6 +724,7 @@ export class WorldRenderer {
   // Pre-baked GPU-friendly dark atmospheric fractal backdrops per map (0 per-frame CPU cost on 100% cleared maps!)
   private darkBackdropCache = new Map<string, HTMLCanvasElement>();
   private cosmicStars: HTMLCanvasElement;
+  private vignetteTile: HTMLCanvasElement;
 
   constructor(width: number, height: number) {
     this.offscreen = document.createElement('canvas');
@@ -743,7 +744,24 @@ export class WorldRenderer {
     this.tileGlowData = this.glowCtx.createImageData(this.tileBufSize, this.tileBufSize);
     this.tileGlowData32 = new Uint32Array(this.tileGlowData.data.buffer);
     this.cosmicStars = this.buildStarfieldTile(256);
+    this.vignetteTile = this.buildVignetteTile(128);
     this.resizeWorld(width, height);
+  }
+
+  /** Pre-bakes a feather-light dark-fantasy depth vignette once (1 fast GPU blit per frame!) */
+  private buildVignetteTile(size: number): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d')!;
+    const cx = size * 0.5;
+    const grad = g.createRadialGradient(cx, cx, size * 0.28, cx, cx, size * 0.72);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(0.72, 'rgba(4, 5, 11, 0.14)');
+    grad.addColorStop(1, 'rgba(4, 4, 10, 0.44)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
   }
 
   /** Pre-renders a seamless tileable DARK atmospheric fractal backdrop tailored to each map's mood! */
@@ -1015,7 +1033,47 @@ export class WorldRenderer {
         }
 
         if (cell === CellType.Empty) {
-          data32[idx] = emptyPacked;
+          if (cleared) {
+            data32[idx] = emptyPacked;
+            continue;
+          }
+          // Tactile excavated subterranean floor: organic loam grain + crisp directional Ambient Occlusion cast shadow from overhanging walls!
+          const nf = noise[idx];
+          let fr = eR + ((nf & 7) - 3);
+          let fg = eG + ((nf & 7) - 3);
+          let fb = eB + ((nf & 7) - 3);
+          // Occasional tiny light mineral pebble on the tunnel floor
+          if ((nf & 63) === 0) {
+            fr += 11;
+            fg += 10;
+            fb += 7;
+          }
+          // Directional cast shadow from solid rock immediately above / left (gives real 3D carved tunnel depth!)
+          const topSolid = y > 0 && cells[idx - w] !== CellType.Empty;
+          const leftSolid = x > 0 && cells[idx - 1] !== CellType.Empty;
+          const top2Solid = !topSolid && y > 1 && cells[idx - w * 2] !== CellType.Empty;
+          if (topSolid && leftSolid) {
+            fr = (fr * 54) >> 7;
+            fg = (fg * 54) >> 7;
+            fb = (fb * 60) >> 7;
+          } else if (topSolid) {
+            fr = (fr * 68) >> 7;
+            fg = (fg * 68) >> 7;
+            fb = (fb * 74) >> 7;
+          } else if (leftSolid) {
+            fr = (fr * 86) >> 7;
+            fg = (fg * 86) >> 7;
+            fb = (fb * 90) >> 7;
+          } else if (top2Solid) {
+            fr = (fr * 102) >> 7;
+            fg = (fg * 102) >> 7;
+            fb = (fb * 106) >> 7;
+          }
+          const fp = idx * 4;
+          data[fp] = fr < 0 ? 0 : fr > 255 ? 255 : fr;
+          data[fp + 1] = fg < 0 ? 0 : fg > 255 ? 255 : fg;
+          data[fp + 2] = fb < 0 ? 0 : fb > 255 ? 255 : fb;
+          data[fp + 3] = 255;
           continue;
         }
 
@@ -1139,15 +1197,25 @@ export class WorldRenderer {
 
         if (cell === CellType.Sugar) {
           if (sugarExp) {
+            // Faceted golden-ivory crystalline Sugar block with sparkling top-left highlight & warm honey bevel!
             const pulse = 0.88 + 0.12 * Math.sin(time * 4.5 + x * 0.5 + y * 0.5);
-            data[p] = Math.round(255 * pulse);
-            data[p + 1] = Math.round(244 * pulse);
-            data[p + 2] = Math.round(170 * pulse);
+            const hasTopS = y > 0 && cells[idx - w] === CellType.Sugar;
+            const hasLeftS = x > 0 && cells[idx - 1] === CellType.Sugar;
+            const hasBotS = y < h - 1 && cells[idx + w] === CellType.Sugar;
+            const hasRightS = x < w - 1 && cells[idx + 1] === CellType.Sugar;
+            const isTopFacet = !hasTopS || !hasLeftS;
+            const isBotFacet = !hasBotS || !hasRightS;
+            const sr = isTopFacet ? 255 : isBotFacet ? 228 : 255;
+            const sg = isTopFacet ? 252 : isBotFacet ? 182 : 238;
+            const sb = isTopFacet ? 224 : isBotFacet ? 78 : 148;
+            data[p] = Math.round(sr * pulse);
+            data[p + 1] = Math.round(sg * pulse);
+            data[p + 2] = Math.round(sb * pulse);
             data[p + 3] = 255;
 
             glow[p] = 255;
-            glow[p + 1] = 230;
-            glow[p + 2] = 120;
+            glow[p + 1] = 226;
+            glow[p + 2] = 115;
             glow[p + 3] = 255;
           } else {
             const shade = Math.round(((n & 7) - 3) * vis);
@@ -1161,11 +1229,25 @@ export class WorldRenderer {
 
         if (cell === CellType.SkillCrystal) {
           if (vis > 0.12) {
-            const isAlt = (n & 1) === 1;
-            const pulse = 0.8 + 0.2 * Math.sin(time * 3.2 + n * 0.1);
-            const cr = Math.round((isAlt ? 220 : 65) * pulse);
-            const cg = Math.round((isAlt ? 85 : 235) * pulse);
-            const cb = Math.round(255 * pulse);
+            // Faceted pixel gemstone shading: dazzling specular top-left facet, vivid core & deep shadow base!
+            const isAmethyst = ((x >> 1) + (y >> 1)) % 2 === 1;
+            const facet = ((x & 1) << 1) | (y & 1); // 0=top-left glint, 1/2=mid facet, 3=deep jewel facet
+            const pulse = 0.84 + 0.16 * Math.sin(time * 3.2 + n * 0.1);
+            let cr = isAmethyst ? 226 : 64;
+            let cg = isAmethyst ? 88 : 236;
+            let cb = 255;
+            if (facet === 0) {
+              cr = Math.min(255, cr + 88);
+              cg = Math.min(255, cg + 92);
+              cb = 255;
+            } else if (facet === 3) {
+              cr = Math.round(cr * 0.62);
+              cg = Math.round(cg * 0.62);
+              cb = Math.round(cb * 0.82);
+            }
+            cr = Math.round(cr * pulse);
+            cg = Math.round(cg * pulse);
+            cb = Math.round(cb * pulse);
             const alpha = Math.min(1, (vis - 0.12) / 0.55);
 
             data[p] = Math.round(bR + (cr - bR) * alpha);
@@ -1176,7 +1258,7 @@ export class WorldRenderer {
             glow[p] = cr;
             glow[p + 1] = cg;
             glow[p + 2] = cb;
-            glow[p + 3] = Math.round(185 * alpha);
+            glow[p + 3] = Math.round((facet === 0 ? 225 : 175) * alpha);
           } else {
             data32[idx] = bgPacked;
           }
@@ -1269,34 +1351,55 @@ export class WorldRenderer {
         let tg = sG + shade;
         let tb = sB + shade;
 
-        if (cell === CellType.Clay) {
-          tr = cR + shade;
-          tg = cG + shade;
-          tb = cB + shade;
+        if (cell === CellType.SoftSoil) {
+          // Warm organic loam with subtle meandering root filaments & mossy micro-clumps
+          const rootVein = ((x * 3 + y * 5 + (n >> 4)) & 31) === 0;
+          const clump = ((x + (y << 1) + n) & 15) === 0 ? 7 : 0;
+          if (rootVein) {
+            tr = Math.max(8, sR - 14);
+            tg = Math.max(8, sG - 8);
+            tb = Math.max(6, sB - 10);
+          } else {
+            tr = sR + shade + clump;
+            tg = sG + shade + clump;
+            tb = sB + shade;
+          }
+        } else if (cell === CellType.Clay) {
+          // Layered terracotta sedimentary clay strata bands!
+          const band = (y + (n >> 5)) & 3;
+          const bOff = band === 0 ? 11 : band === 2 ? -9 : 0;
+          tr = cR + shade + bOff;
+          tg = cG + shade + Math.round(bOff * 0.72);
+          tb = cB + shade + Math.round(bOff * 0.45);
         } else if (cell === CellType.Stone) {
-          const speck = (n & 31) === 0 ? 12 : 0;
-          tr = stR + shade + speck;
-          tg = stG + shade + speck;
-          tb = stB + shade + speck;
+          // Chiseled stratified slate-granite blocks with crisp mortar/cleavage grooves & mineral specks!
+          const groove = ((y & 3) === 0 && (n & 3) !== 0) || (((x + (y >> 2) * 3) & 7) === 0 && (n & 1) === 0);
+          const speck = (n & 31) === 0 ? 20 : 0;
+          const gOff = groove ? -15 : speck;
+          tr = stR + shade + gOff;
+          tg = stG + shade + gOff;
+          tb = stB + shade + gOff + (groove ? 3 : 0);
         } else if (cell === CellType.Obsidian) {
-          const glint = (n & 31) === 0 ? 16 : 0;
-          tr = oR + shade + glint;
-          tg = oG + shade;
-          tb = oB + shade + glint;
+          // Deep volcanic obsidian glass with sharp diagonal crystalline facets & violet-gold speculars!
+          const diagFacet = ((x + y) & 7) === 0 && (n & 3) === 0;
+          const glint = (n & 31) === 0 ? 22 : 0;
+          tr = oR + shade + (diagFacet ? 22 : glint);
+          tg = oG + shade + (diagFacet ? 12 : 0);
+          tb = oB + shade + (diagFacet ? 34 : glint + 6);
         } else if (cell === CellType.QuartzVein) {
-          const sparkle = (n & 15) === 0 ? 38 : 0;
+          const sparkle = (n & 15) === 0 ? 44 : 0;
           tr = Math.min(255, 118 + shade + sparkle);
-          tg = Math.min(255, 178 + shade + sparkle);
-          tb = Math.min(255, 206 + shade + sparkle);
+          tg = Math.min(255, 184 + shade + sparkle);
+          tb = Math.min(255, 214 + shade + sparkle);
         } else if (cell === CellType.CrackedBasalt) {
           const vein = (n & 7) === 0;
-          tr = vein ? 185 : Math.max(12, stR - 14 + shade);
-          tg = vein ? 112 : Math.max(12, stG - 14 + shade);
-          tb = vein ? 42 : Math.max(14, stB - 10 + shade);
+          tr = vein ? 196 : Math.max(12, stR - 14 + shade);
+          tg = vein ? 118 : Math.max(12, stG - 14 + shade);
+          tb = vein ? 44 : Math.max(14, stB - 10 + shade);
         } else if (cell === CellType.MagmaObsidian) {
           const fissure = (n & 7) === 0;
-          tr = fissure ? 245 : Math.max(14, oR + 6 + shade);
-          tg = fissure ? 98 : Math.max(8, oG - 8 + shade);
+          tr = fissure ? 248 : Math.max(14, oR + 6 + shade);
+          tg = fissure ? 104 : Math.max(8, oG - 8 + shade);
           tb = fissure ? 36 : Math.max(10, oB - 14 + shade);
           if (fissure && vis > 0.25) {
             glow[p] = 255; glow[p + 1] = 104; glow[p + 2] = 42;
@@ -1309,18 +1412,37 @@ export class WorldRenderer {
         let b = Math.round(bB + (tb - bB) * vis);
 
         if (isEdge[idx] === 1) {
+          // True directional 3D pixel beveling on every dug wall edge!
+          const emptyTop = y > 0 && cells[idx - w] === CellType.Empty;
+          const emptyLeft = x > 0 && cells[idx - 1] === CellType.Empty;
+          const emptyBot = y < h - 1 && cells[idx + w] === CellType.Empty;
+          const emptyRight = x < w - 1 && cells[idx + 1] === CellType.Empty;
           const rimGrain = (n & 15) - 6;
-          r = Math.min(255, Math.max(0, r + 32 + rimGrain));
-          g = Math.min(255, Math.max(0, g + 38 + rimGrain));
-          b = Math.min(255, Math.max(0, b + 30 + rimGrain));
+
+          if (emptyTop || emptyLeft) {
+            // Warm lantern-lit upper/left stone ledge catchlight!
+            r = Math.min(255, Math.max(0, r + 46 + rimGrain));
+            g = Math.min(255, Math.max(0, g + 44 + rimGrain));
+            b = Math.min(255, Math.max(0, b + 32 + rimGrain));
+          } else if (emptyBot || emptyRight) {
+            // Chiseled underside shadow bevel (gives crisp 3D depth to tunnel ceilings & right ledges!)
+            r = Math.min(255, Math.max(0, r - 18 + (rimGrain >> 1)));
+            g = Math.min(255, Math.max(0, g - 16 + (rimGrain >> 1)));
+            b = Math.min(255, Math.max(0, b - 10 + (rimGrain >> 1)));
+          } else {
+            r = Math.min(255, Math.max(0, r + 26 + rimGrain));
+            g = Math.min(255, Math.max(0, g + 30 + rimGrain));
+            b = Math.min(255, Math.max(0, b + 24 + rimGrain));
+          }
+
           if (cell === CellType.SoftSoil && (n & 7) === 0) {
-            g = Math.min(255, g + 26);
+            g = Math.min(255, g + 28); // moss flecks along dug soil rim
           } else if (cell === CellType.Clay && (n & 7) === 1) {
-            r = Math.min(255, r + 28);
+            r = Math.min(255, r + 30);
             g = Math.min(255, g + 16);
           } else if (cell === CellType.Obsidian && (n & 7) === 2) {
-            r = Math.min(255, r + 24);
-            b = Math.min(255, b + 30);
+            r = Math.min(255, r + 26);
+            b = Math.min(255, b + 36);
           }
         }
 
@@ -1532,6 +1654,7 @@ export class WorldRenderer {
           warrior?: boolean;
           scout?: boolean;
           queen?: boolean;
+          queenBurnAura?: boolean;
           queenAuraMult?: number;
           phantom?: boolean;
           phantomSparks?: boolean;
@@ -1545,6 +1668,7 @@ export class WorldRenderer {
     const warriorEvo = typeof evos === 'boolean' ? false : Boolean(evos.warrior);
     const scoutEvo = typeof evos === 'boolean' ? false : Boolean(evos.scout);
     const queenEvo = typeof evos === 'boolean' ? false : Boolean(evos.queen);
+    const queenBurnAura = typeof evos === 'boolean' ? false : Boolean(evos.queenBurnAura);
     const queenAuraMult = typeof evos === 'boolean' ? (queenEvo ? 2 : 1) : evos.queenAuraMult || (queenEvo ? 2 : 1);
     const phantomEvo = typeof evos === 'boolean' ? false : Boolean(evos.phantom);
     const phantomSparks = typeof evos === 'boolean' ? false : evos.phantomSparks !== undefined ? Boolean(evos.phantomSparks) : phantomEvo;
@@ -1715,18 +1839,64 @@ export class WorldRenderer {
       }
     }
 
-    // Nest pulse ring
+    // Sculpted Top-Down Subterranean Ant Nest Sanctuary Crater!
     const nestScreenX = drawX + world.nestX * camera.zoom;
     const nestScreenY = drawY + world.nestY * camera.zoom;
-    const nestPulse = 0.22 + 0.1 * Math.sin(time * 2.2);
-    ctx.strokeStyle = `rgba(60, 232, 122, ${nestPulse})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(nestScreenX, nestScreenY, Math.max(10, camera.zoom * 4), 0, Math.PI * 2);
-    ctx.stroke();
+    const nestR = Math.max(10, camera.zoom * 4.2);
+    if (nestScreenX >= -nestR * 2.5 && nestScreenX <= viewW + nestR * 2.5 && nestScreenY >= -nestR * 2.5 && nestScreenY <= viewH + nestR * 2.5) {
+      const nestPulse = 0.72 + 0.28 * Math.sin(time * 2.3);
+      ctx.save();
+      // Warm bioluminescent emerald-gold sanctuary glow on excavated floor
+      const ng = ctx.createRadialGradient(nestScreenX, nestScreenY, nestR * 0.25, nestScreenX, nestScreenY, nestR * 1.9);
+      ng.addColorStop(0, `rgba(245, 208, 108, ${0.18 * nestPulse})`);
+      ng.addColorStop(0.5, `rgba(66, 232, 136, ${0.14 * nestPulse})`);
+      ng.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(nestScreenX, nestScreenY, nestR * 1.9, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Subterranean Outposts (Maps 9 & 10 — dormant or captured forward spawn hubs!)
+      // Carved top-down stone/chitin crater rim & dark descending shaft
+      ctx.fillStyle = 'rgba(10, 11, 18, 0.72)';
+      ctx.beginPath();
+      ctx.arc(nestScreenX, nestScreenY, nestR * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(218, 174, 92, ${0.52 * nestPulse})`;
+      ctx.lineWidth = Math.max(1.4, camera.zoom * 0.26);
+      ctx.beginPath();
+      ctx.arc(nestScreenX, nestScreenY, nestR * 0.88, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(74, 234, 142, ${0.38 * nestPulse})`;
+      ctx.lineWidth = Math.max(1.1, camera.zoom * 0.18);
+      ctx.setLineDash([Math.max(3, nestR * 0.28), Math.max(2, nestR * 0.18)]);
+      ctx.beginPath();
+      ctx.arc(nestScreenX, nestScreenY, nestR * 1.18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Tiny warm sanctuary core jewel
+      ctx.fillStyle = `rgba(255, 232, 148, ${0.7 * nestPulse})`;
+      ctx.beginPath();
+      ctx.arc(nestScreenX, nestScreenY, Math.max(2, nestR * 0.18), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Subterranean Outposts (Carved Octagonal Sanctuary Wayshrines!)
     if (world.outposts.length > 0) {
+      const drawOctagon = (cx: number, cy: number, r: number) => {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+          const vx = cx + Math.cos(a) * r;
+          const vy = cy + Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+      };
       for (let i = 0; i < world.outposts.length; i++) {
         const o = world.outposts[i];
         const ox = drawX + o.x * camera.zoom;
@@ -1739,30 +1909,32 @@ export class WorldRenderer {
         ctx.save();
         if (o.captured) {
           const aCfg = o.assignedAnt ? ANT_TYPES[o.assignedAnt] : null;
-          const ringColor = aCfg ? aCfg.color : '#ffd845';
-          ctx.fillStyle = o.assignedAnt ? 'rgba(18, 46, 36, 0.58)' : 'rgba(68, 52, 14, 0.62)';
-          ctx.beginPath();
-          ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+          const ringColor = aCfg ? aCfg.color : '#f5ca6b';
+          // Carved obsidian octagonal plinth + gilded brass trim
+          ctx.fillStyle = o.assignedAnt ? 'rgba(18, 26, 36, 0.84)' : 'rgba(38, 28, 16, 0.86)';
+          drawOctagon(ox, oy, rad);
           ctx.fill();
-          ctx.strokeStyle = ringColor;
-          ctx.lineWidth = Math.max(2, camera.zoom * 0.45);
-          ctx.beginPath();
-          ctx.arc(ox, oy, rad * (0.95 + 0.1 * pulse), 0, Math.PI * 2);
+          ctx.strokeStyle = '#d9a44c';
+          ctx.lineWidth = Math.max(2, camera.zoom * 0.42);
           ctx.stroke();
-          // Crisp label/quota badge inside captured outpost
-          ctx.fillStyle = '#ffffff';
-          ctx.font = `700 ${Math.max(10, Math.min(16, Math.round(rad * 0.62)))}px system-ui, sans-serif`;
+          // Inner glowing assignment ring
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = Math.max(1.4, camera.zoom * 0.28);
+          drawOctagon(ox, oy, rad * (0.76 + 0.06 * pulse));
+          ctx.stroke();
+          // Crisp gilded quota badge inside captured outpost
+          ctx.fillStyle = '#fff5d4';
+          ctx.font = `800 ${Math.max(10, Math.min(16, Math.round(rad * 0.62)))}px Georgia, serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           const badge = o.assignedAnt && OUTPOST_QUOTAS[o.assignedAnt] ? `×${OUTPOST_QUOTAS[o.assignedAnt]}` : '?';
           ctx.fillText(badge, ox, oy);
         } else {
-          // Dormant outpost relic glinting softly in revealed fog
-          ctx.strokeStyle = `rgba(255, 206, 98, ${0.48 * pulse})`;
+          // Dormant ancient wayshrine glinting softly in revealed fog
+          ctx.strokeStyle = `rgba(245, 202, 107, ${0.52 * pulse})`;
           ctx.lineWidth = 1.6;
           ctx.setLineDash([4, 4]);
-          ctx.beginPath();
-          ctx.arc(ox, oy, rad * 0.85, 0, Math.PI * 2);
+          drawOctagon(ox, oy, rad * 0.88);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -2113,26 +2285,68 @@ export class WorldRenderer {
       ctx.fill();
     }
 
-    // Queen royal buff aura rings (visualizes exact 13px / 26px / 31px Evolved Queen buff radius!)
+    // Queen royal buff aura OR Swarm Empress scorching burn aura rings!
     for (let i = 0; i < ants.length; i++) {
       const ant = ants[i];
       if (ant.type !== 'queen') continue;
       const qx = drawX + ant.x * camera.zoom;
       const qy = drawY + ant.y * camera.zoom;
-      const auraR = QUEEN_AURA_RADIUS * queenAuraMult * camera.zoom;
+      const auraR = QUEEN_AURA_RADIUS * queenAuraMult * (ant.riderBuffed ? 1.25 : 1) * camera.zoom;
       if (qx + auraR < -10 || qx - auraR > viewW + 10 || qy + auraR < -10 || qy - auraR > viewH + 10) continue;
-      const pulse = 0.22 + 0.12 * Math.sin(time * 3.4 + ant.id);
-      ctx.fillStyle = queenEvo ? `rgba(240, 105, 255, ${pulse * 0.28})` : `rgba(224, 75, 255, ${pulse * 0.22})`;
+      const pulse = 0.22 + 0.12 * Math.sin(time * (queenBurnAura ? 5.2 : 3.4) + ant.id);
+      if (queenBurnAura) {
+        ctx.fillStyle = `rgba(255, 96, 36, ${pulse * 0.34})`;
+        ctx.beginPath();
+        ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 168, 56, ${pulse + 0.26})`;
+        ctx.lineWidth = Math.max(1.2, camera.zoom * 0.26);
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 76, 128, ${pulse * 0.7})`;
+        ctx.lineWidth = Math.max(0.9, camera.zoom * 0.16);
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.arc(qx, qy, auraR * 0.72, time * 1.4, time * 1.4 + Math.PI * 1.65);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = queenEvo ? `rgba(240, 105, 255, ${pulse * 0.28})` : `rgba(224, 75, 255, ${pulse * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = queenEvo ? `rgba(255, 224, 120, ${pulse + 0.18})` : `rgba(255, 200, 120, ${pulse + 0.12})`;
+        ctx.lineWidth = Math.max(1.1, camera.zoom * (queenEvo ? 0.24 : 0.2));
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Plasma-charged Scout halos (when Plasma Ricochet alt-evolution builds stacks!)
+    for (let i = 0; i < ants.length; i++) {
+      const ant = ants[i];
+      if (ant.type !== 'scout' || !ant.plasmaStacks || ant.plasmaStacks <= 0) continue;
+      const sx = drawX + ant.x * camera.zoom;
+      const sy = drawY + ant.y * camera.zoom;
+      if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+      const frac = Math.min(1, ant.plasmaStacks / 6);
+      const pr = Math.max(4, camera.zoom * (1.5 + frac * 1.2));
+      ctx.strokeStyle = `rgba(92, 245, 255, ${0.38 + frac * 0.48})`;
+      ctx.lineWidth = Math.max(1.0, camera.zoom * 0.22);
       ctx.beginPath();
-      ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = queenEvo ? `rgba(255, 224, 120, ${pulse + 0.18})` : `rgba(255, 200, 120, ${pulse + 0.12})`;
-      ctx.lineWidth = Math.max(1.1, camera.zoom * (queenEvo ? 0.24 : 0.2));
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(qx, qy, auraR, 0, Math.PI * 2);
+      ctx.arc(sx, sy, pr, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      if (ant.plasmaStacks >= 3) {
+        ctx.strokeStyle = `rgba(245, 92, 255, ${0.35 + frac * 0.35})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pr * 0.68, time * 4, time * 4 + Math.PI * 1.3);
+        ctx.stroke();
+      }
     }
 
     // Phase Ant Quantum Sparks field (only when Quantum Sparks branch is chosen!)
@@ -2375,5 +2589,10 @@ export class WorldRenderer {
     }
 
     ctx.restore();
+
+    // Subtle dark-fantasy subterranean depth vignette framing the dig site (1 feather-light GPU blit!)
+    if (!world.stats.mapCleared) {
+      ctx.drawImage(this.vignetteTile, 0, 0, viewW, viewH);
+    }
   }
 }

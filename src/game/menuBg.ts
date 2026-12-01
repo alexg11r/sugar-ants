@@ -1,5 +1,5 @@
 import { getOptimalDpr, isTouchPrimaryDevice } from '../core/device';
-import { drawDetailedAnt, UNEXPLORED_BG_HEX } from '../core/renderer';
+import { drawDetailedAnt } from '../core/renderer';
 import { AntSkinId, AntTypeId } from '../core/types';
 
 interface MenuAnt {
@@ -31,6 +31,8 @@ export class MenuBackground {
   private pointer: { x: number; y: number; active: boolean } = { x: 0, y: 0, active: false };
   private motes: { x: number; y: number; r: number; spd: number; phase: number; gold: boolean }[] = [];
   private boopSparks: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+  private processionTimer = 0;
+  private processionAnts: { type: AntTypeId; x: number; y: number; offsetY: number; speed: number; legPhase: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -63,7 +65,7 @@ export class MenuBackground {
     this.rebuildBgCache();
   }
 
-  /** Pre-renders the expensive full-screen radial gradient (and static strata on mobile) ONCE on resize */
+  /** Pre-renders an atmospheric TOP-DOWN pixel-art subterranean anthill floor & carved cavern edges ONCE on resize */
   private rebuildBgCache() {
     const w = this.viewW;
     const h = this.viewH;
@@ -71,36 +73,141 @@ export class MenuBackground {
     this.bgCache.height = h;
     const bctx = this.bgCacheCtx;
 
-    bctx.fillStyle = UNEXPLORED_BG_HEX;
-    bctx.fillRect(0, 0, w, h);
+    // Paint onto a crisp low-res pixel-art buffer (cell = ~4px) and upscale pixelated for authentic top-down pixel art!
+    const cell = Math.max(3, Math.round(Math.min(w, h) / 210));
+    const gw = Math.ceil(w / cell);
+    const gh = Math.ceil(h / cell);
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = gw;
+    pCanvas.height = gh;
+    const pctx = pCanvas.getContext('2d', { alpha: false })!;
+    pctx.imageSmoothingEnabled = false;
 
-    const cx = w * 0.5;
-    const cy = h * 0.48;
-    const maxR = Math.hypot(w, h) * 0.72;
-    const grad = bctx.createRadialGradient(cx, cy, 30, cx, cy, maxR);
-    grad.addColorStop(0, 'rgba(20, 68, 42, 0.34)');
-    grad.addColorStop(0.55, 'rgba(6, 18, 12, 0.62)');
-    grad.addColorStop(1, 'rgba(2, 6, 4, 0.95)');
-    bctx.fillStyle = grad;
-    bctx.fillRect(0, 0, w, h);
+    const hash = (x: number, y: number, s: number) => {
+      let n = (x * 374761393 + y * 668265263 + s * 1442695041) | 0;
+      n = ((n ^ (n >>> 13)) * 1274126177) | 0;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    };
 
-    // On mobile, bake calm subterranean strata directly into the cached backdrop (0 per-frame wave cost!)
-    if (this.mobile) {
-      const strataCount = 5;
-      bctx.lineWidth = 1;
-      for (let s = 0; s < strataCount; s++) {
-        const baseY = (s / Math.max(1, strataCount - 1)) * h;
-        bctx.beginPath();
-        for (let x = 0; x <= w; x += 48) {
-          const wave = Math.sin(x * 0.005 + s * 1.1) * 18 + Math.cos(x * 0.01 - s * 0.7) * 8;
-          const y = baseY + wave;
-          if (x === 0) bctx.moveTo(x, y);
-          else bctx.lineTo(x, y);
+    const gcx = gw * 0.5;
+    const gcy = gh * 0.48;
+
+    // 1. Excavated TOP-DOWN subterranean sanctuary floor with subtle earthy stone micro-grain & radial mosaic!
+    const img = pctx.createImageData(gw, gh);
+    const data = img.data;
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const dx = (x - gcx) / (gw * 0.52);
+        const dy = (y - gcy) / (gh * 0.54);
+        const rad = Math.hypot(dx, dy);
+        const ang = Math.atan2(dy, dx);
+        const n1 = hash(x, y, 17);
+        const n2 = hash(x >> 1, y >> 1, 53);
+
+        // Organic top-down cavern wall silhouette framing outer edges & corners, with 6 carved side tunnel openings!
+        const tunnelCut =
+          Math.pow(Math.max(0, Math.cos(ang * 3 + 0.35)), 6) * 0.24 +
+          Math.pow(Math.max(0, Math.cos(ang * 2)), 8) * 0.14;
+        const wallNoise = (Math.sin(ang * 7 + 1.2) * 0.05 + Math.cos(ang * 13) * 0.03 + (n2 - 0.5) * 0.06);
+        const wallDist = rad - tunnelCut + wallNoise;
+
+        const p = (y * gw + x) * 4;
+        if (wallDist > 0.94) {
+          // Solid top-down rock wall surrounding the subterranean chamber (stratified soil -> clay -> slate -> obsidian!)
+          const depth = wallDist - 0.94;
+          let r = 24, g = 21, b = 34;
+          if (depth < 0.045) {
+            // Crisp warm top-down rim bevel along the excavated rock wall lip!
+            const rimLight = dy < 0 ? 18 : -6;
+            r = 58 + rimLight + Math.round((n1 - 0.5) * 14);
+            g = 48 + rimLight + Math.round((n1 - 0.5) * 12);
+            b = 62 + Math.round((n1 - 0.5) * 12);
+          } else if (depth < 0.14) {
+            // Chiseled slate / clay rock band
+            const band = ((x + y) & 3) === 0 ? 6 : 0;
+            r = 34 + band + Math.round((n1 - 0.5) * 10);
+            g = 28 + band + Math.round((n1 - 0.5) * 8);
+            b = 44 + band + Math.round((n1 - 0.5) * 10);
+          } else {
+            // Deep obsidian bedrock corners
+            r = 16 + Math.round((n1 - 0.5) * 7);
+            g = 14 + Math.round((n1 - 0.5) * 6);
+            b = 26 + Math.round((n1 - 0.5) * 8);
+          }
+          // Embedded glowing mineral/crystal flecks inside the top-down rock walls
+          if (depth > 0.05 && depth < 0.22 && n1 > 0.986) {
+            if (((x + y) & 1) === 0) {
+              r = 68; g = 232; b = 152; // emerald crystal shard
+            } else {
+              r = 250; g = 186; b = 78; // amber resin crystal
+            }
+          }
+          data[p] = Math.max(0, Math.min(255, r));
+          data[p + 1] = Math.max(0, Math.min(255, g));
+          data[p + 2] = Math.max(0, Math.min(255, b));
+          data[p + 3] = 255;
+        } else {
+          // Top-down excavated sanctuary chamber floor!
+          // Soft ambient-occlusion shadow right next to the rock walls
+          const edgeShadow = wallDist > 0.85 ? (wallDist - 0.85) / 0.09 : 0;
+          const grain = (n1 - 0.5) * 7;
+
+          // Subtle concentric ancient carved stone floor rings & radiating colony paving (strictly top-down!)
+          const ringDist = Math.hypot(x - gcx, y - gcy);
+          const onCarvedRing =
+            Math.abs(ringDist - Math.min(gw, gh) * 0.26) < 0.9 ||
+            Math.abs(ringDist - Math.min(gw, gh) * 0.42) < 0.9;
+          const onFlagstone = ((x & 15) === 0 || (y & 15) === 0) && rad < 0.72 && n2 > 0.35;
+
+          let r = 13 + (1 - Math.min(1, rad)) * 8 + grain;
+          let g = 17 + (1 - Math.min(1, rad)) * 12 + grain;
+          let b = 22 + (1 - Math.min(1, rad)) * 10 + grain;
+
+          if (onCarvedRing) {
+            r += 14; g += 13; b += 9;
+          } else if (onFlagstone) {
+            r -= 3; g -= 3; b -= 3;
+          }
+          if (edgeShadow > 0) {
+            const k = 1 - edgeShadow * 0.55;
+            r *= k; g *= k; b *= k;
+          }
+
+          data[p] = Math.max(4, Math.min(255, Math.round(r)));
+          data[p + 1] = Math.max(5, Math.min(255, Math.round(g)));
+          data[p + 2] = Math.max(8, Math.min(255, Math.round(b)));
+          data[p + 3] = 255;
         }
-        bctx.strokeStyle = s % 3 === 0 ? 'rgba(60, 232, 122, 0.065)' : 'rgba(255, 224, 130, 0.032)';
-        bctx.stroke();
       }
     }
+    pctx.putImageData(img, 0, 0);
+
+    // Upscale the crisp top-down pixel-art floor onto bgCache
+    bctx.imageSmoothingEnabled = false;
+    bctx.drawImage(pCanvas, 0, 0, w, h);
+
+    // Soft warm bioluminescent crystal lantern pools tucked into the 4 top-down cavern wall alcoves
+    const alcoveGlows = [
+      { x: w * 0.12, y: h * 0.22, col: 'rgba(66, 232, 148, 0.14)' },
+      { x: w * 0.88, y: h * 0.22, col: 'rgba(255, 186, 82, 0.14)' },
+      { x: w * 0.12, y: h * 0.78, col: 'rgba(255, 160, 68, 0.13)' },
+      { x: w * 0.88, y: h * 0.78, col: 'rgba(72, 214, 255, 0.13)' }
+    ];
+    for (const al of alcoveGlows) {
+      const r = Math.min(w, h) * 0.28;
+      const g = bctx.createRadialGradient(al.x, al.y, 4, al.x, al.y, r);
+      g.addColorStop(0, al.col);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      bctx.fillStyle = g;
+      bctx.fillRect(al.x - r, al.y - r, r * 2, r * 2);
+    }
+
+    // Gentle framing vignette so the center menu remains super crisp & legible
+    const vig = bctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.22, w * 0.5, h * 0.48, Math.hypot(w, h) * 0.62);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(3, 4, 9, 0.52)');
+    bctx.fillStyle = vig;
+    bctx.fillRect(0, 0, w, h);
   }
 
   private spawnAnts() {
@@ -139,6 +246,32 @@ export class MenuBackground {
 
   setSkin(skin: AntSkinId) {
     this.skin = skin;
+  }
+
+  /** Easter Egg #3 ("Код колонии"): 10-second golden royal procession of a radiant Queen & escort ants! */
+  triggerGoldenProcession() {
+    const baseY = this.viewH * 0.78;
+    this.processionTimer = 10.5;
+    this.processionAnts = [
+      { type: 'queen', x: -36, y: baseY, offsetY: 0, speed: Math.max(82, this.viewW / 9.5), legPhase: 0 },
+      { type: 'warrior', x: -84, y: baseY - 26, offsetY: -26, speed: Math.max(82, this.viewW / 9.5), legPhase: 1.2 },
+      { type: 'warrior', x: -84, y: baseY + 26, offsetY: 26, speed: Math.max(82, this.viewW / 9.5), legPhase: 2.4 },
+      { type: 'scout', x: 24, y: baseY - 20, offsetY: -20, speed: Math.max(82, this.viewW / 9.5), legPhase: 3.1 },
+      { type: 'scout', x: 24, y: baseY + 20, offsetY: 20, speed: Math.max(82, this.viewW / 9.5), legPhase: 4.0 },
+      { type: 'worker', x: -132, y: baseY - 14, offsetY: -14, speed: Math.max(82, this.viewW / 9.5), legPhase: 0.7 },
+      { type: 'worker', x: -132, y: baseY + 14, offsetY: 14, speed: Math.max(82, this.viewW / 9.5), legPhase: 1.9 }
+    ];
+    for (let k = 0; k < 28; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 35 + Math.random() * 95;
+      this.boopSparks.push({
+        x: this.viewW * 0.5,
+        y: this.viewH * 0.35,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.95
+      });
+    }
   }
 
   /** Secret achievement interaction: boops a crawling background ant when clicked! */
@@ -197,6 +330,27 @@ export class MenuBackground {
       sp.y += sp.vy * dt;
       sp.life -= dt;
       if (sp.life <= 0) this.boopSparks.splice(i, 1);
+    }
+
+    if (this.processionTimer > 0) {
+      this.processionTimer = Math.max(0, this.processionTimer - dt);
+      for (const pAnt of this.processionAnts) {
+        pAnt.x += pAnt.speed * dt;
+        pAnt.y = this.viewH * 0.78 + pAnt.offsetY + Math.sin(this.elapsed * 2.8 + pAnt.legPhase) * 6;
+        pAnt.legPhase += dt * pAnt.speed * 0.25;
+        if (Math.random() < dt * (pAnt.type === 'queen' ? 16 : 6)) {
+          this.boopSparks.push({
+            x: pAnt.x - 8 + (Math.random() - 0.5) * 10,
+            y: pAnt.y + (Math.random() - 0.5) * 10,
+            vx: -18 - Math.random() * 24,
+            vy: (Math.random() - 0.5) * 20,
+            life: 0.72
+          });
+        }
+      }
+      if (this.processionTimer <= 0) {
+        this.processionAnts = [];
+      }
     }
 
     for (const m of this.motes) {
@@ -324,6 +478,32 @@ export class MenuBackground {
     // Draw articulated crawling ants in player's chosen cosmetic skin!
     for (const ant of this.ants) {
       drawDetailedAnt(ctx, ant.type, ant.x, ant.y, ant.angle, ant.legPhase, 0, this.mobile ? 4.4 : 5.2, this.skin);
+    }
+
+    // Golden Royal Procession (Easter Egg #3 "SUGAR" / Konami code!)
+    if (this.processionTimer > 0 && this.processionAnts.length > 0) {
+      for (const pAnt of this.processionAnts) {
+        if (pAnt.x < -80 || pAnt.x > w + 80) continue;
+        const glowR = pAnt.type === 'queen' ? 38 : 20;
+        const g = ctx.createRadialGradient(pAnt.x, pAnt.y, 2, pAnt.x, pAnt.y, glowR);
+        g.addColorStop(0, 'rgba(255, 232, 120, 0.45)');
+        g.addColorStop(1, 'rgba(255, 190, 60, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(pAnt.x - glowR, pAnt.y - glowR, glowR * 2, glowR * 2);
+        drawDetailedAnt(
+          ctx,
+          pAnt.type,
+          pAnt.x,
+          pAnt.y,
+          0,
+          pAnt.legPhase,
+          0,
+          pAnt.type === 'queen' ? 7.2 : 5.4,
+          'royal',
+          [255, 224, 96],
+          true
+        );
+      }
     }
 
     for (const sp of this.boopSparks) {

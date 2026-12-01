@@ -19,6 +19,12 @@ import {
 import { downloadArtworkPng, renderArtworkToCanvas } from '../core/gallery';
 import { BOOSTY_QR_SVG, TELEGRAM_QR_SVG } from '../core/qrAssets';
 import { drawDetailedAnt } from '../core/renderer';
+import {
+  createMapBiomeStripCanvas,
+  ModalSceneBanner,
+  SanctuarySceneId,
+  SkillTreeBackdrop
+} from './sanctuaryArt';
 import { notifyYandexGameplayStart, notifyYandexGameplayStop } from '../core/yandexSdk';
 import {
   formatNum,
@@ -72,6 +78,9 @@ const ORIGIN_Y = 188;
 const ST_CANVAS_SIZE = 512;
 const NICK_STORAGE_KEY = 'sugar_ants_nick_v1';
 const HINTS_DONE_KEY = 'sugar_ants_hints_done_v1';
+const HINT_FIRST_CRYSTAL_KEY = 'sugar_ants_hint_crystal_v1';
+const HINT_WARRIOR_DRAG_KEY = 'sugar_ants_hint_warrior_v1';
+const HINT_BEACON_KEY = 'sugar_ants_hint_beacon_v1';
 const LANG_CHOSEN_KEY = 'sugar_ants_lang_chosen_v1';
 
 const SKIN_OPTIONS: { id: AntSkinId; name: string; nameEn: string }[] = [
@@ -403,11 +412,15 @@ export class HudController {
 
   // Skill tree elements
   private stOverlayEl = document.getElementById('skill-tree-overlay')!;
+  private stBgCanvasEl = document.getElementById('st-bg-canvas') as HTMLCanvasElement;
+  private stHeaderTitleEl = document.getElementById('st-header-title')!;
+  private stBackLabelEl = document.getElementById('st-back-label')!;
   private stCanvasWrapEl = document.getElementById('st-canvas-wrap')!;
   private stGeneralNodesEl = document.getElementById('st-general-nodes')!;
   private stLinksEl = document.getElementById('st-links') as unknown as SVGSVGElement;
   private stNodesEl = document.getElementById('st-nodes')!;
   private stPointsNumEl = document.getElementById('st-points-num')!;
+  private stPointsDigitsEl = document.getElementById('st-points-digits')!;
   private stTooltipEl = document.getElementById('st-tooltip')!;
   private stTtCatEl = document.getElementById('st-tt-cat')!;
   private stTtTitleEl = document.getElementById('st-tt-title')!;
@@ -417,8 +430,14 @@ export class HudController {
 
   // Generic modal elements
   private modalBackdropEl = document.getElementById('modal-backdrop')!;
+  private modalCardEl = document.getElementById('modal-card')!;
+  private modalSceneWrapEl = document.getElementById('modal-scene-wrap')!;
+  private modalSceneCanvasEl = document.getElementById('modal-scene-canvas') as HTMLCanvasElement;
   private modalTitleEl = document.getElementById('modal-title')!;
   private modalBodyEl = document.getElementById('modal-body')!;
+
+  private modalSceneBanner: ModalSceneBanner;
+  private skillTreeBackdrop: SkillTreeBackdrop;
 
   private mode: 'menu' | 'classic' | 'mp' = 'menu';
   private skillTreeOpen = false;
@@ -436,6 +455,12 @@ export class HudController {
   private epicNextAction: (() => void) | null = null;
   private epicCurrentLevel: LevelDefinition | null = null;
   private pendingSugarLevel: LevelDefinition | null = null;
+  private hearthClickCount = 0;
+  private nestClickCount = 0;
+  private logoSparkClicks = 0;
+  private secretCodeBuf = '';
+  private konamiStep = 0;
+  private beaconHintShownThisSession = false;
 
   // Multiplayer Lobby & Profile State
   private localNick: string;
@@ -485,10 +510,23 @@ export class HudController {
     syncMobileClass();
     window.addEventListener('resize', syncMobileClass);
 
+    // Living pixel-art Sanctuary Dioramas & Skill Tree Anthill Backdrop
+    this.modalSceneBanner = new ModalSceneBanner(this.modalSceneCanvasEl);
+    this.skillTreeBackdrop = new SkillTreeBackdrop(this.stBgCanvasEl);
+
     this.localNick =
       localStorage.getItem(NICK_STORAGE_KEY) || `Муравей-${Math.floor(10 + Math.random() * 89)}`;
-    if (localStorage.getItem(HINTS_DONE_KEY) === '1') {
+    if (
+      localStorage.getItem(HINTS_DONE_KEY) === '1' ||
+      this.engine.skillTree.state.completedLevels.length > 0 ||
+      this.engine.skillTree.state.career.antsSpawned >= 6
+    ) {
       this.tutorialStep = 'done';
+      try {
+        localStorage.setItem(HINTS_DONE_KEY, '1');
+      } catch {
+        // Ignore
+      }
     }
 
     this.engine.audio.onTrackAutoSwitch = (track) => {
@@ -521,6 +559,7 @@ export class HudController {
     const initialSkin = this.engine.skillTree.state.settings.selectedSkin || 'classic';
     this.menuBg.setSkin(initialSkin);
     this.applySkinTheme(initialSkin);
+    this.applyUiScale(this.engine.skillTree.state.settings.uiScale ?? 1);
     this.applyLanguage();
     // Defer MenuBackground animation until Language Picker / Splash finishes so ZERO canvases render underneath them!
     this.showMainMenu(false);
@@ -687,6 +726,8 @@ export class HudController {
 
     // Skill Tree inspector static text
     this.stBuiltKey = '';
+    this.stHeaderTitleEl.textContent = getLang() === 'en' ? 'SKILL TREE' : 'ДРЕВО НАВЫКОВ';
+    this.stBackLabelEl.textContent = getLang() === 'en' ? 'Back' : 'Назад';
     setText('st-general-title', `✦ ${t('stGeneralTitle')}`);
     setText('st-points-label', t('stAvailableSp'));
     if (!this.skillTreeOpen) {
@@ -723,11 +764,26 @@ export class HudController {
     }
   }
 
-  /** Crisp tactile UI hover & click SFX across all buttons (like the reference menu!) */
+  private applyUiScale(scale: number) {
+    const clamped = Math.max(0.85, Math.min(1.2, Math.round(scale * 20) / 20));
+    document.documentElement.style.setProperty('--ui-scale', String(clamped));
+    if (this.skillTreeOpen) {
+      requestAnimationFrame(() => this.fitSkillTreeCanvas());
+    }
+  }
+
+  /** Crisp tactile UI hover & click SFX across ALL menus, cards, tabs, skill tree nodes & controls! */
   private bindUiSounds() {
     let lastHovered: Element | null = null;
-    const selector =
-      '.mbtn, .mbtn-mini, .mbtn-util, .menu-corner-btn, .menu-lang-btn, .lang-pick-card, .beacon-fab, .auto-config-pill, .auto-mode-chip, .auto-ant-chip, .touch-cam-btn, .action-btn, .pill-btn, .icon-btn, .ant-btn, .upgrade-btn, .track-card, .guide-tab';
+    const selector = [
+      '.mbtn', '.mbtn-mini', '.mbtn-util', '.menu-corner-btn', '.menu-lang-btn', '.lang-pick-card',
+      '.beacon-fab', '.auto-config-pill', '.auto-mode-chip', '.auto-ant-chip', '.touch-cam-btn',
+      '.action-btn', '.pill-btn', '.icon-btn', '.ant-btn', '.upgrade-btn', '.track-card', '.guide-tab',
+      '.st-node', '.st-tt-buy', '.st-close-btn', '.guide-card', '.blessing-card', '.ach-card',
+      '.artifact-card', '.shop-item-card', '.mutation-choice', '.card-row', '.gallery-card',
+      '.vol-mute-btn', '.vol-slider-row', '.settings-select', '.modal-close-btn',
+      '.demo-qr-btn', '.boosty-link-btn', '.tg-donate-btn', '.sugar-found-cta', '.emoji-btn'
+    ].join(', ');
     document.addEventListener('pointerover', (e) => {
       if ((e as PointerEvent).pointerType === 'touch') return;
       const btn = (e.target as HTMLElement | null)?.closest(selector);
@@ -739,8 +795,15 @@ export class HudController {
       }
     });
     document.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement | null)?.closest(selector);
+      const target = e.target as HTMLElement | null;
+      if (!target || target.tagName === 'INPUT') return;
+      const btn = target.closest(selector);
       if (btn && !(btn as HTMLButtonElement).disabled) {
+        // Let skill buy / shop buy / blessing unlock play their own milestone sound without clashing
+        if (btn.classList.contains('st-tt-buy') || btn.classList.contains('st-node')) {
+          if (btn.classList.contains('st-node')) this.engine.audio.playUiClick();
+          return;
+        }
         this.engine.audio.playUiClick();
       }
     });
@@ -1087,11 +1150,98 @@ export class HudController {
     // Secret easter egg: boop a crawling background ant in the Main Menu!
     this.mainMenuEl.addEventListener('pointerdown', (e) => {
       const target = e.target as HTMLElement | null;
-      if (!target || target.closest('button, a, .full-game-wrap')) return;
+      if (!target || target.closest('button, a, .full-game-wrap, .menu-title-frame')) return;
       if (this.menuBg.hitTestAndBoop(e.clientX, e.clientY)) {
         this.engine.audio.ensureStarted();
         this.engine.audio.playRevealPop(1);
         this.engine.skillTree.unlockAchievement('menu_ant_boop');
+      }
+    });
+
+    // Easter Egg #5 ("Искрящаяся вывеска"): Clicking the SUGAR ANTS title plaque makes it sparkle & burst!
+    const titleFrameEl = this.mainMenuEl.querySelector('.menu-title-frame') as HTMLElement | null;
+    if (titleFrameEl) {
+      titleFrameEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.engine.audio.ensureStarted();
+        this.logoSparkClicks++;
+        const isMega = this.logoSparkClicks === 7;
+        this.engine.audio.playLogoSpark(this.logoSparkClicks);
+        titleFrameEl.classList.add('logo-sparkling');
+        window.setTimeout(() => titleFrameEl.classList.remove('logo-sparkling'), isMega ? 700 : 280);
+
+        const originX = e.clientX;
+        const originY = e.clientY;
+        const count = isMega ? 28 : 11;
+        const colors = ['#ffe878', '#63f5a4', '#ffffff', '#ffbe4d', '#7cf2ff'];
+        for (let i = 0; i < count; i++) {
+          const sp = document.createElement('span');
+          sp.className = 'logo-spark-particle';
+          const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+          const dist = (isMega ? 58 : 28) + Math.random() * (isMega ? 78 : 42);
+          sp.style.left = `${originX + (Math.random() - 0.5) * 28}px`;
+          sp.style.top = `${originY + (Math.random() - 0.5) * 14}px`;
+          sp.style.background = colors[i % colors.length];
+          sp.style.boxShadow = `0 0 8px ${colors[i % colors.length]}`;
+          sp.style.setProperty('--sx', `${Math.round(Math.cos(ang) * dist)}px`);
+          sp.style.setProperty('--sy', `${Math.round(Math.sin(ang) * dist - 14)}px`);
+          this.mainMenuEl.appendChild(sp);
+          window.setTimeout(() => sp.remove(), 820);
+        }
+
+        if (isMega) {
+          this.engine.audio.playSecretChime();
+          const unlockedNow = this.engine.skillTree.unlockAchievement('secret_logo_sparks');
+          if (unlockedNow) {
+            this.showToast(t('toastSecretLogoSparks'));
+            this.syncMenuSummary();
+          }
+          this.logoSparkClicks = 0;
+        }
+      });
+    }
+
+    // Easter Egg #1 ("Хранитель очага"): Click 5× on the Brazier (Guide Book) or Golden Mandala (Blessings)!
+    this.modalSceneCanvasEl.addEventListener('click', (e) => {
+      const rect = this.modalSceneCanvasEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      if (this.modalSceneBanner.handleClick(nx, ny)) {
+        this.engine.audio.ensureStarted();
+        this.hearthClickCount++;
+        this.engine.audio.playLogoSpark(this.hearthClickCount);
+        if (this.hearthClickCount >= 5) {
+          this.hearthClickCount = 0;
+          this.modalSceneBanner.triggerHearthEasterEgg();
+          this.engine.audio.playSecretChime();
+          const unlockedNow = this.engine.skillTree.unlockAchievement('secret_hearth_keeper');
+          if (unlockedNow) {
+            this.showToast(t('toastSecretHearth'));
+            this.syncMenuSummary();
+            this.sync();
+          }
+        }
+      }
+    });
+
+    // Easter Egg #2 ("Сердце муравейника"): Click the Golden Sugar Heart or catch a patrolling ant on Skill Tree backdrop!
+    this.stOverlayEl.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('.st-node, .st-general-panel, .st-inspector-panel, .st-top-bar, button')) return;
+      const rect = this.stBgCanvasEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      if (this.skillTreeBackdrop.tryClickAnthillSecret(nx, ny)) {
+        this.engine.audio.ensureStarted();
+        this.engine.audio.playSecretChime();
+        const unlockedNow = this.engine.skillTree.unlockAchievement('secret_anthill_heart');
+        if (unlockedNow) {
+          this.showToast(t('toastSecretAnthill'));
+          this.syncMenuSummary();
+          this.sync();
+        }
       }
     });
 
@@ -1235,6 +1385,34 @@ export class HudController {
 
     window.addEventListener('keydown', (e) => {
       if (document.activeElement?.tagName === 'INPUT') return;
+
+      // Easter Egg #3 ("Код колонии"): Typing SUGAR or Konami ↑↑↓↓←→←→ in Main Menu summons a Golden Queen Procession!
+      if (
+        this.mode === 'menu' &&
+        !this.mainMenuEl.classList.contains('hidden') &&
+        this.modalBackdropEl.classList.contains('hidden')
+      ) {
+        const konamiSeq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
+        if (e.key === konamiSeq[this.konamiStep]) {
+          this.konamiStep++;
+        } else {
+          this.konamiStep = e.key === konamiSeq[0] ? 1 : 0;
+        }
+        const ch = e.key.length === 1 ? e.key.toUpperCase() : '';
+        if (ch >= 'A' && ch <= 'Z') {
+          this.secretCodeBuf = (this.secretCodeBuf + ch).slice(-5);
+        }
+        if (this.secretCodeBuf === 'SUGAR' || this.konamiStep >= konamiSeq.length) {
+          this.secretCodeBuf = '';
+          this.konamiStep = 0;
+          this.engine.audio.ensureStarted();
+          this.engine.audio.playSecretChime();
+          this.menuBg.triggerGoldenProcession();
+          this.showToast(t('toastSecretSugarCode'));
+          this.engine.skillTree.unlockAchievement('secret_sugar_code');
+          this.syncMenuSummary();
+        }
+      }
       if (!this.sugarFoundOverlayEl.classList.contains('hidden')) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -1458,7 +1636,12 @@ export class HudController {
       : skillTree.state.completedLevels.length;
     this.menuProgressCountEl.textContent = `${completedInScope}/${maxMaps}`;
     this.menuGalleryCountEl.textContent = `${skillTree.getDiscoveredGalleryCount()}/${LEVELS.length}`;
-    this.menuMutCountEl.textContent = String(skillTree.state.mutations.length);
+    const pendingMut = skillTree.state.pendingMutationPicks || 0;
+    const hasPendingMut = pendingMut > 0 && skillTree.state.mutations.length < MUTATIONS.length;
+    this.menuMutCountEl.textContent = hasPendingMut
+      ? `${skillTree.state.mutations.length} (+${pendingMut})`
+      : String(skillTree.state.mutations.length);
+    document.getElementById('menu-btn-mutations')?.classList.toggle('mutations-available', hasPendingMut);
     const artCnt = skillTree.state.artifacts.length;
     this.menuArtCountEl.textContent = `${artCnt}/${SECRET_ARTIFACTS.length}`;
     const achCnt = skillTree.state.achievements.length;
@@ -1466,6 +1649,9 @@ export class HudController {
     const cur = skillTree.state.sugarCurrency;
     this.menuCurrencyValEl.textContent = String(cur);
     this.menuBlessingsValEl.textContent = String(skillTree.state.blessingPoints);
+    const hasBlessingsAvail =
+      skillTree.state.blessingPoints > 0 && skillTree.state.unlockedBlessings.length < BLESSINGS.length;
+    document.getElementById('menu-blessings-pill')?.classList.toggle('blessings-available', hasBlessingsAvail);
     this.menuShopMetaEl.textContent = `🍬 ${cur}`;
   }
 
@@ -1493,7 +1679,11 @@ export class HudController {
   }
 
   private renderTutorialHint() {
-    if (this.mode !== 'classic' || this.tutorialStep === 'done') {
+    if (
+      this.mode !== 'classic' ||
+      this.tutorialStep === 'done' ||
+      this.engine.skillTree.state.completedLevels.length > 0
+    ) {
       this.tutorialHintEl.classList.add('hidden');
       return;
     }
@@ -2770,7 +2960,7 @@ export class HudController {
      SECRET COLLECTIBLE ARTIFACTS + GALLERY + STATS + CREDITS
      ========================================================= */
   openArtifactFoundModal(artifact: ArtifactDef) {
-    this.openModal(t('artifactFoundTitle'));
+    this.openModal(t('artifactFoundTitle'), 'artifacts');
     const artName = loc(artifact.name, artifact.nameEn);
     const artDesc = loc(artifact.description, artifact.descriptionEn);
     this.modalBodyEl.innerHTML = `
@@ -2805,7 +2995,7 @@ export class HudController {
 
   openArtifactsModal() {
     const owned = this.engine.skillTree.state.artifacts;
-    this.openModal(t('artifactsTitle', { n: owned.length, total: SECRET_ARTIFACTS.length }));
+    this.openModal(t('artifactsTitle', { n: owned.length, total: SECRET_ARTIFACTS.length }), 'artifacts');
     this.modalBodyEl.innerHTML = '';
 
     const summary = document.createElement('div');
@@ -2845,7 +3035,7 @@ export class HudController {
   openGalleryModal() {
     const { skillTree } = this.engine;
     const discoveredCount = skillTree.getDiscoveredGalleryCount();
-    this.openModal(t('galleryTitle', { n: discoveredCount, total: LEVELS.length }));
+    this.openModal(t('galleryTitle', { n: discoveredCount, total: LEVELS.length }), 'gallery');
     this.modalBodyEl.innerHTML = '';
 
     const summary = document.createElement('div');
@@ -2948,7 +3138,7 @@ export class HudController {
 
   private openGalleryLightbox(level: LevelDefinition, cleared100: boolean) {
     const lvlName = loc(level.name, level.nameEn);
-    this.openModal(`🖼 ${lvlName}`);
+    this.openModal(`🖼 ${lvlName}`, 'gallery');
     this.modalBodyEl.innerHTML = '';
 
     const wrap = document.createElement('div');
@@ -3017,7 +3207,7 @@ export class HudController {
       ? `<span style="color:${ANT_TYPES[favAnt].color}">${escapeHtml(loc(ANT_TYPES[favAnt].name, ANT_TYPES[favAnt].nameEn))}</span> <small style="font-size:11px;color:var(--text-muted);">(${formatNum(favCount)})</small>`
       : `<span style="color:var(--text-muted);">${t('statNone')}</span>`;
 
-    this.openModal(t('statsTitle'));
+    this.openModal(t('statsTitle'), 'stats');
     this.modalBodyEl.innerHTML = '';
 
     // 1. Hero 6 KPI grid
@@ -3132,7 +3322,7 @@ export class HudController {
     const total = ACHIEVEMENTS.length;
     const pct = total > 0 ? Math.round((unlockedCount / total) * 100) : 0;
 
-    this.openModal(t('achTitle', { n: unlockedCount, total }));
+    this.openModal(t('achTitle', { n: unlockedCount, total }), 'achievements');
     this.modalBodyEl.innerHTML = '';
 
     const summary = document.createElement('div');
@@ -3196,7 +3386,7 @@ export class HudController {
 
   /** Interactive 4-Tab Illuminated Colony Guide Codex (Animated Ant Icons + Pixel-Textured Zooming Rock Blocks!) */
   openGuideModal(activeTab: 'ants' | 'blocks' | 'finds' | 'tips' = 'ants') {
-    this.openModal(t('guideTitle'));
+    this.openModal(t('guideTitle'), 'guide');
     this.renderGuideContent(activeTab);
   }
 
@@ -3247,8 +3437,8 @@ export class HudController {
             ? ['DMG: 1', 'SPD: 10.0', 'CAP: 6', 'LIFE: 75s']
             : ['УРОН: 1', 'СКОР: 10.0', 'ЛИМИТ: 6', 'ЖИЗНЬ: 75с'],
           evo: en
-            ? 'Choose 1 of 2 (after Lvl 2 Sugar): Titan Worker (10 SP: +12% spd, +1 dmg, +1 cap, 15% pulse) OR Ant Rider (50 SP: halves Worker cap, mounts nearby allied ants to boost ALL their stats & evolution by +25%!).'
-            : 'Выбор 1 из 2 (после сахара на 2-м ур.): «Титан-труженик» (10 ♦: +12% скор., +1 урон, +1 лимит, 15% импульс) ИЛИ «Муравей-наездник» (50 ♦: лимит рабочих ÷2, садится на союзника и усиливает ВСЕ его характеристики и эволюцию на +25%!).'
+            ? 'Choose 1 of 2: Titan Worker (15 SP, after Lvl 1 Sugar: +12% spd, +1 dmg, +1 cap, 15% pulse) OR Ant Rider (50 SP, after Lvl 2 Sugar: halves Worker cap, mounts nearby allied ants to boost ALL their stats & evolution by +25%!).'
+            : 'Выбор 1 из 2: «Титан-труженик» (15 ♦, после сахара на 1-м ур.: +12% скор., +1 урон, +1 лимит, 15% импульс) ИЛИ «Муравей-наездник» (50 ♦, после сахара на 2-м ур.: лимит рабочих ÷2, садится на союзника и усиливает ВСЕ его характеристики и эволюцию на +25%!).'
         },
         {
           id: 'warrior',
@@ -3259,8 +3449,8 @@ export class HudController {
             ? ['DMG: 3', 'SPD: 7.4', 'BITE: 0.68s', 'ANTI-PARASITE']
             : ['УРОН: 3', 'СКОР: 7.4', 'УКУС: 0.68с', 'ПРОТИВ ПАРАЗИТОВ'],
           evo: en
-            ? 'Evolution (20 SP, after Level 3 Sugar): First wall hit releases 2 wall-hugging flankers (always 2× weaker than a Warrior) going both ways along the contour; they detach cleanly when wall blocks end.'
-            : 'Эволюция (20 ♦, после сахара на 3-м ур.): Первый удар о стену выпускает 2 фланкеров (всегда в 2 раза слабее Воина) в обе стороны вдоль контура; когда блоки вдоль стены кончаются, они отходят, сохраняя силу.'
+            ? 'Choose 1 of 2: Wall-Splitter (20 SP, after Lvl 3 Sugar: first wall hit releases 2 wall-hugging flankers) OR Seismic Hammer (24 SP, after Lvl 6 Sugar: every 3rd strike unleashes a circular seismic shockwave damaging surrounding blocks and parasites!).'
+            : 'Выбор 1 из 2: «Расщепляющий таран» (20 ♦, после сахара на 3-м ур.: первый удар о стену выпускает 2 фланкеров) ИЛИ «Сейсмический молот» (24 ♦, после сахара на 6-м ур.: каждый 3-й удар вызывает округлую сейсмическую волну, бьющую соседние блоки и паразитов!).'
         },
         {
           id: 'scout',
@@ -3271,8 +3461,8 @@ export class HudController {
             ? ['DMG: 1', 'SPD: 19.4', 'CAP: 4', 'ACID VENOM']
             : ['УРОН: 1', 'СКОР: 19.4', 'ЛИМИТ: 4', 'КИСЛОТНЫЙ ЯД'],
           evo: en
-            ? 'Evolution (20 SP, after Level 4 Sugar): Colliding with ANY ant (including Queen Brood!) fires 3–4 homing Acid Globules straight onto nearby rock or parasites!'
-            : 'Эволюция (20 ♦, после сахара на 4-м ур.): Столкновение с ЛЮБЫМ муравьём (включая выводок Матки!) выпускает 3–4 самонаводящихся кислотных брызга в ближайшие стены и паразитов!'
+            ? 'Choose 1 of 2: Acid Volley (20 SP, after Lvl 4 Sugar: colliding with any ant fires 3–4 homing Acid Globules) OR Plasma Ricochet (24 SP, after Lvl 7 Sugar: each bounce adds +35% Plasma stack up to 6, and every 3rd bounce fires a piercing 4px Plasma Beam!).'
+            : 'Выбор 1 из 2: «Кислотный залп» (20 ♦, после сахара на 4-м ур.: при встрече с союзником выпускает 3–4 самонаводящихся кислотных брызга) ИЛИ «Плазменный рикошет» (24 ♦, после сахара на 7-м ур.: каждый отскок копит до 6 стаков плазмы по +35% урона, а каждый 3-й отскок пробивает стену плазменным лучом!).'
         },
         {
           id: 'queen',
@@ -3283,8 +3473,8 @@ export class HudController {
             ? ['AURA: +35% SPD & +1 DMG', 'RADIUS: 13px', 'CAP: 1', 'LIFE: 135s']
             : ['АУРА: +35% СКОР и +1 УРОН', 'РАДИУС: 13 пикс.', 'ЛИМИТ: 1', 'ЖИЗНЬ: 135с'],
           evo: en
-            ? 'Choose 1 of 2 (31 SP, after Lvl 5 Sugar, Full Game): Swarm Empress (×2 aura & 10% chance for massive 1.5× Exploding Beetle + Volatile Hatchery) OR Brood Matriarch (×1.65 hatch, +2 aura dmg, stronger brood + Royal Decree).'
-            : 'Выбор 1 из 2 (31 ♦, после сахара на 5-м ур., Полная игра): «Императрица роя» (аура ×2 и 10% шанс крупного взрывного жучка ×1.5 + Взрывная кладка) ИЛИ «Матриарх-титан» (кладка ×1.65, аура +2 урона, сильный выводок + Королевский указ).'
+            ? 'Choose 1 of 2 (31 SP, after Lvl 5 Sugar, Full Game): Swarm Empress (×2 Scorching Aura slowly burns rock & parasites around her + 10% Exploding Beetle ×1.5) OR Brood Matriarch (×1.65 hatch, +2 allied aura dmg, stronger brood + Royal Decree).'
+            : 'Выбор 1 из 2 (31 ♦, после сахара на 5-м ур., Полная игра): «Императрица роя» (аура ×2 медленно выжигает породу и паразитов вокруг Матки вместо бафа союзников + 10% взрывной жучок ×1.5) ИЛИ «Матриарх-титан» (кладка ×1.65, аура +2 урона союзникам, сильный выводок + Королевский указ).'
         },
         {
           id: 'compass',
@@ -3442,10 +3632,10 @@ export class HudController {
           color: '#5ce8ff',
           emoji: '♦',
           name: en ? 'Skill Crystal' : 'Кристалл навыков',
-          badge: en ? '10 HP • +1 SP' : '10 HP • +1 очко навыков',
+          badge: en ? '10 HP • +1 to +5 SP' : '10 HP • от +1 до +5 ♦',
           desc: en
-            ? 'Glowing cyan/violet crystals scattered in the rock. Breaking one awards +1 Skill Point (boosted by Pure Crystal & Crystal Luck).'
-            : 'Сияющие кристаллы в толще породы. Дают +1 очко навыков (усиливается навыком «Чистый кристалл» и мутацией удачи).'
+            ? 'Glowing cyan/violet crystals scattered in the rock. Starts at +1 SP with Worker; unlocking Warrior, Scout, Queen on the map and owning Phase Ant each add +1 ♦ to EVERY crystal and 5-minute bonus!'
+            : 'Сияющие кристаллы в толще породы. С Рабочим дают +1 ♦; разблокировка Воина, Разведчика и Матки на карте (а также наличие Фазового муравья) добавляют ещё по +1 ♦ за КАЖДЫЙ кристалл и 5-минутный бонус!'
         },
         {
           color: '#ff7644',
@@ -3605,7 +3795,7 @@ export class HudController {
 
   /** Colony Shop: Spend Sugar Currency (max 10) on Alien & Cosmic skins (with LIVE animated previews!) & Secret Phase Ant! */
   openShopModal() {
-    this.openModal(t('shopTitle'));
+    this.openModal(t('shopTitle'), 'shop');
     this.renderShopContent();
   }
 
@@ -3665,7 +3855,7 @@ export class HudController {
       phaseAct.textContent = `${t('shopBuy')} • 🍬 2`;
       phaseAct.addEventListener('click', () => {
         if (skillTree.buySecretAnt()) {
-          this.engine.audio.playUpgrade();
+          this.engine.audio.playShopPurchase();
           this.showToast(t('toastSecretAntBought'));
           this.syncMenuSummary();
           this.renderShopContent();
@@ -3738,7 +3928,7 @@ export class HudController {
           if (sk.id !== 'classic' && skillTree.buySkin(sk.id)) {
             this.menuBg.setSkin(sk.id);
             this.applySkinTheme(sk.id);
-            this.engine.audio.playUpgrade();
+            this.engine.audio.playShopPurchase();
             this.showToast(t('toastSkinBought', { name: sk.name }));
             this.syncMenuSummary();
             this.renderShopContent();
@@ -3794,7 +3984,7 @@ export class HudController {
 
   /** Altar of Blessings: Spend +1 ✨ Blessing per 100%-cleared map to permanently unlock new gameplay mechanics! */
   openBlessingsModal() {
-    this.openModal(t('blessingsTitle'));
+    this.openModal(t('blessingsTitle'), 'blessings', this.engine.skillTree.state.unlockedBlessings.length);
     this.renderBlessingsContent();
   }
 
@@ -3938,7 +4128,7 @@ export class HudController {
   }
 
   openCreditsModal() {
-    this.openModal(t('creditsTitle'));
+    this.openModal(t('creditsTitle'), 'credits');
     const tgBlock = hideExternalLinks
       ? ''
       : `<div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:12px;">
@@ -4007,8 +4197,16 @@ export class HudController {
     const stats = world.stats;
 
     this.levelNameEl.textContent = loc(world.level.name, world.level.nameEn);
-    this.statMutCountEl.textContent = String(skillTree.state.mutations.length);
+    const pendingMut = skillTree.state.pendingMutationPicks || 0;
+    const hasPendingMut = pendingMut > 0 && skillTree.state.mutations.length < MUTATIONS.length;
+    this.statMutCountEl.textContent = hasPendingMut
+      ? `${skillTree.state.mutations.length}+${pendingMut}`
+      : String(skillTree.state.mutations.length);
+    document.getElementById('btn-mutations')?.classList.toggle('mutations-available', hasPendingMut);
     this.statBlessingsCountEl.textContent = String(skillTree.state.blessingPoints);
+    const hasBlessingsAvail =
+      skillTree.state.blessingPoints > 0 && skillTree.state.unlockedBlessings.length < BLESSINGS.length;
+    document.getElementById('btn-blessings')?.classList.toggle('blessings-available', hasBlessingsAvail);
     this.statArtifactsCountEl.textContent = `${skillTree.state.artifacts.length}/${SECRET_ARTIFACTS.length}`;
     this.statAchCountEl.textContent = `${skillTree.state.achievements.length}/${ACHIEVEMENTS.length}`;
     this.statSpEl.textContent = String(skillTree.state.skillPoints);
@@ -4099,6 +4297,21 @@ export class HudController {
     }
 
     this.upgradeBadgeEl.classList.toggle('hidden', !skillTree.hasAffordableNode());
+
+    // New-player Beacon hint: if a new player digs >= 10% (or plays 75s) without ever using Beacon, pulse & hint ONCE!
+    if (
+      this.mode === 'classic' &&
+      !this.beaconHintShownThisSession &&
+      this.isNewPlayer() &&
+      localStorage.getItem(HINT_BEACON_KEY) !== '1' &&
+      !beaconActive &&
+      !beaconCd &&
+      (rawDigFrac >= 10 || this.engine.runElapsedSec >= 75)
+    ) {
+      this.beaconHintShownThisSession = true;
+      this.btnBeaconEl.classList.add('hint-glow-beacon');
+      this.showToast(t('hintBeaconUnused'));
+    }
 
     this.renderAntBar();
     if (this.mode === 'menu') {
@@ -4264,9 +4477,78 @@ export class HudController {
   }
 
   /* =========================================================
+     NEW-PLAYER CONTEXTUAL HINTS & NEST EASTER EGG
+     ========================================================= */
+  private isNewPlayer(): boolean {
+    return this.engine.skillTree.state.completedLevels.length === 0;
+  }
+
+  /** After collecting the 1st Crystal (new players only), glow the Skills button until opened! */
+  notifyCrystalCollected(_gainedSp: number) {
+    if (!this.isNewPlayer()) return;
+    try {
+      if (localStorage.getItem(HINT_FIRST_CRYSTAL_KEY) === '1') return;
+      localStorage.setItem(HINT_FIRST_CRYSTAL_KEY, '1');
+    } catch {
+      return;
+    }
+    document.getElementById('btn-upgrades')?.classList.add('hint-glow-skills');
+    this.showToast(t('hintFirstCrystal'));
+  }
+
+  /** If a new player launches a Warrior via plain click/tap instead of drag-aiming, show a gentle tip (max 2 times!). */
+  notifyWarriorDeployed(dragged: boolean) {
+    if (!this.isNewPlayer()) return;
+    try {
+      const cur = localStorage.getItem(HINT_WARRIOR_DRAG_KEY);
+      if (dragged) {
+        localStorage.setItem(HINT_WARRIOR_DRAG_KEY, 'done');
+        return;
+      }
+      if (cur === 'done') return;
+      const shown = Number(cur || '0') || 0;
+      if (shown >= 2) return;
+      localStorage.setItem(HINT_WARRIOR_DRAG_KEY, String(shown + 1));
+      this.showToast(t('hintWarriorDrag'));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Clear Beacon hint glow permanently once the player places a Beacon! */
+  notifyBeaconUsed() {
+    this.btnBeaconEl.classList.remove('hint-glow-beacon');
+    try {
+      localStorage.setItem(HINT_BEACON_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Easter Egg #4 ("Поклон Гнезду"): Clicking 10× directly on the center of the Nest triggers golden Nest fireworks! */
+  notifyNestClicked() {
+    this.nestClickCount++;
+    if (this.nestClickCount >= 10) {
+      this.nestClickCount = 0;
+      this.engine.triggerNestFireworks();
+      this.engine.audio.ensureStarted();
+      this.engine.audio.playSecretChime();
+      this.showToast(t('toastSecretNestBow'));
+      this.engine.skillTree.unlockAchievement('secret_nest_bow');
+      this.sync();
+    }
+  }
+
+  /* =========================================================
      SHARED VISUAL SKILL TREE (WORKS IN BOTH CLASSIC & CO-OP!)
      ========================================================= */
   openSkillTree() {
+    document.getElementById('btn-upgrades')?.classList.remove('hint-glow-skills');
+    try {
+      localStorage.setItem(HINT_FIRST_CRYSTAL_KEY, '1');
+    } catch {
+      // Ignore
+    }
     this.closeModal();
     this.closeAutoPopover();
     this.skillTreeOpen = true;
@@ -4278,17 +4560,30 @@ export class HudController {
     }
     this.lastBoughtNodeId = null;
     this.stOverlayEl.classList.remove('hidden');
+    this.skillTreeBackdrop.start();
     // Skip staggered 45-node entry animation on mobile for instant 0ms open!
     this.renderSkillTree(!isTouchPrimaryDevice());
     requestAnimationFrame(() => this.fitSkillTreeCanvas());
   }
 
-  /** Dynamically fits the 512x512 skill tree canvas cleanly inside the live viewport so NO evolution ever clips! */
+  /** Renders Ref-2 style segmented retro digit tiles (e.g. [0][0][1][2]) for available Skill Points */
+  private renderSpDigits(sp: number) {
+    const str = String(Math.max(0, Math.floor(sp))).padStart(5, '0');
+    const firstNonZero = str.search(/[1-9]/);
+    let html = '';
+    for (let i = 0; i < str.length; i++) {
+      const dim = firstNonZero === -1 ? i < str.length - 1 : i < firstNonZero;
+      html += `<span class="st-digit${dim ? ' dim' : ''}">${str[i]}</span>`;
+    }
+    this.stPointsDigitsEl.innerHTML = html;
+  }
+
+  /** Dynamically fits the 512x512 skill tree canvas cleanly inside the live viewport! */
   private fitSkillTreeCanvas() {
     const vp = this.stCanvasWrapEl.parentElement;
     if (!vp) return;
     const availW = Math.max(200, vp.clientWidth - 12);
-    const availH = Math.max(200, vp.clientHeight - 12);
+    const availH = Math.max(200, vp.clientHeight - 16);
     const scale = Math.max(0.42, Math.min(1, availW / ST_CANVAS_SIZE, availH / ST_CANVAS_SIZE));
     this.stCanvasWrapEl.style.setProperty('--st-scale', scale.toFixed(3));
     this.stLinksEl.setAttribute('viewBox', `0 0 ${ST_CANVAS_SIZE} ${ST_CANVAS_SIZE}`);
@@ -4303,6 +4598,7 @@ export class HudController {
 
   closeSkillTree() {
     this.skillTreeOpen = false;
+    this.skillTreeBackdrop.stop();
     if (this.mode === 'classic') {
       this.engine.paused = false;
       notifyYandexGameplayStart();
@@ -4346,7 +4642,13 @@ export class HudController {
     const adapter = this.getSkillAdapter();
     if (adapter.buy(nodeId)) {
       this.lastBoughtNodeId = nodeId;
-      this.engine.audio.playUpgrade();
+      if (nodeId === 'warrior_unlock' || nodeId === 'scout_unlock' || nodeId === 'queen_unlock') {
+        this.engine.audio.playAntUnlock();
+      } else if (nodeId.includes('_evo')) {
+        this.engine.audio.playEvolutionUnlock();
+      } else {
+        this.engine.audio.playUpgrade();
+      }
       if (this.mode === 'classic') {
         if (!this.engine.isTouchControlMode() && !this.isTouchSkillInteraction()) {
           if (nodeId === 'warrior_unlock') this.engine.selectAnt('warrior');
@@ -4366,6 +4668,7 @@ export class HudController {
     const adapter = this.getSkillAdapter();
     this.lastRenderedSp = adapter.sp;
     this.stPointsNumEl.textContent = String(adapter.sp);
+    this.renderSpDigits(adapter.sp);
 
     const visibleNodes = SKILL_NODES.filter((n) => n.panel !== 'side' && adapter.isVisible(n));
     const sideNodes = SKILL_NODES.filter((n) => n.panel === 'side');
@@ -4416,14 +4719,14 @@ export class HudController {
         const bothOwned = adapter.getRank(link.nodeId) > 0 && adapter.getRank(link.reqId) > 0;
         if (bothOwned !== link.owned) {
           link.owned = bothOwned;
-          link.line.setAttribute('stroke', bothOwned ? link.branchColor : 'rgba(150, 185, 168, 0.25)');
-          link.line.setAttribute('stroke-width', bothOwned ? '3' : '2');
+          link.line.setAttribute('stroke', bothOwned ? link.branchColor : 'rgba(130, 122, 168, 0.34)');
+          link.line.setAttribute('stroke-width', bothOwned ? '4' : '2.5');
           if (bothOwned) {
             link.line.classList.add('st-link-flow');
             link.line.removeAttribute('stroke-dasharray');
           } else {
             link.line.classList.remove('st-link-flow');
-            link.line.setAttribute('stroke-dasharray', '4 4');
+            link.line.setAttribute('stroke-dasharray', '5 4');
           }
         }
       }
@@ -4560,15 +4863,27 @@ export class HudController {
         const x2 = ORIGIN_X + parent.gx * NODE_STEP;
         const y2 = ORIGIN_Y + parent.gy * NODE_STEP;
         const bothOwned = adapter.getRank(node.id) > 0 && adapter.getRank(parent.id) > 0;
+        // Dark outer casing line so golden/branch veins look forged like Ref 2!
+        const casing = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        casing.setAttribute('x1', String(x2));
+        casing.setAttribute('y1', String(y2));
+        casing.setAttribute('x2', String(x1));
+        casing.setAttribute('y2', String(y1));
+        casing.setAttribute('stroke', 'rgba(8, 7, 16, 0.88)');
+        casing.setAttribute('stroke-width', '7');
+        casing.setAttribute('stroke-linecap', 'round');
+        linksFrag.appendChild(casing);
+
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         line.setAttribute('x1', String(x2));
         line.setAttribute('y1', String(y2));
         line.setAttribute('x2', String(x1));
         line.setAttribute('y2', String(y1));
-        line.setAttribute('stroke', bothOwned ? branchColor : 'rgba(150, 185, 168, 0.25)');
-        line.setAttribute('stroke-width', bothOwned ? '3' : '2');
+        line.setAttribute('stroke', bothOwned ? branchColor : 'rgba(130, 122, 168, 0.34)');
+        line.setAttribute('stroke-width', bothOwned ? '4' : '2.5');
+        line.setAttribute('stroke-linecap', 'round');
         if (bothOwned) line.classList.add('st-link-flow');
-        else line.setAttribute('stroke-dasharray', '4 4');
+        else line.setAttribute('stroke-dasharray', '5 4');
         this.stLinkLines.push({ line, nodeId: node.id, reqId: parent.id, branchColor, owned: bothOwned });
         linksFrag.appendChild(line);
       }
@@ -4665,15 +4980,19 @@ export class HudController {
   /* =========================================================
      MODALS: LEVELS / SUGAR + MUTATIONS / MUTATIONS / SETTINGS
      ========================================================= */
-  private openModal(title: string) {
+  private openModal(title: string, scene: SanctuarySceneId = 'default', metaCount = 0) {
     this.closeAutoPopover();
     if (this.mode === 'menu') this.menuBg.stop();
     this.modalTitleEl.textContent = title;
+    this.modalCardEl.dataset.scene = scene;
+    this.modalSceneWrapEl.classList.remove('hidden');
     this.modalBackdropEl.classList.remove('hidden');
+    this.modalSceneBanner.start(scene, metaCount);
   }
 
   closeModal() {
     this.stopShopPreviewLoop();
+    this.modalSceneBanner.stop();
     this.lobbyBrowserOpen = false;
     this.stopLobbyBrowserRefresh();
     this.modalBackdropEl.classList.add('hidden');
@@ -4688,7 +5007,7 @@ export class HudController {
   }
 
   openLevelsModal() {
-    this.openModal(t('mapsTitle'));
+    this.openModal(t('mapsTitle'), 'levels');
     this.modalBodyEl.innerHTML = '';
     const savedRun = this.engine.getSavedRunSummary();
 
@@ -4709,19 +5028,32 @@ export class HudController {
             : '';
 
       const row = document.createElement('div');
-      row.className = `card-row${unlocked ? '' : ' locked-row'}`;
-      row.innerHTML = `
-        <div class="card-row-info">
-          <div class="card-row-title">
-            <span style="width:9px;height:9px;border-radius:50%;background:${lvl.palette.accentHex};display:inline-block;"></span>
-            <span>${i + 1}. ${unlocked ? escapeHtml(lvlName) : '🔒 ' + escapeHtml(lvlName)}</span>
-            ${diffBadge}
-            ${rec.cleared100 ? `<span class="badge-done" style="border-color:rgba(255,226,106,0.55);color:#ffe26a;">${t('badge100')}</span>` : isDone ? `<span class="badge-done">${t('badgeDone')}</span>` : ''}
-            ${isSavedRun && savedRun ? `<span class="badge-done" style="border-color:rgba(53,214,255,0.45);color:#8ce8ff;">💾 ${savedRun.digPct}%</span>` : ''}
-          </div>
-          <div class="card-row-desc">${unlocked ? escapeHtml(lvlSub) : demoLocked ? t('demoMapLockedDesc') : t('mapLockedDesc')}</div>
+      row.className = `card-row map-level-row${unlocked ? '' : ' locked-row'}${rec.cleared100 ? ' cleared-100' : ''}`;
+      row.style.setProperty('--map-accent', lvl.palette.accentHex);
+
+      // Mini Pixel-Art Biome Diorama Strip (Ref 1 stacked dungeon strips!)
+      const biomeWrap = document.createElement('div');
+      biomeWrap.className = 'map-biome-thumb';
+      biomeWrap.appendChild(createMapBiomeStripCanvas(lvl, i, unlocked, rec.cleared100));
+      const idxBadge = document.createElement('span');
+      idxBadge.className = 'map-biome-idx';
+      idxBadge.textContent = String(i + 1);
+      biomeWrap.appendChild(idxBadge);
+      row.appendChild(biomeWrap);
+
+      const info = document.createElement('div');
+      info.className = 'card-row-info';
+      info.innerHTML = `
+        <div class="card-row-title">
+          <span class="map-accent-gem" style="background:${lvl.palette.accentHex};"></span>
+          <span>${unlocked ? escapeHtml(lvlName) : '🔒 ' + escapeHtml(lvlName)}</span>
+          ${diffBadge}
+          ${rec.cleared100 ? `<span class="badge-done badge-gold">${t('badge100')}</span>` : isDone ? `<span class="badge-done">${t('badgeDone')}</span>` : ''}
+          ${isSavedRun && savedRun ? `<span class="badge-done badge-save">💾 ${savedRun.digPct}%</span>` : ''}
         </div>
+        <div class="card-row-desc">${unlocked ? escapeHtml(lvlSub) : demoLocked ? t('demoMapLockedDesc') : t('mapLockedDesc')}</div>
       `;
+      row.appendChild(info);
 
       const actionsWrap = document.createElement('div');
       actionsWrap.style.display = 'flex';
@@ -4828,43 +5160,78 @@ export class HudController {
   private openSugarMutationModal(level: LevelDefinition) {
     const { skillTree } = this.engine;
     const alreadyClaimed = skillTree.hasClaimedMutationForLevel(level.id);
-    const choices = alreadyClaimed ? [] : pickMutationChoices(skillTree.state.mutations, 3);
+    let choices = alreadyClaimed ? [] : pickMutationChoices(skillTree.state.mutations, 3);
     const lvlName = loc(level.name, level.nameEn);
 
     if (choices.length > 0) {
-      this.openModal(t('mutChoiceTitle'));
-      this.modalBodyEl.innerHTML = '';
+      let rerollUsed = false;
+      const totalUnowned = MUTATIONS.filter((m) => !skillTree.state.mutations.includes(m.id)).length;
 
-      const intro = document.createElement('div');
-      intro.className = 'card-row-desc';
-      intro.innerHTML = t('mutChoiceIntro', { name: escapeHtml(lvlName) });
-      this.modalBodyEl.appendChild(intro);
+      const renderMutationChoiceBody = () => {
+        this.modalBodyEl.innerHTML = '';
 
-      const grid = document.createElement('div');
-      grid.className = 'mutation-grid';
-      for (const mut of choices) {
-        const mutName = loc(mut.name, mut.nameEn);
-        const mutDesc = loc(mut.description, mut.descriptionEn);
-        const card = document.createElement('button');
-        card.className = 'mutation-choice';
-        card.style.setProperty('--mut-color', mut.accent);
-        card.innerHTML = `
-          <div class="mutation-icon" style="--mut-color:${mut.accent}">${renderMutationSvg(mut.id)}</div>
-          <div class="card-row-info">
-            <div class="card-row-title">${escapeHtml(mutName)}</div>
-            <div class="card-row-desc">${escapeHtml(mutDesc)}</div>
-          </div>
-        `;
-        card.addEventListener('click', () => {
-          skillTree.addMutation(mut.id, level.id);
-          this.engine.audio.playUpgrade();
-          this.showToast(t('mutGotToast', { name: mutName }));
-          this.sync();
-          this.openPostSugarNextModal(level);
-        });
-        grid.appendChild(card);
-      }
-      this.modalBodyEl.appendChild(grid);
+        const intro = document.createElement('div');
+        intro.className = 'card-row-desc';
+        intro.innerHTML = t('mutChoiceIntro', { name: escapeHtml(lvlName) });
+        this.modalBodyEl.appendChild(intro);
+
+        const grid = document.createElement('div');
+        grid.className = 'mutation-grid';
+        for (const mut of choices) {
+          const mutName = loc(mut.name, mut.nameEn);
+          const mutDesc = loc(mut.description, mut.descriptionEn);
+          const card = document.createElement('button');
+          card.className = 'mutation-choice';
+          card.style.setProperty('--mut-color', mut.accent);
+          card.innerHTML = `
+            <div class="mutation-icon" style="--mut-color:${mut.accent}">${renderMutationSvg(mut.id)}</div>
+            <div class="card-row-info">
+              <div class="card-row-title">${escapeHtml(mutName)}</div>
+              <div class="card-row-desc">${escapeHtml(mutDesc)}</div>
+            </div>
+          `;
+          card.addEventListener('click', () => {
+            skillTree.addMutation(mut.id, level.id);
+            this.engine.audio.playEvolutionUnlock();
+            this.showToast(t('mutGotToast', { name: mutName }));
+            this.sync();
+            this.openPostSugarNextModal(level);
+          });
+          grid.appendChild(card);
+        }
+        this.modalBodyEl.appendChild(grid);
+
+        if (totalUnowned > choices.length) {
+          const rerollRow = document.createElement('div');
+          rerollRow.className = 'mut-reroll-row';
+          const rerollBtn = document.createElement('button');
+          rerollBtn.className = `action-btn mut-reroll-btn${rerollUsed ? '' : ' primary'}`;
+          rerollBtn.disabled = rerollUsed;
+          rerollBtn.textContent = rerollUsed ? t('mutRerollUsed') : t('mutRerollBtn');
+          rerollBtn.addEventListener('click', () => {
+            if (rerollUsed) return;
+            rerollUsed = true;
+            const prevIds = new Set(choices.map((c) => c.id));
+            const excluded = [...skillTree.state.mutations, ...Array.from(prevIds)];
+            let fresh = pickMutationChoices(excluded, 3);
+            if (fresh.length < 3) {
+              const fallback = pickMutationChoices(
+                [...skillTree.state.mutations, ...fresh.map((f) => f.id)],
+                3 - fresh.length
+              );
+              fresh = [...fresh, ...fallback];
+            }
+            choices = fresh;
+            this.engine.audio.playRevealPop(2);
+            renderMutationChoiceBody();
+          });
+          rerollRow.appendChild(rerollBtn);
+          this.modalBodyEl.appendChild(rerollRow);
+        }
+      };
+
+      this.openModal(t('mutChoiceTitle'), 'mutations');
+      renderMutationChoiceBody();
     } else {
       this.openPostSugarNextModal(level);
     }
@@ -4884,25 +5251,25 @@ export class HudController {
     const box = document.createElement('div');
     box.className = 'story-preview-box';
     const unlockNotesRu = [
-      'Открыта Карта 2 и Магазин Колонии (за первую сахарную валюту 🍬)!',
-      'Открыта Эволюция Рабочего (10 ♦) + новая порода «Кварцевая жила» на Карте 3!',
+      'Открыта Карта 2, Эволюция Рабочего «Титан-труженик» (15 ♦) и Магазин Колонии (за первую сахарную валюту 🍬)!',
+      'Открыта альт-эволюция Рабочего «Муравей-наездник» (50 ♦) + новая порода «Кварцевая жила» на Карте 3!',
       'Открыта Эволюция Воина «Расщепляющий таран» (20 ♦) + Спящие подземные паразиты на Карте 4!',
       'Открыта Эволюция Разведчика «Кислотный залп» (20 ♦) + находка «Энерго-жеода» на Карте 5!',
       'Открыта Эволюция Матки «Императрица роя» (25 ♦) + порода «Треснувший базальт» на Карте 6!',
-      'Открыт общий навык «Синергия роя» + усиленные Кристальные паразиты (+2 ♦)!',
-      'Открыт 4-й ранг Маяка «Передовой призыв» + порода «Магматический обсидиан» на Карте 8!',
+      'Открыта альт-эволюция Воина «Сейсмический молот» (24 ♦), общий навык «Синергия роя» + усиленные Кристальные паразиты!',
+      'Открыта альт-эволюция Разведчика «Плазменный рикошет» (24 ♦) + порода «Магматический обсидиан» на Карте 8!',
       'Открыта МЕГА-КАРТА 9 «Эпоха Гигантов» (×5 масштаб!), Подземные Форпосты и навык «Экспресс-тоннели»!',
       'Открыта финальная МЕГА-КАРТА 10 «Ковчег Пришельцев» (×5 масштаб!) и «Квантовый усилитель»!',
       'Вы покорили ВСЕ 10 карт! Получен вечный бонус мастера колонии: +10% к скорости всех муравьёв!'
     ];
     const unlockNotesEn = [
-      'Unlocked Map 2 and the Colony Shop (spend your first 🍬 Sugar Currency)!',
-      'Unlocked Worker Evolution (10 SP) + Quartz Vein rock starting on Map 3!',
+      'Unlocked Map 2, Worker Evolution "Titan Worker" (15 SP), and the Colony Shop (spend your first 🍬 Sugar Currency)!',
+      'Unlocked Worker Alt-Evolution "Ant Rider" (50 SP) + Quartz Vein rock starting on Map 3!',
       'Unlocked Warrior Evolution: Wall-Splitter (20 SP) + Sleeping Subterranean Parasites on Map 4!',
       'Unlocked Scout Evolution: Acid Volley (20 SP) + Energy Geode finds on Map 5!',
       'Unlocked Queen Evolution: Swarm Empress (25 SP) + Cracked Basalt rock on Map 6!',
-      'Unlocked General Skill "Swarm Synergy" + tougher Crystal Parasites (+2 SP reward)!',
-      'Unlocked Beacon Rank 4 Forward Spawn + Magma Obsidian rock on Map 8!',
+      'Unlocked Warrior Alt-Evolution "Seismic Hammer" (24 SP), "Swarm Synergy" + tougher Crystal Parasites!',
+      'Unlocked Scout Alt-Evolution "Plasma Ricochet" (24 SP) + Magma Obsidian rock on Map 8!',
       'Unlocked 5× MEGA-MAP 9 "Age of Giants", Subterranean Outposts & "Tunnel Express" skill!',
       'Unlocked final 5× MEGA-MAP 10 "Alien Ark" & "Quantum Amplifier" cap boost skill!',
       'You conquered ALL 10 maps! Earned permanent Colony Master bonus: +10% speed for all ants!'
@@ -5022,13 +5389,206 @@ export class HudController {
     });
   }
 
-  openMutationsModal() {
-    const owned = this.engine.skillTree.state.mutations;
+  openPendingMutationPicker() {
+    const { skillTree } = this.engine;
+    const pending = skillTree.state.pendingMutationPicks || 0;
+    let choices = pending > 0 ? pickMutationChoices(skillTree.state.mutations, 3) : [];
+    if (choices.length === 0) {
+      if (pending > 0) {
+        skillTree.state.pendingMutationPicks = 0;
+        skillTree.save();
+        this.syncMenuSummary();
+        this.sync();
+      }
+      this.openMutationsModal();
+      return;
+    }
+
+    let rerollUsed = false;
+    const totalUnowned = MUTATIONS.filter((m) => !skillTree.state.mutations.includes(m.id)).length;
+
+    const renderPickerBody = () => {
+      const rem = skillTree.state.pendingMutationPicks || 0;
+      this.modalTitleEl.textContent = t('mutPendingPickerTitle', { n: rem });
+      this.modalBodyEl.innerHTML = '';
+
+      const intro = document.createElement('div');
+      intro.className = 'card-row-desc';
+      intro.textContent = t('mutPendingPickerIntro');
+      this.modalBodyEl.appendChild(intro);
+
+      const grid = document.createElement('div');
+      grid.className = 'mutation-grid';
+      for (const mut of choices) {
+        const mutName = loc(mut.name, mut.nameEn);
+        const mutDesc = loc(mut.description, mut.descriptionEn);
+        const card = document.createElement('button');
+        card.className = 'mutation-choice';
+        card.style.setProperty('--mut-color', mut.accent);
+        card.innerHTML = `
+          <div class="mutation-icon" style="--mut-color:${mut.accent}">${renderMutationSvg(mut.id)}</div>
+          <div class="card-row-info">
+            <div class="card-row-title">${escapeHtml(mutName)}</div>
+            <div class="card-row-desc">${escapeHtml(mutDesc)}</div>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          if (skillTree.claimPendingMutation(mut.id)) {
+            this.engine.audio.playEvolutionUnlock();
+            this.showToast(t('mutGotToast', { name: mutName }));
+            this.syncMenuSummary();
+            this.sync();
+            if ((skillTree.state.pendingMutationPicks || 0) > 0 && skillTree.state.mutations.length < MUTATIONS.length) {
+              this.openPendingMutationPicker();
+            } else {
+              this.openMutationsModal();
+            }
+          }
+        });
+        grid.appendChild(card);
+      }
+      this.modalBodyEl.appendChild(grid);
+
+      if (totalUnowned > choices.length) {
+        const rerollRow = document.createElement('div');
+        rerollRow.className = 'mut-reroll-row';
+        const rerollBtn = document.createElement('button');
+        rerollBtn.className = `action-btn mut-reroll-btn${rerollUsed ? '' : ' primary'}`;
+        rerollBtn.disabled = rerollUsed;
+        rerollBtn.textContent = rerollUsed ? t('mutRerollUsed') : t('mutRerollBtn');
+        rerollBtn.addEventListener('click', () => {
+          if (rerollUsed) return;
+          rerollUsed = true;
+          const prevIds = new Set(choices.map((c) => c.id));
+          const excluded = [...skillTree.state.mutations, ...Array.from(prevIds)];
+          let fresh = pickMutationChoices(excluded, 3);
+          if (fresh.length < 3) {
+            const fallback = pickMutationChoices(
+              [...skillTree.state.mutations, ...fresh.map((f) => f.id)],
+              3 - fresh.length
+            );
+            fresh = [...fresh, ...fallback];
+          }
+          choices = fresh;
+          this.engine.audio.playRevealPop(2);
+          renderPickerBody();
+        });
+        rerollRow.appendChild(rerollBtn);
+        this.modalBodyEl.appendChild(rerollRow);
+      }
+    };
+
+    this.openModal(t('mutPendingPickerTitle', { n: pending }), 'mutations');
+    renderPickerBody();
+  }
+
+  openSaveImportedModal(summary: {
+    maps: number;
+    achievements: number;
+    mutations: number;
+    pendingMutations: number;
+    artifacts: number;
+    blessingPoints: number;
+    unlockedBlessings: number;
+    currency: number;
+  }) {
     const en = getLang() === 'en';
-    this.openModal(`${t('mutTitle')} (${owned.length}/${MUTATIONS.length})`);
+    this.openModal(t('saveLoadedModalTitle'), 'blessings', summary.blessingPoints + summary.unlockedBlessings);
     this.modalBodyEl.innerHTML = '';
 
-    if (owned.length === 0) {
+    const hero = document.createElement('div');
+    hero.className = 'save-loaded-hero';
+
+    const sub = document.createElement('div');
+    sub.className = 'card-row-desc';
+    sub.textContent = t('saveLoadedModalSub');
+    hero.appendChild(sub);
+
+    const grid = document.createElement('div');
+    grid.className = 'save-loaded-grid';
+    const items: { label: string; val: string }[] = [
+      { label: en ? '🗺 Maps Cleared' : '🗺 Пройдено карт', val: `${summary.maps}/${LEVELS.length}` },
+      { label: en ? '🏺 Secret Finds' : '🏺 Секретные находки', val: `${summary.artifacts}/${SECRET_ARTIFACTS.length}` },
+      { label: en ? '🍬 Shop Currency' : '🍬 Баланс лавки', val: String(summary.currency) },
+      {
+        label: en ? '🧬 Mutations' : '🧬 Мутации',
+        val:
+          summary.pendingMutations > 0
+            ? `${summary.mutations} (+${summary.pendingMutations} ${en ? 'to pick!' : 'к выбору!'})`
+            : String(summary.mutations)
+      },
+      {
+        label: en ? '✨ Blessings' : '✨ Благословения',
+        val:
+          summary.blessingPoints > 0
+            ? `${summary.blessingPoints} ${en ? 'available' : 'доступно'}`
+            : `${summary.unlockedBlessings}/${BLESSINGS.length}`
+      },
+      { label: en ? '🏆 Achievements' : '🏆 Достижения', val: `${summary.achievements}/${ACHIEVEMENTS.length}` }
+    ];
+    for (const it of items) {
+      const box = document.createElement('div');
+      box.className = 'save-loaded-stat';
+      box.innerHTML = `<span>${it.label}</span><strong>${escapeHtml(it.val)}</strong>`;
+      grid.appendChild(box);
+    }
+    hero.appendChild(grid);
+
+    const actions = document.createElement('div');
+    actions.className = 'save-loaded-actions';
+
+    if (summary.pendingMutations > 0 && this.engine.skillTree.state.mutations.length < MUTATIONS.length) {
+      const mutBtn = document.createElement('button');
+      mutBtn.className = 'action-btn primary';
+      mutBtn.textContent = t('mutPendingPickBtn', { n: summary.pendingMutations });
+      mutBtn.addEventListener('click', () => this.openPendingMutationPicker());
+      actions.appendChild(mutBtn);
+    }
+
+    if (summary.blessingPoints > 0 && this.engine.skillTree.state.unlockedBlessings.length < BLESSINGS.length) {
+      const blBtn = document.createElement('button');
+      blBtn.className = `action-btn${summary.pendingMutations === 0 ? ' primary' : ''}`;
+      blBtn.textContent = `✨ ${t('blessingsBtn')} (${summary.blessingPoints})`;
+      blBtn.addEventListener('click', () => this.openBlessingsModal());
+      actions.appendChild(blBtn);
+    }
+
+    const okBtn = document.createElement('button');
+    okBtn.className = `action-btn${summary.pendingMutations === 0 && summary.blessingPoints === 0 ? ' primary' : ''}`;
+    okBtn.textContent = t('saveLoadedOkBtn');
+    okBtn.addEventListener('click', () => this.closeModal());
+    actions.appendChild(okBtn);
+
+    hero.appendChild(actions);
+    this.modalBodyEl.appendChild(hero);
+  }
+
+  openMutationsModal() {
+    const owned = this.engine.skillTree.state.mutations;
+    const pending = this.engine.skillTree.state.pendingMutationPicks || 0;
+    const en = getLang() === 'en';
+    this.openModal(`${t('mutTitle')} (${owned.length}/${MUTATIONS.length})`, 'mutations');
+    this.modalBodyEl.innerHTML = '';
+
+    if (pending > 0 && owned.length < MUTATIONS.length) {
+      const banner = document.createElement('div');
+      banner.className = 'mut-pending-banner';
+      banner.innerHTML = `
+        <div class="card-row-info" style="flex:1;min-width:200px;">
+          <div class="card-row-title" style="color:#f0b8ff;">${t('mutPendingBannerTitle', { n: pending })}</div>
+          <div class="card-row-desc">${t('mutPendingBannerDesc')}</div>
+        </div>
+      `;
+      const pickBtn = document.createElement('button');
+      pickBtn.id = 'btn-pick-pending-mutation';
+      pickBtn.className = 'action-btn primary';
+      pickBtn.textContent = t('mutPendingPickBtn', { n: pending });
+      pickBtn.addEventListener('click', () => this.openPendingMutationPicker());
+      banner.appendChild(pickBtn);
+      this.modalBodyEl.appendChild(banner);
+    }
+
+    if (owned.length === 0 && pending === 0) {
       const hint = document.createElement('div');
       hint.className = 'story-preview-box';
       hint.innerHTML = `<p><strong>${t('mutEmptyTitle')}</strong></p><p style="margin-top:4px;color:var(--text-muted);font-size:12.5px;">${t('mutEmptyDesc')}</p>`;
@@ -5067,7 +5627,7 @@ export class HudController {
   /** Interactive picker modal for captured Subterranean Outposts on 5× Mega-Maps (9 & 10)! */
   openOutpostModal(outpost: SubterraneanOutpost) {
     const en = getLang() === 'en';
-    this.openModal(`${t('outpostTitle')} #${outpost.id}`);
+    this.openModal(`${t('outpostTitle')} #${outpost.id}`, 'outpost');
     this.modalBodyEl.innerHTML = '';
 
     const desc = document.createElement('div');
@@ -5124,7 +5684,7 @@ export class HudController {
   }
 
   openSettingsModal() {
-    this.openModal(t('settingsTitle'));
+    this.openModal(t('settingsTitle'), 'settings');
     this.renderSettingsContent();
   }
 
@@ -5224,25 +5784,73 @@ export class HudController {
       this.modalBodyEl.appendChild(resRow);
     }
 
-    // 2. Separate Volume Controls: Music Volume & SFX Volume!
-    const addSliderRow = (
+    // 1c. UI Scale Slider (85%–120% — scales HUD, menus & modals cleanly without blurring the game canvas!)
+    const uiScale = typeof s.uiScale === 'number' ? s.uiScale : 1;
+    const scaleRow = document.createElement('div');
+    scaleRow.className = 'card-row ui-scale-row';
+    scaleRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setUiScaleTitle')}</div><div class="card-row-desc">${Math.round(uiScale * 100)}% • ${t('setUiScaleDesc')}</div></div>`;
+    const scaleSlider = document.createElement('input');
+    scaleSlider.type = 'range';
+    scaleSlider.min = '85';
+    scaleSlider.max = '120';
+    scaleSlider.step = '5';
+    scaleSlider.value = String(Math.round(uiScale * 100));
+    scaleSlider.className = 'range-slider';
+    scaleSlider.addEventListener('input', () => {
+      const next = Number(scaleSlider.value) / 100;
+      skillTree.updateSettings({ uiScale: next });
+      this.applyUiScale(next);
+      scaleRow.querySelector('.card-row-desc')!.textContent = `${Math.round(next * 100)}% • ${t('setUiScaleDesc')}`;
+    });
+    scaleRow.appendChild(scaleSlider);
+    this.modalBodyEl.appendChild(scaleRow);
+
+    // 2. Integrated Volume & Mute Controls: click the icon OR plaque background to toggle mute/unmute!
+    const addVolumeRow = (
       title: string,
+      iconOn: string,
       val: number,
-      onChange: (nextVal: number) => void
+      enabled: boolean,
+      onChangeVol: (nextVal: number) => void,
+      onToggleMute: () => void
     ) => {
       const row = document.createElement('div');
-      row.className = 'card-row';
-      row.innerHTML = `<div class="card-row-info"><div class="card-row-title">${title}</div><div class="card-row-desc">${Math.round(val * 100)}%</div></div>`;
+      row.className = `card-row vol-slider-row${enabled ? '' : ' is-muted'}`;
+      row.innerHTML = `
+        <div class="vol-left-wrap">
+          <button type="button" class="vol-mute-btn" aria-label="${escapeHtml(title)}">${enabled ? iconOn : '🔇'}</button>
+          <div class="card-row-info">
+            <div class="card-row-title">${title}</div>
+            <div class="card-row-desc">${enabled ? `${Math.round(val * 100)}% • ${t('setClickToMute')}` : t('setMutedLabel')}</div>
+          </div>
+        </div>
+      `;
       const slider = document.createElement('input');
       slider.type = 'range';
       slider.min = '0';
       slider.max = '100';
       slider.value = String(Math.round(val * 100));
       slider.className = 'range-slider';
+      slider.addEventListener('click', (e) => e.stopPropagation());
+      slider.addEventListener('pointerdown', (e) => e.stopPropagation());
       slider.addEventListener('input', () => {
         const next = Number(slider.value) / 100;
-        onChange(next);
-        row.querySelector('.card-row-desc')!.textContent = `${Math.round(next * 100)}%`;
+        onChangeVol(next);
+        const nowEnabled = next > 0;
+        row.classList.toggle('is-muted', !nowEnabled);
+        const btnEl = row.querySelector('.vol-mute-btn');
+        if (btnEl) btnEl.textContent = nowEnabled ? iconOn : '🔇';
+        row.querySelector('.card-row-desc')!.textContent = nowEnabled
+          ? `${Math.round(next * 100)}% • ${t('setClickToMute')}`
+          : t('setMutedLabel');
+      });
+      const muteBtn = row.querySelector('.vol-mute-btn') as HTMLButtonElement;
+      muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onToggleMute();
+      });
+      row.addEventListener('click', () => {
+        onToggleMute();
       });
       row.appendChild(slider);
       this.modalBodyEl.appendChild(row);
@@ -5251,17 +5859,41 @@ export class HudController {
     const musicVol = typeof s.musicVolume === 'number' ? s.musicVolume : (s.volume ?? 0.65);
     const sfxVol = typeof s.sfxVolume === 'number' ? s.sfxVolume : (s.volume ?? 0.75);
 
-    addSliderRow(t('setMusicVol'), musicVol, (v) => {
-      skillTree.updateSettings({ musicVolume: v });
-      audio.ensureStarted();
-      audio.applySettings(skillTree.state.settings);
-    });
+    addVolumeRow(
+      t('setMusicVol'),
+      '🎵',
+      musicVol,
+      s.musicEnabled,
+      (v) => {
+        skillTree.updateSettings({ musicVolume: v, musicEnabled: v > 0 });
+        audio.ensureStarted();
+        audio.applySettings(skillTree.state.settings);
+      },
+      () => {
+        skillTree.updateSettings({ musicEnabled: !s.musicEnabled });
+        audio.ensureStarted();
+        audio.applySettings(skillTree.state.settings);
+        this.renderSettingsContent();
+      }
+    );
 
-    addSliderRow(t('setSfxVol'), sfxVol, (v) => {
-      skillTree.updateSettings({ sfxVolume: v });
-      audio.ensureStarted();
-      audio.applySettings(skillTree.state.settings);
-    });
+    addVolumeRow(
+      t('setSfxVol'),
+      '🔊',
+      sfxVol,
+      s.sfxEnabled,
+      (v) => {
+        skillTree.updateSettings({ sfxVolume: v, sfxEnabled: v > 0 });
+        audio.ensureStarted();
+        audio.applySettings(skillTree.state.settings);
+      },
+      () => {
+        skillTree.updateSettings({ sfxEnabled: !s.sfxEnabled });
+        audio.ensureStarted();
+        audio.applySettings(skillTree.state.settings);
+        this.renderSettingsContent();
+      }
+    );
 
     const addToggle = (title: string, desc: string, val: boolean, onToggle: () => void) => {
       const row = document.createElement('div');
@@ -5274,20 +5906,6 @@ export class HudController {
       row.appendChild(btn);
       this.modalBodyEl.appendChild(row);
     };
-
-    addToggle(t('setMusicToggle'), t('setMusicDesc'), s.musicEnabled, () => {
-      skillTree.updateSettings({ musicEnabled: !s.musicEnabled });
-      audio.ensureStarted();
-      audio.applySettings(skillTree.state.settings);
-      this.renderSettingsContent();
-    });
-
-    addToggle(t('setSfxToggle'), t('setSfxDesc'), s.sfxEnabled, () => {
-      skillTree.updateSettings({ sfxEnabled: !s.sfxEnabled });
-      audio.ensureStarted();
-      audio.applySettings(skillTree.state.settings);
-      this.renderSettingsContent();
-    });
 
     addToggle(t('setAutoTrack'), t('setAutoTrackDesc'), s.autoSwitchTrack, () => {
       skillTree.updateSettings({ autoSwitchTrack: !s.autoSwitchTrack });
@@ -5379,6 +5997,108 @@ export class HudController {
     autoGroup.appendChild(antsRow);
     this.modalBodyEl.appendChild(autoGroup);
 
+    // 4b. Save Transfer (Export / Import Player Code SA1-...)
+    const saveBox = document.createElement('div');
+    saveBox.className = 'settings-group save-transfer-box';
+    saveBox.innerHTML = `
+      <div class="card-row-title">${t('saveTransferTitle')}</div>
+      <div class="card-row-desc">${t('saveTransferDesc')}</div>
+    `;
+    const codeInput = document.createElement('input');
+    codeInput.type = 'text';
+    codeInput.id = 'settings-save-code-input';
+    codeInput.className = 'save-code-input';
+    codeInput.placeholder = t('saveCodePlaceholder');
+    codeInput.autocomplete = 'off';
+    codeInput.spellcheck = false;
+    codeInput.addEventListener('focus', () => {
+      if (codeInput.value.startsWith('SA1-')) codeInput.select();
+    });
+    saveBox.appendChild(codeInput);
+
+    const saveActions = document.createElement('div');
+    saveActions.className = 'save-transfer-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.id = 'settings-save-copy-btn';
+    copyBtn.type = 'button';
+    copyBtn.className = 'action-btn primary';
+    copyBtn.textContent = t('saveCopyBtn');
+    copyBtn.addEventListener('click', async () => {
+      const code = skillTree.exportSaveCode();
+      codeInput.value = code;
+      codeInput.focus();
+      codeInput.select();
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(code);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+      if (!copied) {
+        try {
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
+      }
+      this.engine.audio.playCrystal();
+      this.showToast(copied ? t('saveCopiedToast') : t('saveCopiedManualToast'));
+    });
+
+    const importBtn = document.createElement('button');
+    importBtn.id = 'settings-save-import-btn';
+    importBtn.type = 'button';
+    importBtn.className = 'action-btn';
+    importBtn.textContent = t('saveImportBtn');
+    importBtn.addEventListener('click', () => {
+      const res = skillTree.importSaveCode(codeInput.value);
+      if (!res.ok) {
+        const errKey =
+          res.reason === 'empty'
+            ? 'saveImportErrEmpty'
+            : res.reason === 'checksum'
+              ? 'saveImportErrChecksum'
+              : res.reason === 'format'
+                ? 'saveImportErrFormat'
+                : 'saveImportErrData';
+        this.showToast(t(errKey));
+        return;
+      }
+      this.engine.clearSavedRun();
+      const importedSkin = skillTree.state.settings.selectedSkin || 'classic';
+      this.menuBg.setSkin(importedSkin);
+      this.applySkinTheme(importedSkin);
+      this.engine.audio.applySettings(skillTree.state.settings);
+      if (skillTree.state.completedLevels.length > 0 || skillTree.state.career.antsSpawned >= 6) {
+        this.tutorialStep = 'done';
+        try {
+          localStorage.setItem(HINTS_DONE_KEY, '1');
+        } catch {
+          // Ignore
+        }
+      }
+      if (this.mode === 'classic') {
+        const targetLvl = skillTree.isLevelUnlocked(skillTree.state.currentLevelId)
+          ? skillTree.state.currentLevelId
+          : skillTree.getHighestUnlockedLevelId();
+        this.engine.loadLevel(targetLvl, true);
+        this.engine.clearSavedRun();
+      }
+      this.engine.audio.playShopPurchase();
+      this.syncMenuSummary();
+      this.sync();
+      this.openSaveImportedModal(res.summary);
+    });
+
+    saveActions.appendChild(copyBtn);
+    saveActions.appendChild(importBtn);
+    saveBox.appendChild(saveActions);
+    this.modalBodyEl.appendChild(saveBox);
+
     // 5. Reset Progress
     const resetRow = document.createElement('div');
     resetRow.className = 'card-row';
@@ -5392,9 +6112,13 @@ export class HudController {
       this.tutorialStep = 'launch';
       try {
         localStorage.removeItem(HINTS_DONE_KEY);
+        localStorage.removeItem(HINT_FIRST_CRYSTAL_KEY);
+        localStorage.removeItem(HINT_WARRIOR_DRAG_KEY);
+        localStorage.removeItem(HINT_BEACON_KEY);
       } catch {
         // Ignore
       }
+      this.beaconHintShownThisSession = false;
       this.engine.loadLevel(LEVELS[0].id, true);
       this.engine.clearSavedRun();
       this.showToast(t('setResetToast'));

@@ -683,11 +683,14 @@ export class AntManager {
       stats.queen.evolved || stats.queen.matriarchEvolved
         ? QUEEN_AURA_RADIUS * (stats.queen.matriarchEvolved ? 2.4 : 2.0)
         : QUEEN_AURA_RADIUS;
-    for (let i = 0; i < this.ants.length; i++) {
-      const q = this.ants[i];
-      if (q.type === 'queen') {
-        const r = baseQueenAuraR * (q.riderBuffed ? 1.25 : 1);
-        queens.push({ x: q.x, y: q.y, rSq: r * r });
+    // When Swarm Empress (queen_evo) is chosen, her aura burns surrounding rock instead of buffing allies!
+    if (!stats.queen.burnAura) {
+      for (let i = 0; i < this.ants.length; i++) {
+        const q = this.ants[i];
+        if (q.type === 'queen') {
+          const r = baseQueenAuraR * (q.riderBuffed ? 1.25 : 1);
+          queens.push({ x: q.x, y: q.y, rSq: r * r });
+        }
       }
     }
 
@@ -1387,7 +1390,8 @@ export class AntManager {
 
     if (ant.turnTimer <= 0) {
       const sliding = (ant.wallSlideTimer || 0) > 0;
-      const cleanupActive = !beacon && world.isEndgameCleanup();
+      const cleanupChance = !beacon ? world.getCleanupSteerChance() : 0;
+      const cleanupActive = cleanupChance > 0;
       if (beacon) {
         const distB = Math.hypot(beacon.x - ant.x, beacon.y - ant.y);
         if (distB > 11) {
@@ -1429,8 +1433,8 @@ export class AntManager {
           ant.angle += (Math.random() - 0.5) * 0.35;
         }
         ant.turnTimer = 0.28 + Math.random() * 0.25;
-      } else if (cleanupActive && Math.random() < 0.72) {
-        // Endgame cleanup shift (>= 98% dug): Workers & Brood subtly bias toward leftover un-dug interior blocks!
+      } else if (cleanupActive && Math.random() < cleanupChance) {
+        // Hidden >= 90% cleanup steering: ants purposefully seek remaining blocks instead of wandering randomly!
         const target = world.getCleanupTarget(ant.x, ant.y);
         if (target) {
           const dxT = target.x - ant.x;
@@ -1514,6 +1518,18 @@ export class AntManager {
           const lScore = Math.cos(leftAng - toB);
           const rScore = Math.cos(rightAng - toB);
           dir = rScore >= lScore ? 1 : -1;
+        } else if (world.isEndgameCleanup() && Math.random() < world.getCleanupSteerChance()) {
+          const tgt = world.getCleanupTarget(ant.x, ant.y);
+          if (tgt) {
+            const toT = Math.atan2(tgt.y - ant.y, tgt.x - ant.x);
+            if (!this.hitsArtAlong(world, ant.x, ant.y, toT, 4.0)) {
+              ant.wallSlideTimer = 0;
+              ant.angle = toT + (Math.random() - 0.5) * 0.26;
+              ant.turnTimer = 0.36;
+              return;
+            }
+            dir = Math.cos(rightAng - toT) >= Math.cos(leftAng - toT) ? 1 : -1;
+          }
         }
         ant.wallSlideDir = dir;
       }
@@ -1554,8 +1570,16 @@ export class AntManager {
     const surgeSpd = ant.phaseSurgeTimer && ant.phaseSurgeTimer > 0 ? (stats.phantom?.riftEvolved ? 1.3 : 1.2) : 1;
     const auraDmg = ant.queenBuffed ? (stats.queen.auraDmgBonus || 1) : 0;
     const rMult = ant.riderBuffed ? 1.25 : 1;
+    if (stats.scout.plasmaEvolved && ant.plasmaTimer && ant.plasmaTimer > 0) {
+      ant.plasmaTimer -= dt;
+      if (ant.plasmaTimer <= 0) {
+        ant.plasmaTimer = 0;
+        ant.plasmaStacks = 0;
+      }
+    }
+    const plasmaMult = stats.scout.plasmaEvolved ? 1 + (ant.plasmaStacks || 0) * 0.35 : 1;
     const speed = cfg.baseSpeed * stats.scout.speedMult * stats.tunnelSpeedMult * auraSpd * surgeSpd * rushMult * rMult;
-    const rawDmg = Math.round((cfg.baseDamage + stats.scout.dmgBonus + auraDmg) * rMult);
+    const rawDmg = Math.round((cfg.baseDamage + stats.scout.dmgBonus + auraDmg) * rMult * plasmaMult);
 
     // Scout attacks & poisons nearby awake Subterranean Parasites!
     if (ant.biteTimer <= 0 && world.parasites.length > 0) {
@@ -1597,6 +1621,7 @@ export class AntManager {
         ant.x = nx;
         ant.y = ny;
       } else {
+        const preBounceAngle = ant.angle;
         const cell = world.getCell(ix, iy);
         if (ant.biteTimer <= 0 && cell !== CellType.Empty && (cell === CellType.HiddenArt || world.isInsidePlayable(ix, iy))) {
           ant.biteTimer = cfg.baseBiteInterval;
@@ -1615,16 +1640,70 @@ export class AntManager {
           }
         }
 
+        // Scout Alt-Evolution ("Плазменный рикошет"): build Plasma stacks on bounce & fire piercing Plasma Beam every 3rd bounce!
+        if (stats.scout.plasmaEvolved) {
+          const nextStacks = Math.min(6, (ant.plasmaStacks || 0) + 1);
+          ant.plasmaStacks = nextStacks;
+          ant.plasmaTimer = 3.5;
+          particles.spawn(ix, iy, 95, 240, 255, 3, 18, 0.35, 1.15);
+          if (nextStacks === 3 || nextStacks === 6) {
+            const beamDmg = Math.max(2, Math.round(rawDmg * 1.35 * stats.globalDmgMult));
+            const stepDists = [1.5, 2.8, 4.1];
+            for (let k = 0; k < stepDists.length; k++) {
+              const bx = Math.round(ix + Math.cos(preBounceAngle) * stepDists[k] * rMult);
+              const by = Math.round(iy + Math.sin(preBounceAngle) * stepDists[k] * rMult);
+              if (!world.inBounds(bx, by) || !world.isInsidePlayable(bx, by)) break;
+              const bCell = world.getCell(bx, by);
+              if (bCell === CellType.HiddenArt || world.hasArtBetween(ant.x, ant.y, bx, by)) break;
+              const bRes = world.dig(bx, by, 1.45 * rMult, beamDmg, ant.x, ant.y);
+              this.applyDigEvents(bRes, bx, by, [110, 245, 255], world, particles, events, false, 'scout');
+              if (bCell !== CellType.Sugar) {
+                world.applyPoison(bx, by, 1.8 * rMult, (2.4 + stats.scout.poisonRank * 0.8) * stats.venomMult, 2.5, ant.x, ant.y);
+              }
+              particles.spawn(bx, by, 95, 248, 255, 4, 22, 0.45, 1.3);
+              particles.spawn(bx, by, 245, 92, 255, 3, 18, 0.42, 1.15);
+              for (let pi = 0; pi < world.parasites.length; pi++) {
+                const p = world.parasites[pi];
+                if (p.dead || !p.awake) continue;
+                if ((p.x - bx) * (p.x - bx) + (p.y - by) * (p.y - by) <= 5.5 * 5.5) {
+                  this.damageParasite(pi, beamDmg * 1.6, world, particles, events, 'scout', stats);
+                }
+              }
+            }
+            if (nextStacks === 6) {
+              // Keep high charge but allow subsequent 3-bounce plasma beams via cycle 4->5->6!
+              ant.plasmaStacks = 4;
+            }
+          }
+        }
+
         const solidX = !world.canAntStep(ant.x, ant.y, nx, ant.y);
         const solidY = !world.canAntStep(ant.x, ant.y, ant.x, ny);
-        if (solidX && !solidY) {
-          ant.angle = Math.PI - ant.angle;
-        } else if (solidY && !solidX) {
-          ant.angle = -ant.angle;
-        } else {
-          ant.angle += Math.PI;
+        let steeredCleanup = false;
+        if (
+          (cell === CellType.HiddenArt || !world.isInsidePlayable(ix, iy)) &&
+          world.isEndgameCleanup() &&
+          Math.random() < world.getCleanupSteerChance()
+        ) {
+          const tgt = world.getCleanupTarget(ant.x, ant.y);
+          if (tgt) {
+            const toT = Math.atan2(tgt.y - ant.y, tgt.x - ant.x);
+            if (!this.hitsArtAlong(world, ant.x, ant.y, toT, 3.2)) {
+              ant.angle = toT + (Math.random() - 0.5) * 0.24;
+              steeredCleanup = true;
+            }
+          }
         }
-        ant.angle += (Math.random() - 0.5) * 0.28;
+        if (!steeredCleanup) {
+          if (solidX && !solidY) {
+            ant.angle = Math.PI - ant.angle;
+          } else if (solidY && !solidX) {
+            ant.angle = -ant.angle;
+          } else {
+            ant.angle += Math.PI;
+          }
+          ant.angle += (Math.random() - 0.5) * 0.28;
+        }
         break;
       }
     }
@@ -1721,6 +1800,11 @@ export class AntManager {
 
     let bestAngle = ant.fixedAngle + dir * Math.PI * 0.52;
     let bestScore = -1e9;
+    let cleanupAim: number | null = null;
+    if (world.isEndgameCleanup() && Math.random() < world.getCleanupSteerChance()) {
+      const tgt = world.getCleanupTarget(ant.x, ant.y);
+      if (tgt) cleanupAim = Math.atan2(tgt.y - ant.y, tgt.x - ant.x);
+    }
 
     for (let i = 0; i < offsets.length; i++) {
       const cand = ant.fixedAngle + offsets[i];
@@ -1742,6 +1826,9 @@ export class AntManager {
         score += 6;
       } else if (world.isTerrain(c)) {
         score += 4;
+      }
+      if (cleanupAim !== null) {
+        score += Math.cos(cand - cleanupAim) * 11;
       }
 
       if (score > bestScore) {
@@ -1846,6 +1933,17 @@ export class AntManager {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         ant.angle += diff * 0.65 + (Math.random() - 0.5) * 0.4;
+      } else if (world.isEndgameCleanup() && Math.random() < world.getCleanupSteerChance()) {
+        const tgt = world.getCleanupTarget(ant.x, ant.y);
+        if (tgt) {
+          const toT = Math.atan2(tgt.y - ant.y, tgt.x - ant.x);
+          let diff = toT - ant.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          ant.angle += diff * 0.68 + (Math.random() - 0.5) * 0.35;
+        } else {
+          ant.angle += (Math.random() - 0.5) * 0.85;
+        }
       } else {
         ant.angle += (Math.random() - 0.5) * 0.85;
       }
@@ -2085,6 +2183,49 @@ export class AntManager {
     ant.legPhase += dt * speed * 1.5;
   }
 
+  /** Warrior Alt-Evo ("Сейсмический молот"): circular seismic shockwave around impact point on every 3rd strike! */
+  private fireSeismicHammer(
+    ant: Ant,
+    impactX: number,
+    impactY: number,
+    rawDmg: number,
+    world: World,
+    particles: ParticleSystem,
+    stats: ColonyStats,
+    events: AntUpdateEvents,
+    beacon: PheromoneBeacon | null,
+    rMult: number
+  ) {
+    const cx = Math.round(impactX);
+    const cy = Math.round(impactY);
+    if (!world.inBounds(cx, cy) || !world.isInsidePlayable(cx, cy)) return;
+    const cell = world.getCell(cx, cy);
+    const waveRad = (3.2 + stats.warrior.radiusBonus * 0.35) * rMult;
+    const baseDmg = this.computeDamage(rawDmg, cell, stats, ant, beacon);
+    // Balanced softer circular shockwave (~55% of a regular strike, single crisp round AoE!)
+    const waveDmg = Math.max(1, Math.round(baseDmg * 0.55));
+    const res = world.dig(cx, cy, waveRad, waveDmg, ant.x, ant.y);
+    this.applyDigEvents(res, cx, cy, [255, 188, 62], world, particles, events, false, 'warrior');
+
+    // Ring of warm amber shockwave dust particles visualizing the circular slam
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const px = cx + Math.cos(a) * waveRad * 0.72;
+      const py = cy + Math.sin(a) * waveRad * 0.72;
+      particles.spawn(px, py, 255, 192, 72, 2, 16, 0.45, 1.25);
+    }
+    particles.spawn(cx, cy, 255, 118, 46, 5, 18, 0.48, 1.3);
+
+    const paraR = waveRad + 2.2;
+    for (let pi = 0; pi < world.parasites.length; pi++) {
+      const p = world.parasites[pi];
+      if (p.dead || !p.awake) continue;
+      if ((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy) <= paraR * paraR) {
+        this.damageParasite(pi, Math.max(2, Math.round(waveDmg * 1.35)), world, particles, events, 'warrior', stats);
+      }
+    }
+  }
+
   private updateWarrior(
     ant: Ant,
     dt: number,
@@ -2119,6 +2260,13 @@ export class AntManager {
           ant.biteTimer = biteInterval;
           ant.biteFlash = 1;
           particles.spawn(p.x, p.y, 255, 130, 65, 6, 20, 0.55, 1.5);
+          if (!isClone && stats.warrior.seismicEvolved) {
+            ant.seismicCount = (ant.seismicCount || 0) + 1;
+            if (ant.seismicCount >= 3) {
+              ant.seismicCount = 0;
+              this.fireSeismicHammer(ant, p.x, p.y, rawDmg, world, particles, stats, events, beacon, rMult);
+            }
+          }
           break;
         }
       }
@@ -2208,6 +2356,13 @@ export class AntManager {
         ant.biteFlash = 1;
         const res = world.dig(probeX, probeY, radius, dmg, ant.x, ant.y);
         this.applyDigEvents(res, probeX, probeY, isClone ? [145, 230, 255] : cfg.rgb, world, particles, events, false, 'warrior');
+        if (!isClone && stats.warrior.seismicEvolved) {
+          ant.seismicCount = (ant.seismicCount || 0) + 1;
+          if (ant.seismicCount >= 3) {
+            ant.seismicCount = 0;
+            this.fireSeismicHammer(ant, probeX, probeY, rawDmg, world, particles, stats, events, beacon, rMult);
+          }
+        }
         if (isClone && (res.dugCount > 0 || res.damagedCount > 0)) {
           ant.wallDryTimer = 0;
         }
@@ -2239,8 +2394,71 @@ export class AntManager {
       particles.spawn(ant.x, ant.y, 235, 120, 255, 5, 16, 0.7, 1.5);
     }
 
+    // Swarm Empress (queen_evo) reworked Scorching Aura: slowly burns rock blocks & parasites around the Queen!
+    if (stats.queen.burnAura) {
+      ant.burnAuraTimer = (ant.burnAuraTimer || 0) - dt * rushMult * rMult;
+      if (ant.burnAuraTimer <= 0) {
+        ant.burnAuraTimer = 0.45;
+        const burnR = QUEEN_AURA_RADIUS * 2.0 * rMult;
+        const burnDmg = Math.max(
+          1,
+          Math.round((2 + stats.queen.broodDmgBonus * 0.45 + (stats.queen.mastery ? 1 : 0)) * rMult * stats.globalDmgMult)
+        );
+        // Scorch awake parasites within aura
+        for (let pi = 0; pi < world.parasites.length; pi++) {
+          const p = world.parasites[pi];
+          if (p.dead || !p.awake) continue;
+          const dx = p.x - ant.x;
+          const dy = p.y - ant.y;
+          if (dx * dx + dy * dy <= burnR * burnR && !world.hasArtBetween(ant.x, ant.y, p.x, p.y)) {
+            this.damageParasite(pi, burnDmg * 1.4, world, particles, events, 'queen', stats);
+            particles.spawn(p.x, p.y, 255, 128, 52, 4, 16, 0.45, 1.2);
+          }
+        }
+        // Scorch surrounding breakable blocks (nearest frontier + sampled interior cells inside aura)
+        const nearTargets = world.findNearestBreakables(ant.x, ant.y, burnR, 5);
+        for (let ti = 0; ti < nearTargets.length; ti++) {
+          const tPos = nearTargets[ti];
+          const bRes = world.dig(tPos.x, tPos.y, 1.4, burnDmg, ant.x, ant.y);
+          this.applyDigEvents(bRes, tPos.x, tPos.y, [255, 128, 58], world, particles, events, false, 'queen');
+          if (bRes.dugCount > 0 || bRes.damagedCount > 0) {
+            particles.spawn(tPos.x, tPos.y, 255, 132, 54, 2, 12, 0.42, 1.15);
+          }
+        }
+        // Additional random embers around the scorching field
+        for (let s = 0; s < 4; s++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 3 + Math.sqrt(Math.random()) * (burnR - 3);
+          const bx = Math.round(ant.x + Math.cos(ang) * dist);
+          const by = Math.round(ant.y + Math.sin(ang) * dist);
+          if (!world.inBounds(bx, by) || !world.isInsidePlayable(bx, by)) continue;
+          const c = world.getCell(bx, by);
+          if (c === CellType.Empty || c === CellType.HiddenArt || c === CellType.Sugar) continue;
+          if (world.hasArtBetween(ant.x, ant.y, bx, by)) continue;
+          const bRes = world.dig(bx, by, 1.25, burnDmg, ant.x, ant.y);
+          this.applyDigEvents(bRes, bx, by, [255, 118, 52], world, particles, events, false, 'queen');
+          if (bRes.dugCount > 0 || bRes.damagedCount > 0) {
+            particles.spawn(bx, by, 255, 160, 68, 2, 14, 0.4, 1.05);
+          }
+        }
+      }
+    }
+
     if (ant.turnTimer <= 0) {
-      ant.angle += (Math.random() - 0.5) * 0.85;
+      if (world.isEndgameCleanup() && Math.random() < world.getCleanupSteerChance()) {
+        const tgt = world.getCleanupTarget(ant.x, ant.y);
+        if (tgt) {
+          const toT = Math.atan2(tgt.y - ant.y, tgt.x - ant.x);
+          let diff = toT - ant.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          ant.angle += diff * 0.65 + (Math.random() - 0.5) * 0.4;
+        } else {
+          ant.angle += (Math.random() - 0.5) * 0.85;
+        }
+      } else {
+        ant.angle += (Math.random() - 0.5) * 0.85;
+      }
       ant.turnTimer = 1.4 + Math.random() * 1.4;
     }
 
@@ -2250,6 +2468,16 @@ export class AntManager {
     const iy = Math.round(probeY);
 
     if (!world.inBounds(ix, iy) || world.getCell(ix, iy) === CellType.HiddenArt || !world.isInsidePlayable(ix, iy)) {
+      if (world.isEndgameCleanup() && Math.random() < world.getCleanupSteerChance()) {
+        const tgt = world.getCleanupTarget(ant.x, ant.y);
+        if (tgt) {
+          const toT = Math.atan2(tgt.y - ant.y, tgt.x - ant.x);
+          if (!this.hitsArtAlong(world, ant.x, ant.y, toT, 3.5)) {
+            ant.angle = toT + (Math.random() - 0.5) * 0.3;
+            return;
+          }
+        }
+      }
       ant.angle += Math.PI * 0.65;
       return;
     }

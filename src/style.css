@@ -4154,8 +4154,8 @@ body,
   color: #edf7f1;
 }
 
-/* Mobile / Android Web & APK GPU performance profile: zero backdrop-filter, zero drop-shadow/blur, zero 60fps box-shadow/SVG repaints! */
-@media (pointer: coarse), (max-width: 900px) {
+/* Mobile / Android Web & APK GPU performance profile: ONLY touch-primary devices (NEVER desktop PC itch.io iframes!) */
+@media (pointer: coarse) and (hover: none) {
   #app *,
   #app *::before,
   #app *::after {
@@ -4229,9 +4229,7 @@ body,
   .intro-shockwaves {
     display: none !important;
   }
-  .game-intro-overlay.beat-impact,
-  .epic-intro-visual .swarm-ring,
-  .epic-intro-visual .sugar-float {
+  .game-intro-overlay.beat-impact {
     animation: none !important;
   }
   /* Skill Tree: eliminate 45x drop-shadow, 25x infinite box-shadow pulses & 40x 60fps SVG dashoffset repaints! */
@@ -4347,9 +4345,7 @@ body.is-mobile .intro-grid-bg,
 body.is-mobile .intro-shockwaves {
   display: none !important;
 }
-body.is-mobile .game-intro-overlay.beat-impact,
-body.is-mobile .epic-intro-visual .swarm-ring,
-body.is-mobile .epic-intro-visual .sugar-float {
+body.is-mobile .game-intro-overlay.beat-impact {
   animation: none !important;
 }
 body.is-mobile .st-node {

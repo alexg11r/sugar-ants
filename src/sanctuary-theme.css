@@ -1,0 +1,1441 @@
+/* ============================================================================
+   SUGAR ANTS — SUBTERRANEAN SANCTUARY PIXEL-ART DARK-FANTASY UI THEME
+   Inspired by atmospheric pixel-art dungeon dioramas, ornate dark-indigo
+   root-tree skill webs, and chiseled metallic RPG codex frames.
+   ============================================================================ */
+
+:root {
+  --sanc-void: #0a0a14;
+  --sanc-obsidian: #11121e;
+  --sanc-stone: #191c2b;
+  --sanc-stone-hi: #272b42;
+  --sanc-stone-lo: #0d0e17;
+  --sanc-brass-dim: #5e482b;
+  --sanc-brass: #b88946;
+  --sanc-gold: #f5ca6b;
+  --sanc-gold-hi: #fff0b3;
+  --sanc-crimson: #c73a48;
+  --sanc-crimson-lo: #5c1926;
+  --sanc-ember: #ff8a3d;
+  --sanc-emerald: #42e088;
+  --sanc-ivory: #f5ebd4;
+  --sanc-parchment: #b7a88a;
+  --sanc-bevel:
+    inset 0 1px 0 rgba(255, 236, 178, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.62),
+    0 8px 24px rgba(0, 0, 0, 0.58);
+  --sanc-bevel-sm:
+    inset 0 1px 0 rgba(255, 236, 178, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.56),
+    0 4px 12px rgba(0, 0, 0, 0.48);
+  --sanc-display: 'Palatino Linotype', 'Book Antiqua', Georgia, 'Trebuchet MS', serif;
+}
+
+body {
+  color: var(--sanc-ivory);
+  background: var(--sanc-void);
+}
+
+/* Custom warm-brass sanctuary scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0c0d16;
+  border-left: 1px solid rgba(184, 137, 70, 0.16);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #6b5230, #42321e);
+  border: 1px solid rgba(245, 202, 107, 0.32);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #9c7640, #5c4426);
+}
+
+/* ============================================================================
+   1. MAIN MENU — SUBTERRANEAN TEMPLE ENTRANCE
+   ============================================================================ */
+.menu-corner-btn,
+.menu-lang-btn {
+  background: linear-gradient(180deg, #212438 0%, #131522 100%);
+  border: 1.5px solid var(--sanc-brass-dim);
+  border-radius: 6px;
+  color: var(--sanc-ivory);
+  box-shadow: var(--sanc-bevel-sm);
+  letter-spacing: 0.4px;
+}
+.menu-corner-btn:hover,
+.menu-lang-btn:hover {
+  border-color: var(--sanc-gold);
+  background: linear-gradient(180deg, #2d2940 0%, #191828 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.35),
+    0 0 16px rgba(245, 202, 107, 0.24),
+    0 6px 16px rgba(0, 0, 0, 0.56);
+}
+.menu-currency-pill {
+  border-color: rgba(255, 166, 102, 0.52);
+  color: #ffe2b3;
+}
+.menu-blessings-pill {
+  border-color: rgba(245, 202, 107, 0.56);
+  color: #fff0b3;
+}
+
+.menu-title-frame {
+  border-radius: 6px;
+  border: 2px solid var(--sanc-brass);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 186, 84, 0.16), transparent 68%),
+    linear-gradient(180deg, rgba(28, 25, 42, 0.92) 0%, rgba(12, 13, 22, 0.96) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(10, 10, 20, 0.86),
+    inset 0 0 0 3px rgba(245, 202, 107, 0.22),
+    0 14px 36px rgba(0, 0, 0, 0.72),
+    0 0 32px rgba(255, 148, 56, 0.14);
+}
+.menu-title-frame .frame-corner {
+  border-color: var(--sanc-gold-hi);
+  width: 14px;
+  height: 14px;
+}
+.menu-title-top {
+  font-family: var(--sanc-display);
+  letter-spacing: 0.24em;
+  background: linear-gradient(180deg, #fff9df 0%, #f5ca6b 58%, #c98332 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.menu-title-bottom {
+  font-family: var(--sanc-display);
+  letter-spacing: 0.2em;
+  background: linear-gradient(180deg, #dcffea 0%, #58eb98 55%, #249e5c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.menu-tagline {
+  color: var(--sanc-parchment);
+  letter-spacing: 0.22em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* Carved Stone & Brass Menu Buttons */
+.mbtn {
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass-dim);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 202, 107, 0.1), transparent 72%),
+    linear-gradient(180deg, #222438 0%, #141524 100%);
+  color: var(--sanc-ivory);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.2),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.65),
+    0 8px 20px rgba(0, 0, 0, 0.56);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.mbtn:hover {
+  border-color: var(--sanc-gold);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 198, 92, 0.22), transparent 74%),
+    linear-gradient(180deg, #2d2c44 0%, #191a2c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 179, 0.38),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.62),
+    0 0 22px rgba(245, 202, 107, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.64);
+  transform: translateY(-2px);
+}
+.mbtn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.65),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.mbtn-label {
+  font-family: var(--sanc-display);
+  letter-spacing: 0.1em;
+}
+.mbtn-meta {
+  color: var(--sanc-parchment);
+}
+.mbtn-play {
+  border: 2px solid var(--sanc-gold);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(114, 255, 176, 0.22), transparent 68%),
+    linear-gradient(180deg, #204235 0%, #11241e 52%, #0c1716 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 196, 0.42),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.72),
+    0 0 26px rgba(66, 224, 136, 0.2),
+    0 10px 26px rgba(0, 0, 0, 0.66);
+}
+.mbtn-play:hover {
+  border-color: var(--sanc-gold-hi);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 214, 102, 0.26), transparent 68%),
+    linear-gradient(180deg, #295744 0%, #163026 52%, #0e1c1a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 210, 0.55),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.68),
+    0 0 32px rgba(245, 202, 107, 0.34),
+    0 12px 28px rgba(0, 0, 0, 0.72);
+}
+.mbtn-play .mbtn-accent {
+  color: var(--sanc-gold-hi);
+  text-shadow: 0 0 10px rgba(245, 202, 107, 0.65);
+}
+.mbtn-shop {
+  border-color: rgba(217, 146, 68, 0.62);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 152, 62, 0.16), transparent 72%),
+    linear-gradient(180deg, #2c201b 0%, #181216 100%);
+}
+.mbtn-guide {
+  border-color: rgba(114, 184, 146, 0.54);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(76, 224, 152, 0.14), transparent 72%),
+    linear-gradient(180deg, #1a2926 0%, #11181c 100%);
+}
+
+.mbtn-mini,
+.mbtn-util {
+  border-radius: 6px;
+  border: 1.5px solid rgba(184, 137, 70, 0.34);
+  background: linear-gradient(180deg, #1d2033 0%, #121320 100%);
+  color: var(--sanc-ivory);
+  box-shadow: var(--sanc-bevel-sm);
+  transition: transform 0.13s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.mbtn-mini small,
+.mbtn-util small {
+  color: var(--sanc-gold);
+}
+.mbtn-mini:hover,
+.mbtn-util:hover {
+  border-color: var(--sanc-gold);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(245, 202, 107, 0.16), transparent 70%),
+    linear-gradient(180deg, #292940 0%, #181829 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.32),
+    0 0 16px rgba(245, 202, 107, 0.18),
+    0 6px 16px rgba(0, 0, 0, 0.56);
+  transform: translateY(-2px);
+}
+.mbtn-util-exit {
+  border-color: rgba(199, 58, 72, 0.45);
+  background: linear-gradient(180deg, #281620 0%, #170e15 100%);
+}
+.mbtn-util-exit:hover {
+  border-color: #f0606e;
+  background: linear-gradient(180deg, #3b1c2a 0%, #201019 100%);
+}
+
+/* ============================================================================
+   2. IN-GAME HUD — CHISELED STONE & FORGED BRASS PLAQUES
+   ============================================================================ */
+.pill-btn,
+.icon-btn,
+.stat-chip {
+  border-radius: 6px;
+  border: 1.5px solid rgba(184, 137, 70, 0.42);
+  background: linear-gradient(180deg, rgba(28, 30, 46, 0.94) 0%, rgba(14, 15, 25, 0.96) 100%);
+  color: var(--sanc-ivory);
+  box-shadow: var(--sanc-bevel-sm);
+}
+.pill-btn:hover,
+.icon-btn:hover {
+  border-color: var(--sanc-gold);
+  background: linear-gradient(180deg, rgba(44, 42, 64, 0.96) 0%, rgba(22, 22, 36, 0.98) 100%);
+  color: var(--sanc-gold-hi);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 179, 0.36),
+    0 0 14px rgba(245, 202, 107, 0.24),
+    0 4px 12px rgba(0, 0, 0, 0.52);
+}
+.stat-chip {
+  border-color: rgba(184, 137, 70, 0.32);
+  font-variant-numeric: tabular-nums;
+}
+#chip-sp,
+#mp-chip-sp {
+  border-color: rgba(245, 202, 107, 0.62);
+  background: linear-gradient(180deg, rgba(48, 34, 22, 0.95) 0%, rgba(24, 16, 14, 0.97) 100%);
+  color: var(--sanc-gold-hi);
+}
+.icon-sp {
+  color: var(--sanc-gold);
+}
+
+/* Bottom Altar Dock & RPG Spell-Slot Ant Buttons (Ref 3 feel!) */
+.dock-inner {
+  border-radius: 8px;
+  border: 2px solid var(--sanc-brass);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 202, 107, 0.1), transparent 72%),
+    linear-gradient(180deg, rgba(26, 28, 44, 0.96) 0%, rgba(12, 13, 22, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 179, 0.32),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.72),
+    0 12px 32px rgba(0, 0, 0, 0.72);
+  padding: 6px 10px;
+}
+.dock-divider {
+  background: linear-gradient(180deg, transparent, var(--sanc-brass), transparent);
+  width: 2px;
+}
+.ant-btn {
+  border-radius: 6px;
+  border: 1.5px solid rgba(184, 137, 70, 0.36);
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--ant-color, #42e088) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, #1b1e30 0%, #0f101c 100%);
+  color: var(--sanc-ivory);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.16),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.65);
+}
+.ant-btn:hover:not(.locked) {
+  border-color: var(--sanc-gold);
+  transform: translateY(-2px);
+}
+.ant-btn.active {
+  border: 2px solid var(--ant-color, var(--sanc-gold));
+  background:
+    radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--ant-color, #42e088) 32%, transparent), transparent 72%),
+    linear-gradient(180deg, #272a42 0%, #151626 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 240, 185, 0.25),
+    0 0 18px color-mix(in srgb, var(--ant-color, #f5ca6b) 42%, transparent),
+    0 4px 14px rgba(0, 0, 0, 0.62);
+}
+.ant-key {
+  background: #0d0e18;
+  border: 1px solid rgba(184, 137, 70, 0.45);
+  color: var(--sanc-gold);
+  border-radius: 3px;
+}
+.ant-name {
+  color: var(--sanc-ivory);
+}
+.ant-count {
+  color: var(--sanc-parchment);
+}
+
+/* Crimson-and-Gold Skill Tree Reliquary Button in Dock */
+.upgrade-btn {
+  border-radius: 6px;
+  border: 2px solid var(--sanc-gold);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 198, 92, 0.28), transparent 70%),
+    linear-gradient(180deg, #4f1d2c 0%, #2a101b 100%);
+  color: var(--sanc-gold-hi);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 242, 194, 0.42),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.68),
+    0 0 18px rgba(199, 58, 72, 0.32);
+}
+.upgrade-btn:hover {
+  border-color: var(--sanc-gold-hi);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 214, 108, 0.36), transparent 70%),
+    linear-gradient(180deg, #6b2538 0%, #3a1423 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 212, 0.55),
+    0 0 24px rgba(245, 202, 107, 0.42);
+}
+.upgrade-label {
+  font-family: var(--sanc-display);
+  letter-spacing: 0.06em;
+}
+
+/* Left Quick-Action Medallions & Popover */
+.beacon-fab,
+.auto-config-pill,
+.touch-cam-btn {
+  border-radius: 7px;
+  border: 1.5px solid rgba(184, 137, 70, 0.48);
+  background: linear-gradient(180deg, rgba(28, 30, 46, 0.95) 0%, rgba(14, 15, 25, 0.97) 100%);
+  color: var(--sanc-ivory);
+  box-shadow: var(--sanc-bevel-sm);
+}
+.beacon-fab:hover,
+.auto-config-pill:hover {
+  border-color: var(--sanc-gold);
+  background: linear-gradient(180deg, rgba(44, 42, 64, 0.96) 0%, rgba(22, 22, 36, 0.98) 100%);
+}
+.beacon-fab-key {
+  background: #0d0e18;
+  border: 1px solid rgba(184, 137, 70, 0.5);
+  color: var(--sanc-gold);
+}
+.auto-popover {
+  border-radius: 8px;
+  border: 2px solid var(--sanc-brass);
+  background: linear-gradient(180deg, #1b1d2e 0%, #0f101b 100%);
+  box-shadow: var(--sanc-bevel);
+}
+
+/* Tutorial Hint, Toasts, Epic Clear & Sugar Found Overlays */
+.tutorial-hint {
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass);
+  background: linear-gradient(180deg, rgba(26, 26, 42, 0.95), rgba(13, 14, 24, 0.97));
+  color: var(--sanc-ivory);
+  box-shadow: var(--sanc-bevel-sm);
+}
+.toast {
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass);
+  border-left: 4px solid var(--sanc-gold);
+  background: linear-gradient(180deg, rgba(28, 28, 44, 0.96), rgba(14, 15, 24, 0.98));
+  color: var(--sanc-ivory);
+  box-shadow: var(--sanc-bevel-sm);
+}
+.epic-clear-banner {
+  border-radius: 8px;
+  border: 2px solid var(--sanc-gold);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 202, 107, 0.16), transparent 68%),
+    linear-gradient(180deg, rgba(26, 24, 40, 0.97), rgba(12, 12, 22, 0.99));
+  box-shadow: var(--sanc-bevel), 0 0 36px rgba(245, 202, 107, 0.24);
+}
+.sugar-found-card {
+  border-radius: 8px;
+  border: 2px solid var(--sanc-gold);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 214, 102, 0.2), transparent 65%),
+    linear-gradient(180deg, #1f1b2e 0%, #100f1c 100%);
+  box-shadow: var(--sanc-bevel), 0 0 48px rgba(245, 202, 107, 0.28);
+}
+
+/* ============================================================================
+   3. SKILL TREE — REF 2 ANCIENT ROOT-TREE + ORNATE FILIGREE + REF 3 SOCKETS
+   ============================================================================ */
+.skill-tree-overlay {
+  background: #0d0b1a;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.st-bg-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.94;
+}
+
+.st-top-bar {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top, 14px));
+  left: max(18px, env(safe-area-inset-left, 18px));
+  z-index: 56;
+  pointer-events: none;
+}
+
+.st-title-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.st-header-title {
+  font-family: var(--sanc-display);
+  font-size: clamp(20px, 2.5vw, 28px);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--sanc-gold);
+  text-shadow:
+    0 2px 0 #3b1d12,
+    0 0 18px rgba(245, 202, 107, 0.42);
+  line-height: 1;
+}
+
+.st-close-btn {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 6px 14px 6px 8px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #b83343 0%, #7a1c2b 100%);
+  border: 1.5px solid #f0767e;
+  color: #fff2dc;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 210, 0.38),
+    inset 0 -2px 0 rgba(48, 8, 16, 0.72),
+    0 4px 14px rgba(0, 0, 0, 0.62);
+}
+.st-close-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #d93f50 0%, #942234 100%);
+  border-color: var(--sanc-gold-hi);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 210, 0.5),
+    0 0 18px rgba(217, 63, 80, 0.48);
+}
+.st-back-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #1b0b12;
+  border: 1px solid rgba(255, 214, 150, 0.48);
+  color: var(--sanc-gold-hi);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.st-layout {
+  position: relative;
+  z-index: 2;
+  width: min(1140px, 96vw);
+  height: min(670px, 92dvh);
+  padding: 46px 18px 16px;
+}
+
+.st-viewport {
+  flex-direction: column;
+  gap: 2px;
+  overflow: visible;
+}
+
+/* Carved Stone General Colony Altar (Left Panel) */
+.st-general-panel {
+  border-radius: 6px;
+  border: 2px solid var(--sanc-brass);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 202, 107, 0.14), transparent 65%),
+    linear-gradient(180deg, rgba(26, 22, 38, 0.94) 0%, rgba(12, 11, 22, 0.97) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(8, 7, 16, 0.85),
+    inset 0 1px 0 rgba(255, 240, 179, 0.24),
+    0 12px 32px rgba(0, 0, 0, 0.68);
+}
+.st-general-title {
+  font-family: var(--sanc-display);
+  color: var(--sanc-gold);
+  border-bottom: 1.5px solid rgba(245, 202, 107, 0.34);
+  letter-spacing: 0.14em;
+}
+
+/* Ref-2 & Ref-3 Chiseled Metallic Skill Sockets */
+.st-node {
+  border-radius: 6px;
+  border: 2px solid color-mix(in srgb, var(--node-color) 72%, var(--sanc-gold));
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--node-color) 28%, #1d162e), #0d0b18 78%);
+  box-shadow:
+    inset 0 0 0 2px rgba(8, 7, 16, 0.82),
+    inset 0 2px 0 rgba(255, 238, 184, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.75),
+    0 0 14px color-mix(in srgb, var(--node-glow) 58%, transparent);
+}
+.st-node::before {
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, var(--sanc-gold) 36%, var(--node-color));
+}
+.st-node.shape-square {
+  border-radius: 7px;
+}
+.st-node.shape-circle {
+  border-radius: 50%;
+  border-width: 2.5px;
+  border-color: color-mix(in srgb, var(--node-color) 65%, var(--sanc-gold-hi));
+}
+.st-node.shape-diamond {
+  border-radius: 4px;
+  border-width: 2.5px;
+  border-color: var(--sanc-gold);
+  background:
+    radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--node-color) 34%, #2b1424), #110b19 78%);
+  box-shadow:
+    inset 0 0 0 2px rgba(10, 7, 16, 0.85),
+    0 0 20px color-mix(in srgb, var(--node-color) 55%, rgba(245, 202, 107, 0.45)),
+    0 8px 18px rgba(0, 0, 0, 0.75);
+}
+.st-node.state-locked {
+  border-color: rgba(114, 108, 148, 0.42);
+  background: linear-gradient(160deg, #171526 0%, #0b0a14 100%);
+  color: rgba(154, 146, 184, 0.62);
+}
+.st-node.state-maxed {
+  border-color: var(--sanc-gold-hi);
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--node-color) 42%, rgba(255, 224, 118, 0.25)), #141022 80%);
+  box-shadow:
+    inset 0 0 0 2px rgba(10, 8, 16, 0.72),
+    0 0 22px color-mix(in srgb, var(--node-glow) 80%, rgba(245, 202, 107, 0.45)),
+    0 8px 20px rgba(0, 0, 0, 0.72);
+}
+.st-node-rank {
+  border-radius: 3px;
+  border: 1.5px solid var(--sanc-gold);
+  background: linear-gradient(180deg, #1b1526, #0b0912);
+  color: var(--sanc-gold-hi);
+  font-size: 10px;
+  padding: 1px 5px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+/* Carved Stone Codex Inspector Card (Right Panel) */
+.st-tooltip {
+  border-radius: 6px;
+  border: 2px solid var(--sanc-brass);
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--tt-color, #f5ca6b) 18%, transparent), transparent 62%),
+    linear-gradient(180deg, rgba(26, 22, 38, 0.96) 0%, rgba(12, 11, 22, 0.98) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(8, 7, 16, 0.85),
+    inset 0 1px 0 rgba(255, 236, 178, 0.25),
+    0 14px 36px rgba(0, 0, 0, 0.72);
+}
+.st-tt-cat {
+  color: var(--sanc-gold);
+  letter-spacing: 0.14em;
+}
+.st-tt-title {
+  font-family: var(--sanc-display);
+  color: var(--sanc-ivory);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+.st-tt-desc {
+  color: #d6cbb4;
+  line-height: 1.52;
+}
+.st-tt-buy {
+  border-radius: 5px;
+  border: 1.5px solid var(--sanc-gold-hi);
+  background: linear-gradient(180deg, #d99b38 0%, #995f1a 100%);
+  color: #1a0d05;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 210, 0.65),
+    0 4px 14px rgba(217, 155, 56, 0.35);
+}
+.st-tt-buy:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f5be56 0%, #b57322 100%);
+  box-shadow: 0 0 20px rgba(245, 202, 107, 0.55);
+}
+.st-tt-buy:disabled {
+  border-color: rgba(130, 120, 150, 0.3);
+  background: linear-gradient(180deg, #252236, #151422);
+  color: rgba(180, 172, 198, 0.55);
+  box-shadow: none;
+}
+
+/* Ref-2 Iconic Segmented Digit Counter (00012 ♦) */
+.st-points-box {
+  border-radius: 6px;
+  border: 2px solid var(--sanc-crimson);
+  background: linear-gradient(180deg, rgba(36, 15, 26, 0.96) 0%, rgba(16, 10, 19, 0.98) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(10, 6, 14, 0.85),
+    inset 0 1px 0 rgba(255, 160, 150, 0.25),
+    0 10px 26px rgba(0, 0, 0, 0.68);
+  padding: 12px 14px;
+}
+.st-points-label {
+  color: #e87a82;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+.st-points-val {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.st-points-num-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.st-points-digits {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.st-digit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 30px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #26101b 0%, #14080f 100%);
+  border: 1.5px solid var(--sanc-gold);
+  color: var(--sanc-gold-hi);
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 18px;
+  font-weight: 900;
+  text-shadow: 0 0 8px rgba(245, 202, 107, 0.55);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.72);
+}
+.st-digit.dim {
+  border-color: rgba(176, 52, 68, 0.52);
+  color: rgba(196, 68, 82, 0.55);
+  text-shadow: none;
+}
+.st-points-gem {
+  font-size: 22px;
+  color: var(--sanc-gold);
+  text-shadow: 0 0 12px rgba(245, 202, 107, 0.65);
+}
+
+/* ============================================================================
+   4. ALL MODALS — SANCTUARY CODEX WITH LIVE PIXEL-ART DIORAMA BANNER (REF 1+3)
+   ============================================================================ */
+.modal-backdrop {
+  background: rgba(5, 5, 11, 0.82);
+}
+
+.modal-card {
+  position: relative;
+  width: min(740px, 95vw);
+  max-height: min(86vh, 780px);
+  border-radius: 8px;
+  border: 2px solid var(--sanc-brass);
+  background:
+    linear-gradient(180deg, #1b1d2e 0%, #121320 45%, #0e0f1a 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(8, 8, 16, 0.88),
+    inset 0 0 0 3px rgba(245, 202, 107, 0.16),
+    0 24px 64px rgba(0, 0, 0, 0.84),
+    0 0 42px var(--modal-glow, rgba(245, 202, 107, 0.14));
+  overflow: hidden;
+}
+
+/* Chamber-specific subtle aura accents */
+.modal-card[data-scene='blessings'] { --modal-glow: rgba(245, 198, 92, 0.22); }
+.modal-card[data-scene='guide'] { --modal-glow: rgba(255, 138, 61, 0.2); }
+.modal-card[data-scene='mutations'] { --modal-glow: rgba(196, 86, 255, 0.22); }
+.modal-card[data-scene='levels'] { --modal-glow: rgba(242, 168, 72, 0.2); }
+.modal-card[data-scene='artifacts'],
+.modal-card[data-scene='gallery'] { --modal-glow: rgba(224, 176, 84, 0.22); }
+.modal-card[data-scene='achievements'] { --modal-glow: rgba(124, 212, 168, 0.18); }
+.modal-card[data-scene='shop'] { --modal-glow: rgba(255, 152, 74, 0.22); }
+
+/* 4 Forged Gold Corner Brackets */
+.mc-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--sanc-gold);
+  border-style: solid;
+  pointer-events: none;
+  z-index: 6;
+}
+.mc-corner.tl { top: 4px; left: 4px; border-width: 2px 0 0 2px; }
+.mc-corner.tr { top: 4px; right: 4px; border-width: 2px 2px 0 0; }
+.mc-corner.bl { bottom: 4px; left: 4px; border-width: 0 0 2px 2px; }
+.mc-corner.br { bottom: 4px; right: 4px; border-width: 0 2px 2px 0; }
+
+.modal-header {
+  padding: 12px 18px;
+  background:
+    linear-gradient(180deg, #26253b 0%, #171728 100%);
+  border-bottom: 1.5px solid var(--sanc-brass-dim);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 178, 0.22);
+}
+.modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.modal-title-orn {
+  color: var(--sanc-gold);
+  font-size: 16px;
+  text-shadow: 0 0 10px rgba(245, 202, 107, 0.55);
+  flex-shrink: 0;
+}
+.modal-header h2 {
+  font-family: var(--sanc-display);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--sanc-gold-hi);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+.modal-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  border-color: rgba(199, 58, 72, 0.6);
+  background: linear-gradient(180deg, #421926 0%, #240e17 100%);
+  color: #ffd8dc;
+}
+.modal-close-btn:hover {
+  border-color: var(--sanc-gold-hi);
+  background: linear-gradient(180deg, #692338 0%, #3a1220 100%);
+  color: #ffffff;
+}
+
+/* Live Pixel-Art Diorama Banner Frame (Ref 1!) */
+.modal-scene-wrap {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #0a0a14;
+  border-bottom: 2px solid var(--sanc-brass);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.85),
+    0 4px 16px rgba(0, 0, 0, 0.52);
+}
+.modal-scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.modal-scene-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 202, 107, 0.25),
+    inset 0 -14px 18px rgba(10, 10, 20, 0.52);
+}
+
+.modal-body {
+  padding: 16px 18px 20px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 202, 107, 0.05), transparent 55%),
+    linear-gradient(180deg, #121320 0%, #0d0e18 100%);
+}
+
+/* ============================================================================
+   5. RPG ILLUSTRATED CARDS — BLESSINGS, GUIDE BOOK, MAPS, SHOP, ACHIEVEMENTS
+   ============================================================================ */
+
+/* Summary / Balance Banner Plaque */
+.shop-balance-bar {
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(245, 202, 107, 0.14), transparent 62%),
+    linear-gradient(180deg, #221f33 0%, #141322 100%);
+  box-shadow: var(--sanc-bevel-sm);
+  color: var(--sanc-ivory);
+}
+.shop-balance-pill {
+  border-radius: 4px;
+  border: 1px solid var(--sanc-gold);
+  background: linear-gradient(180deg, #332418, #1c130e);
+  color: var(--sanc-gold-hi);
+}
+.shop-balance-hint {
+  color: var(--sanc-parchment);
+}
+
+/* Unified Forged Stone & Brass Cards (Ref 3 feel!) */
+.card-row,
+.blessing-card,
+.shop-card,
+.ach-card,
+.mut-card,
+.gallery-card,
+.settings-box,
+.changelog-entry,
+.track-card {
+  border-radius: 6px;
+  border: 1.5px solid rgba(184, 137, 70, 0.36);
+  background:
+    linear-gradient(180deg, rgba(30, 31, 48, 0.92) 0%, rgba(16, 17, 29, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.62),
+    0 6px 16px rgba(0, 0, 0, 0.44);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.card-row:hover:not(.locked-row),
+.blessing-card:hover,
+.shop-card:hover,
+.ach-card:hover,
+.mut-card:hover,
+.gallery-card:hover,
+.track-card:hover {
+  border-color: var(--sanc-gold);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 179, 0.28),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.58),
+    0 0 18px rgba(245, 202, 107, 0.16),
+    0 8px 20px rgba(0, 0, 0, 0.56);
+}
+
+.card-row-title,
+.ach-title,
+.shop-card-title {
+  color: var(--sanc-ivory);
+  font-family: var(--sanc-display);
+  letter-spacing: 0.03em;
+}
+.card-row-desc,
+.ach-desc,
+.shop-card-desc {
+  color: var(--sanc-parchment);
+}
+
+/* BLESSINGS ALTAR — Stained-Glass Tinted Relic Tablets */
+.blessing-card {
+  position: relative;
+  border-color: color-mix(in srgb, var(--bl-accent, #f5ca6b) 42%, var(--sanc-brass-dim));
+  background:
+    radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--bl-accent, #f5ca6b) 16%, transparent), transparent 62%),
+    linear-gradient(180deg, #212036 0%, #131322 100%);
+  padding: 12px 14px;
+}
+.blessing-card.owned {
+  border-color: color-mix(in srgb, var(--bl-accent, #f5ca6b) 78%, var(--sanc-gold-hi));
+  background:
+    radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--bl-accent, #f5ca6b) 28%, transparent), transparent 68%),
+    linear-gradient(180deg, #28243d 0%, #161526 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 185, 0.28),
+    0 0 18px color-mix(in srgb, var(--bl-accent, #f5ca6b) 24%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.54);
+}
+.blessing-icon-box {
+  border-radius: 6px;
+  border: 2px solid color-mix(in srgb, var(--bl-accent, #f5ca6b) 65%, var(--sanc-gold));
+  background:
+    radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--bl-accent, #f5ca6b) 26%, #181529), #0b0a14 82%);
+  box-shadow:
+    inset 0 0 0 2px rgba(8, 8, 16, 0.78),
+    0 0 14px color-mix(in srgb, var(--bl-accent, #f5ca6b) 34%, transparent);
+}
+
+/* GUIDE BOOK — Carved Brass Ribbon Tabs & Illuminated Bestiary Folios */
+.guide-tabs {
+  gap: 6px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass-dim);
+  background: #0f101b;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72);
+}
+.guide-tab {
+  border-radius: 5px;
+  border: 1.5px solid transparent;
+  background: linear-gradient(180deg, #1d1f32, #131422);
+  color: var(--sanc-parchment);
+  font-family: var(--sanc-display);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.guide-tab:hover {
+  border-color: rgba(245, 202, 107, 0.45);
+  color: var(--sanc-ivory);
+}
+.guide-tab.active {
+  border-color: var(--sanc-gold);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 198, 92, 0.26), transparent 72%),
+    linear-gradient(180deg, #3c291e 0%, #211615 100%);
+  color: var(--sanc-gold-hi);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 185, 0.38),
+    0 0 14px rgba(245, 202, 107, 0.22);
+}
+
+.guide-card {
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--g-color, var(--sanc-brass)) 42%, var(--sanc-brass-dim));
+  background:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--g-color, #f5ca6b) 15%, transparent), transparent 58%),
+    linear-gradient(180deg, #1e1f33 0%, #121321 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.16),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.62),
+    0 6px 16px rgba(0, 0, 0, 0.48);
+}
+.guide-card:hover {
+  border-color: color-mix(in srgb, var(--g-color, var(--sanc-gold)) 72%, var(--sanc-gold));
+}
+.guide-icon-box {
+  border-radius: 6px;
+  border: 2px solid color-mix(in srgb, var(--g-color, var(--sanc-gold)) 62%, var(--sanc-brass));
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--g-color, #f5ca6b) 24%, #1a192c), #0b0a14 82%);
+  box-shadow: inset 0 0 0 2px rgba(8, 8, 16, 0.78);
+}
+.guide-card-title {
+  font-family: var(--sanc-display);
+  color: var(--sanc-gold-hi);
+}
+.guide-card-desc {
+  color: #dfd4be;
+}
+.guide-chip {
+  border-radius: 4px;
+  border: 1px solid rgba(184, 137, 70, 0.4);
+  background: rgba(12, 12, 22, 0.86);
+  color: var(--sanc-gold);
+  font-weight: 800;
+}
+.guide-evo-box {
+  border-radius: 5px;
+  border: 1px solid rgba(245, 202, 107, 0.36);
+  border-left: 3px solid var(--sanc-gold);
+  background: linear-gradient(90deg, rgba(245, 202, 107, 0.1), rgba(16, 15, 26, 0.75));
+  color: #f2e2be;
+}
+
+/* MAPS MODAL — Pixel-Art Biome Diorama Strip Rows (Ref 1!) */
+.map-level-row {
+  gap: 14px;
+  padding: 10px 12px;
+  justify-content: flex-start;
+  border-color: color-mix(in srgb, var(--map-accent, var(--sanc-brass)) 35%, var(--sanc-brass-dim));
+  background:
+    radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--map-accent, #f5ca6b) 14%, transparent), transparent 55%),
+    linear-gradient(180deg, #1f2033 0%, #131422 100%);
+}
+.map-level-row .card-row-info {
+  flex: 1;
+  min-width: 0;
+}
+.map-level-row.cleared-100 {
+  border-color: rgba(245, 202, 107, 0.68);
+}
+.map-biome-thumb {
+  position: relative;
+  width: 124px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1.5px solid color-mix(in srgb, var(--map-accent, var(--sanc-brass)) 55%, var(--sanc-brass));
+  background: #0a0a14;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7), 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+.map-biome-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.map-biome-idx {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(10, 10, 18, 0.88);
+  border: 1px solid rgba(245, 202, 107, 0.58);
+  color: var(--sanc-gold-hi);
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.map-accent-gem {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
+}
+.badge-gold {
+  border-color: rgba(245, 202, 107, 0.65) !important;
+  color: var(--sanc-gold-hi) !important;
+  background: rgba(245, 202, 107, 0.14) !important;
+}
+.badge-save {
+  border-color: rgba(88, 214, 255, 0.55) !important;
+  color: #a8ecff !important;
+}
+
+/* FORGED ACTION BUTTONS ACROSS ALL MODALS */
+.action-btn {
+  border-radius: 5px;
+  border: 1.5px solid var(--sanc-brass-dim);
+  background: linear-gradient(180deg, #27283f 0%, #161726 100%);
+  color: var(--sanc-ivory);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: var(--sanc-bevel-sm);
+}
+.action-btn:hover:not(:disabled) {
+  border-color: var(--sanc-gold);
+  background: linear-gradient(180deg, #353452 0%, #1e1f33 100%);
+  color: var(--sanc-gold-hi);
+}
+.action-btn.primary {
+  border-color: var(--sanc-gold);
+  background: linear-gradient(180deg, #d69836 0%, #8f5718 100%);
+  color: #1a0d04;
+  font-weight: 900;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 204, 0.62),
+    inset 0 -2px 0 rgba(62, 32, 6, 0.72),
+    0 4px 14px rgba(214, 152, 54, 0.28);
+}
+.action-btn.primary:hover:not(:disabled) {
+  border-color: var(--sanc-gold-hi);
+  background: linear-gradient(180deg, #f2b952 0%, #ad6c20 100%);
+  color: #140902;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 224, 0.75),
+    0 0 18px rgba(245, 202, 107, 0.45);
+}
+.action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Settings Select & Sliders */
+.settings-select {
+  border-radius: 5px;
+  border: 1.5px solid var(--sanc-brass-dim);
+  background-color: #141524;
+  color: var(--sanc-ivory);
+}
+
+/* ============================================================================
+   6. ALIEN & COSMIC SKIN HARMONY
+   ============================================================================ */
+body[data-skin='alien'] {
+  --sanc-brass: #3cd682;
+  --sanc-brass-dim: #216b46;
+  --sanc-gold: #8cffb6;
+  --sanc-gold-hi: #e0ffeb;
+}
+body[data-skin='cosmic'] {
+  --sanc-brass: #b278ff;
+  --sanc-brass-dim: #543388;
+  --sanc-gold: #e5b8ff;
+  --sanc-gold-hi: #f8ebff;
+}
+
+@media (max-width: 720px) {
+  .modal-scene-wrap {
+    height: 82px;
+  }
+  .map-biome-thumb {
+    width: 84px;
+    height: 42px;
+  }
+  .st-top-bar {
+    top: 8px;
+    left: 10px;
+  }
+  .st-header-title {
+    font-size: 16px;
+  }
+}
+
+/* ============================================================================
+   7. UI SCALE, EMBEDDED VOLUME MUTE, MUTATION REROLL, HINTS & LOGO SPARKS
+   ============================================================================ */
+:root {
+  --ui-scale: 1;
+}
+.menu-stage,
+.hud-top,
+.hud-bottom,
+.beacon-left-dock,
+.modal-card,
+.st-layout,
+.st-top-bar,
+.toast-container {
+  zoom: var(--ui-scale, 1);
+}
+
+/* Embedded Volume Mute Plaque in Settings */
+.vol-slider-row {
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
+}
+.vol-slider-row:hover {
+  border-color: var(--sanc-gold);
+}
+.vol-slider-row.is-muted {
+  opacity: 0.72;
+  border-color: rgba(186, 68, 86, 0.55);
+}
+.vol-slider-row.is-muted .range-slider {
+  opacity: 0.38;
+  filter: grayscale(0.8);
+}
+.vol-left-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.vol-mute-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass);
+  background: linear-gradient(180deg, #27273f 0%, #151524 100%);
+  color: var(--sanc-gold-hi);
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.vol-mute-btn:hover {
+  border-color: var(--sanc-gold-hi);
+  transform: scale(1.06);
+}
+.vol-slider-row.is-muted .vol-mute-btn {
+  border-color: rgba(224, 92, 110, 0.72);
+  background: linear-gradient(180deg, #3a1824 0%, #1e0d15 100%);
+  color: #ff9eaa;
+}
+
+/* Free Mutation Reroll Bar */
+.mut-reroll-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+.mut-reroll-btn {
+  padding: 9px 18px;
+  font-size: 13px;
+  gap: 6px;
+}
+
+/* New-Player Contextual Glow Hints (First Crystal -> Skills, Unused Beacon -> Beacon) */
+@keyframes hintPulseGold {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(255, 224, 102, 0.78),
+      0 0 22px rgba(60, 232, 122, 0.65);
+    border-color: #ffe26a;
+  }
+  50% {
+    box-shadow:
+      0 0 0 10px rgba(255, 224, 102, 0),
+      0 0 34px rgba(255, 214, 72, 0.95);
+    border-color: #fff6c2;
+  }
+}
+.hint-glow-skills {
+  animation: hintPulseGold 1.35s ease-in-out infinite !important;
+  border-color: #ffe26a !important;
+}
+@keyframes hintPulseCyan {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(66, 245, 197, 0.78), 0 0 18px rgba(66, 245, 197, 0.6);
+    border-color: #66ffd6;
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(66, 245, 197, 0), 0 0 28px rgba(66, 245, 197, 0.92);
+    border-color: #d4fff2;
+  }
+}
+.hint-glow-beacon {
+  animation: hintPulseCyan 1.45s ease-in-out infinite !important;
+  border-color: #66ffd6 !important;
+}
+
+/* Interactive Sparkling Title Logo Plaque (Easter Egg #5!) */
+.menu-title-frame {
+  cursor: pointer;
+  overflow: hidden !important;
+}
+.menu-title-frame.logo-sparkling {
+  border-color: #fff2b0 !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(10, 9, 18, 0.72),
+    0 0 28px rgba(255, 222, 104, 0.7),
+    0 0 48px rgba(92, 245, 168, 0.36) !important;
+}
+.logo-spark-particle {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 60;
+  transform: translate(-50%, -50%);
+  animation: logoSparkFly 0.78s cubic-bezier(0.16, 0.84, 0.32, 1) forwards;
+}
+@keyframes logoSparkFly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.25) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(0.25) rotate(135deg);
+  }
+}
+
+/* Save Transfer (Player Code) Box in Settings */
+.save-transfer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 7px;
+  border: 1.5px solid var(--sanc-brass);
+  background: linear-gradient(180deg, rgba(28, 26, 44, 0.92) 0%, rgba(16, 15, 28, 0.96) 100%);
+  box-shadow: var(--sanc-bevel-sm);
+}
+.save-code-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border-radius: 5px;
+  border: 1.5px solid var(--sanc-brass-dim);
+  background: #0d0e1a;
+  color: var(--sanc-gold-hi);
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.save-code-input:focus {
+  border-color: var(--sanc-gold);
+  box-shadow: 0 0 0 2px rgba(245, 202, 107, 0.2);
+}
+.save-code-input::placeholder {
+  color: rgba(206, 198, 178, 0.48);
+  font-family: inherit;
+}
+.save-transfer-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.save-transfer-actions .action-btn {
+  flex: 1 1 150px;
+}
+
+/* Golden Sanctuary Glow when Blessings are available to claim! */
+@keyframes blessingBeaconPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(255, 218, 92, 0.72),
+      0 0 16px rgba(255, 198, 66, 0.55);
+    border-color: #ffe270;
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(255, 218, 92, 0),
+      0 0 28px rgba(255, 224, 110, 0.95);
+    border-color: #fff6c8;
+  }
+}
+.blessings-available {
+  animation: blessingBeaconPulse 1.55s ease-in-out infinite !important;
+  border-color: #ffe270 !important;
+  color: #fff6cc !important;
+}
+
+/* Violet-Gold Glow when unspent Mutation Picks are available! */
+@keyframes mutationBeaconPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(212, 108, 255, 0.72),
+      0 0 16px rgba(212, 108, 255, 0.52);
+    border-color: #df82ff;
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(212, 108, 255, 0),
+      0 0 26px rgba(242, 152, 255, 0.92);
+    border-color: #ffd88a;
+  }
+}
+.mutations-available {
+  animation: mutationBeaconPulse 1.6s ease-in-out infinite !important;
+  border-color: #df82ff !important;
+}
+
+/* Pending Mutation Banner & Save Loaded Summary Modal */
+.mut-pending-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 7px;
+  border: 1.5px solid #d978ff;
+  background: linear-gradient(180deg, rgba(66, 28, 92, 0.52) 0%, rgba(28, 14, 46, 0.86) 100%);
+  box-shadow: 0 0 22px rgba(202, 92, 255, 0.24);
+  margin-bottom: 10px;
+}
+.save-loaded-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.save-loaded-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.save-loaded-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1.5px solid var(--sanc-brass-dim);
+  background: linear-gradient(180deg, rgba(28, 26, 44, 0.92) 0%, rgba(16, 15, 28, 0.96) 100%);
+}
+.save-loaded-stat span {
+  font-size: 11px;
+  color: var(--sanc-muted);
+}
+.save-loaded-stat strong {
+  font-size: 17px;
+  color: var(--sanc-gold-hi);
+}
+.save-loaded-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 4px;
+}

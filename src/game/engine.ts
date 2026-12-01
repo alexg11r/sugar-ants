@@ -45,6 +45,10 @@ export interface EngineCallbacks {
   onArtifactFound: (artifact: ArtifactDef) => void;
   onMapCleared: (level: LevelDefinition) => void;
   onOutpostClicked?: (outpost: SubterraneanOutpost) => void;
+  onCrystalCollected?: (gainedSp: number) => void;
+  onWarriorDeploy?: (dragged: boolean) => void;
+  onBeaconPlaced?: () => void;
+  onNestClick?: () => void;
   onToast: (message: string) => void;
   onFirstInteract: () => void;
   onZoomInteract: () => void;
@@ -556,14 +560,17 @@ export class GameEngine {
         this.crushCooldown = Math.max(0, this.crushCooldown - extra);
         if (!this.world.stats.mapCleared) {
           this.bonusSpTimerSec -= extra;
-          let extraSp = 0;
+          let extraTicks = 0;
+          const interval = this.getBonusSpIntervalSec();
           while (this.bonusSpTimerSec <= 0) {
-            this.bonusSpTimerSec += BONUS_SP_INTERVAL_SEC;
-            extraSp++;
+            this.bonusSpTimerSec += interval;
+            extraTicks++;
           }
-          if (extraSp > 0) {
-            this.skillTree.addSkillPoints(extraSp);
-            this.callbacks.onToast(t('toastSpGain', { n: extraSp }));
+          if (extraTicks > 0) {
+            const perTick = 1 + this.skillTree.getColonyStats().crystalBonus;
+            const gained = extraTicks * perTick;
+            this.skillTree.addSkillPoints(gained);
+            this.callbacks.onToast(t('toastSpGain', { n: gained }));
           }
         }
         if (this.beacon) {
@@ -796,7 +803,16 @@ export class GameEngine {
     }
   }
 
-  private deployAntAt(wx: number, wy: number, angleOverride?: number) {
+  /** Golden fireworks burst directly over the Nest for Easter Egg #4 ("Поклон Гнезду")! */
+  triggerNestFireworks() {
+    const nx = this.world.nestX;
+    const ny = this.world.nestY;
+    this.particles.spawn(nx, ny, 255, 226, 98, 28, 42, 1.8, 2.2);
+    this.particles.spawn(nx, ny, 120, 255, 196, 18, 34, 1.6, 1.9);
+    this.particles.spawn(nx, ny, 255, 168, 245, 14, 28, 1.5, 1.7);
+  }
+
+  private deployAntAt(wx: number, wy: number, angleOverride?: number, dragged = false) {
     if (!this.selectedAnt) return;
     const antType = this.selectedAnt;
     this.markInteracted();
@@ -819,12 +835,16 @@ export class GameEngine {
 
     const res = this.ants.spawnAnt(antType, spawn.x, spawn.y, angle, stats);
     if (res.ok) {
+      this.callbacks.onFirstInteract();
       this.hasActiveRun = true;
       this.lastLaunchWorld = { x: spawn.x, y: spawn.y };
       const rgb = ANT_TYPES[antType].rgb;
       this.particles.spawn(spawn.x, spawn.y, rgb[0], rgb[1], rgb[2], 5, 16, 0.5, 1.4);
       this.skillTree.recordAntSpawn(antType);
       this.runSpawnsByType[antType] = (this.runSpawnsByType[antType] || 0) + 1;
+      if (antType === 'warrior') {
+        this.callbacks.onWarriorDeploy?.(dragged);
+      }
       if (antType === 'phantom') {
         this.skillTree.unlockAchievement('secret_ant_summon');
       }
@@ -1277,14 +1297,15 @@ export class GameEngine {
     this.runElapsedSec += dt;
     this.skillTree.recordPlayTime(dt);
 
-    // Periodic +1 Skill Point every 5 minutes (or 3.5 minutes with Bountiful Harvest Blessing!)
+    // Periodic Skill Points every 5 minutes (scales with ant-unlock crystal multiplier!)
     if (!this.world.stats.mapCleared) {
       this.bonusSpTimerSec -= dt;
       if (this.bonusSpTimerSec <= 0) {
         this.bonusSpTimerSec += this.getBonusSpIntervalSec();
-        this.skillTree.addSkillPoints(1);
+        const gained = 1 + this.skillTree.getColonyStats().crystalBonus;
+        this.skillTree.addSkillPoints(gained);
         this.audio.playCrystal();
-        this.callbacks.onToast(t('toastTimedSp'));
+        this.callbacks.onToast(gained > 1 ? t('toastTimedSpMulti', { n: gained }) : t('toastTimedSp'));
         this.callbacks.onHudSync();
       }
     }
@@ -1368,6 +1389,7 @@ export class GameEngine {
         this.skillTree.recordCareer({ crystalsCollected: magRes.crystalsBroken });
         this.audio.playCrystal();
         this.callbacks.onToast(t('toastSpGain', { n: gained }));
+        this.callbacks.onCrystalCollected?.(gained);
         this.callbacks.onHudSync();
       }
     }
@@ -1493,6 +1515,7 @@ export class GameEngine {
       this.skillTree.recordCareer({ crystalsCollected: events.crystalsBroken });
       this.audio.playCrystal();
       this.callbacks.onToast(t('toastSpGain', { n: gained }));
+      this.callbacks.onCrystalCollected?.(gained);
       this.callbacks.onHudSync();
     }
     if (events.sporeBlasts.length > 0) {
@@ -1719,9 +1742,10 @@ export class GameEngine {
       this.beacon,
       {
         worker: this.skillTree.getRank('worker_evo') > 0 || this.skillTree.getRank('worker_evo_rider') > 0,
-        warrior: this.skillTree.getRank('warrior_evo') > 0,
-        scout: this.skillTree.getRank('scout_evo') > 0,
+        warrior: this.skillTree.getRank('warrior_evo') > 0 || this.skillTree.getRank('warrior_evo_seismic') > 0,
+        scout: this.skillTree.getRank('scout_evo') > 0 || this.skillTree.getRank('scout_evo_plasma') > 0,
         queen: this.skillTree.getRank('queen_evo') > 0 || this.skillTree.getRank('queen_evo_matriarch') > 0,
+        queenBurnAura: this.skillTree.getRank('queen_evo') > 0,
         queenAuraMult:
           this.skillTree.getRank('queen_evo_matriarch') > 0
             ? 2.4
@@ -1849,6 +1873,7 @@ export class GameEngine {
         this.audio.playBeaconPlace();
         this.particles.spawn(cx, cy, 66, 245, 197, 16, 26, 0.95, 1.9);
         this.saveRunProgress();
+        this.callbacks.onBeaconPlaced?.();
         this.callbacks.onToast(t('toastBeaconSet', { sec: bDur }));
         this.callbacks.onHudSync();
         return;
@@ -1972,16 +1997,21 @@ export class GameEngine {
         if (clickedOutpost) {
           this.markInteracted();
           this.callbacks.onOutpostClicked?.(clickedOutpost);
+        } else if (Math.hypot(wPos.x - this.world.nestX, wPos.y - this.world.nestY) <= Math.max(5.5, 16 / Math.max(0.5, this.camera.zoom))) {
+          this.callbacks.onNestClick?.();
         }
       }
 
       if (this.isAimingAnt && this.aimOriginWorld) {
         if (this.aimDragged && this.aimPreview) {
           // Released after dragging: launch strictly along aimed arrow!
-          this.deployAntAt(this.aimOriginWorld.x, this.aimOriginWorld.y, this.aimPreview.angle);
+          this.deployAntAt(this.aimOriginWorld.x, this.aimOriginWorld.y, this.aimPreview.angle, true);
         } else if (this.aimClickWorld) {
+          if (Math.hypot(this.aimClickWorld.x - this.world.nestX, this.aimClickWorld.y - this.world.nestY) <= Math.max(5.5, 16 / Math.max(0.5, this.camera.zoom))) {
+            this.callbacks.onNestClick?.();
+          }
           // Quick tap: deploy naturally at clicked spot
-          this.deployAntAt(this.aimClickWorld.x, this.aimClickWorld.y);
+          this.deployAntAt(this.aimClickWorld.x, this.aimClickWorld.y, undefined, false);
         }
         this.isAimingAnt = false;
         this.aimOriginWorld = null;
