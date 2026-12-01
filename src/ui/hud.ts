@@ -728,6 +728,10 @@ export class HudController {
     this.stBuiltKey = '';
     this.stHeaderTitleEl.textContent = getLang() === 'en' ? 'SKILL TREE' : 'ДРЕВО НАВЫКОВ';
     this.stBackLabelEl.textContent = getLang() === 'en' ? 'Back' : 'Назад';
+    const stBackKeyEl = document.querySelector<HTMLElement>('#skill-tree-close .st-back-key');
+    if (stBackKeyEl) {
+      stBackKeyEl.textContent = isDemoVersion && !isDesktopApp() ? 'TAB' : 'ESC';
+    }
     setText('st-general-title', `✦ ${t('stGeneralTitle')}`);
     setText('st-points-label', t('stAvailableSp'));
     if (!this.skillTreeOpen) {
