@@ -2046,11 +2046,14 @@ body[data-skin='cyber'] {
   height: 15px;
 }
 
-/* In-Game Top HUD: Sleek Forged Obsidian Strip + Unified Telemetry Bar */
-.hud-top {
-  background: linear-gradient(180deg, rgba(16, 15, 26, 0.94) 0%, rgba(10, 10, 18, 0.88) 100%) !important;
-  border-bottom: 1px solid rgba(186, 142, 74, 0.42) !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5) !important;
+/* In-Game Top HUD: Fully Transparent Floating Strip (individual forged plaques float over the map) */
+.hud-top,
+body[data-skin='alien'] .hud-top,
+body[data-skin='cosmic'] .hud-top {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
