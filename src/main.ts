@@ -1,5 +1,6 @@
 import './style.css';
 import './sanctuary-theme.css';
+import { trackSilentVisit } from './core/analytics';
 import { MeditativeAudio } from './core/audio';
 import { initYandexSdk } from './core/yandexSdk';
 import { GameEngine } from './game/engine';
@@ -49,3 +50,4 @@ const mp = new MultiplayerEngine(mpCanvas, audio, {
 hud = new HudController(engine, mp, menuBg);
 engine.start();
 initYandexSdk();
+trackSilentVisit();
