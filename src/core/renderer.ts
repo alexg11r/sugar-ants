@@ -1,6 +1,6 @@
 import { ANT_TYPES, OUTPOST_QUOTAS, QUEEN_AURA_RADIUS } from './ants';
 import { isTouchPrimaryDevice } from './device';
-import { AcidGlobule, Ant, AntSkinId, AntTypeId, CellType, PheromoneBeacon, QuantumRift, ScentPoint } from './types';
+import { AcidGlobule, Ant, AntSkinId, AntTypeId, ArtResonanceWave, CellType, FloatingText, PheromoneBeacon, QuantumRift, ScentPoint, SeismicWave, SonarPulse, TapRipple, TrailStyleId } from './types';
 import { World } from './world';
 import { ParticleSystem } from './particles';
 
@@ -208,7 +208,45 @@ export function drawDetailedAnt(
       ? ALIEN_SKIN_PALETTES[type]
       : !colorOverride && skin === 'cosmic'
         ? COSMIC_SKIN_PALETTES[type]
-        : null;
+        : !colorOverride && skin === 'royal'
+          ? {
+              body:
+                type === 'warrior'
+                  ? [255, 138, 52]
+                  : type === 'scout'
+                    ? [255, 224, 96]
+                    : type === 'queen'
+                      ? [255, 118, 178]
+                      : type === 'phantom'
+                        ? [255, 214, 140]
+                        : [242, 188, 72],
+              gaster: '#3a2208',
+              accent: '#fff2b0',
+              trim: '#ffc84d',
+              glow: 'rgba(255, 204, 88, 0.16)',
+              eyePrimary: '#fff6c2',
+              eyeSecondary: '#ff9d38'
+            }
+          : !colorOverride && skin === 'cyber'
+            ? {
+                body:
+                  type === 'warrior'
+                    ? [255, 86, 178]
+                    : type === 'scout'
+                      ? [84, 248, 255]
+                      : type === 'queen'
+                        ? [206, 118, 255]
+                        : type === 'phantom'
+                          ? [140, 255, 232]
+                          : [108, 246, 212],
+                gaster: '#0a192c',
+                accent: '#9cfaff',
+                trim: '#4ef2ff',
+                glow: 'rgba(92, 245, 255, 0.17)',
+                eyePrimary: '#ffffff',
+                eyeSecondary: '#6bf6ff'
+              }
+            : null;
 
   let baseRgb: [number, number, number] =
     colorOverride || (skinPal ? skinPal.body : evolved && type === 'worker' ? [115, 255, 165] : cfg.rgb);
@@ -366,61 +404,110 @@ export function drawDetailedAnt(
     ctx.globalAlpha = isClone ? 0.86 : 1;
   }
 
-  // 1. Six 2-jointed (bent) articulated legs with realistic tripod gait!
-  ctx.strokeStyle = `rgba(${Math.round(r * 0.85)}, ${Math.round(g * 0.85)}, ${Math.round(b * 0.85)}, 0.92)`;
-  ctx.lineWidth = Math.max(1.0, s * 0.28);
+  // 0. Soft realistic ground contact shadow under the ant (anchors the ant organically onto cavern rock!)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(-0.35 * s, 0.38 * s, 2.85 * s, 1.42 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 1. Six realistic 3-segment articulated legs (dark shadow pass + thick femur + tapered tibia & tarsus claw!)
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  const legAnchors = [-0.55 * s, 0.1 * s, 0.72 * s];
-  const femurAngles = [2.32, 1.58, 0.88];
-  const tibiaBends = [0.48, 0.22, -0.35];
-  const femurLen = (type === 'scout' ? 1.35 : 1.08) * s;
-  const tibiaLen = (type === 'scout' ? 1.4 : 1.05) * s;
+  const legAnchors = [-0.52 * s, 0.14 * s, 0.74 * s];
+  const femurAngles = [2.36, 1.58, 0.86];
+  const tibiaBends = [0.5, 0.24, -0.34];
+  const femurLen = (type === 'scout' ? 1.38 : 1.08) * s;
+  const tibiaLen = (type === 'scout' ? 1.44 : 1.06) * s;
 
-  ctx.beginPath();
-  for (let i = 0; i < 3; i++) {
-    // Tripod gait: left-front + right-mid + left-back move together
-    const tripod = i === 1 ? Math.PI : 0;
-    const swingL = Math.sin(legPhase + tripod) * 0.26;
-    const swingR = Math.sin(legPhase + tripod + Math.PI) * 0.26;
-    const ax = legAnchors[i];
+  const drawLegsPass = (strokeColor: string, femurW: number, tibiaW: number, yOff: number) => {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = femurW;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const tripod = i === 1 ? Math.PI : 0;
+      const swingL = Math.sin(legPhase + tripod) * 0.25;
+      const swingR = Math.sin(legPhase + tripod + Math.PI) * 0.25;
+      const ax = legAnchors[i];
+      const faL = -femurAngles[i] + swingL;
+      const kxL = ax + Math.cos(faL) * femurLen;
+      const kyL = -0.32 * s + Math.sin(faL) * femurLen + yOff;
+      ctx.moveTo(ax, -0.32 * s + yOff);
+      ctx.lineTo(kxL, kyL);
 
-    // Left leg
-    const faL = -femurAngles[i] + swingL;
-    const kxL = ax + Math.cos(faL) * femurLen;
-    const kyL = -0.32 * s + Math.sin(faL) * femurLen;
-    const taL = faL - tibiaBends[i];
-    const fxL = kxL + Math.cos(taL) * tibiaLen;
-    const fyL = kyL + Math.sin(taL) * tibiaLen;
-    ctx.moveTo(ax, -0.32 * s);
-    ctx.lineTo(kxL, kyL);
-    ctx.lineTo(fxL, fyL);
+      const faR = femurAngles[i] - swingR;
+      const kxR = ax + Math.cos(faR) * femurLen;
+      const kyR = 0.32 * s + Math.sin(faR) * femurLen + yOff;
+      ctx.moveTo(ax, 0.32 * s + yOff);
+      ctx.lineTo(kxR, kyR);
+    }
+    ctx.stroke();
 
-    // Right leg
-    const faR = femurAngles[i] - swingR;
-    const kxR = ax + Math.cos(faR) * femurLen;
-    const kyR = 0.32 * s + Math.sin(faR) * femurLen;
-    const taR = faR + tibiaBends[i];
-    const fxR = kxR + Math.cos(taR) * tibiaLen;
-    const fyR = kyR + Math.sin(taR) * tibiaLen;
-    ctx.moveTo(ax, 0.32 * s);
-    ctx.lineTo(kxR, kyR);
-    ctx.lineTo(fxR, fyR);
+    ctx.lineWidth = tibiaW;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const tripod = i === 1 ? Math.PI : 0;
+      const swingL = Math.sin(legPhase + tripod) * 0.25;
+      const swingR = Math.sin(legPhase + tripod + Math.PI) * 0.25;
+      const ax = legAnchors[i];
+      const faL = -femurAngles[i] + swingL;
+      const kxL = ax + Math.cos(faL) * femurLen;
+      const kyL = -0.32 * s + Math.sin(faL) * femurLen + yOff;
+      const taL = faL - tibiaBends[i];
+      const fxL = kxL + Math.cos(taL) * tibiaLen;
+      const fyL = kyL + Math.sin(taL) * tibiaLen;
+      ctx.moveTo(kxL, kyL);
+      ctx.lineTo(fxL, fyL);
+
+      const faR = femurAngles[i] - swingR;
+      const kxR = ax + Math.cos(faR) * femurLen;
+      const kyR = 0.32 * s + Math.sin(faR) * femurLen + yOff;
+      const taR = faR + tibiaBends[i];
+      const fxR = kxR + Math.cos(taR) * tibiaLen;
+      const fyR = kyR + Math.sin(taR) * tibiaLen;
+      ctx.moveTo(kxR, kyR);
+      ctx.lineTo(fxR, fyR);
+    }
+    ctx.stroke();
+  };
+
+  drawLegsPass('rgba(4, 6, 10, 0.55)', Math.max(1.25, s * 0.34), Math.max(0.9, s * 0.22), 0.22 * s);
+  drawLegsPass(
+    `rgba(${Math.round(r * 0.78)}, ${Math.round(g * 0.78)}, ${Math.round(b * 0.78)}, 0.96)`,
+    Math.max(1.05, s * 0.28),
+    Math.max(0.75, s * 0.17),
+    0
+  );
+
+  // 2. Sculpted 3D Segmented Gaster (abdomen) with organic chitin volume gradient & specular highlight!
+  const abdRx = (type === 'queen' ? 2.08 : type === 'scout' ? 1.24 : skin === 'alien' ? 1.74 : 1.52) * s;
+  const abdRy = (type === 'queen' ? 1.38 : type === 'scout' ? 0.7 : skin === 'alien' ? 0.88 : 0.98) * s;
+  const abdX = (type === 'queen' ? -2.06 : skin === 'alien' ? -1.94 : -1.78) * s;
+
+  if (skinPal) {
+    ctx.fillStyle = skinPal.gaster;
+  } else {
+    const abdGrad = ctx.createRadialGradient(
+      abdX + abdRx * 0.22,
+      -abdRy * 0.32,
+      abdRy * 0.12,
+      abdX,
+      0,
+      abdRx * 1.12
+    );
+    abdGrad.addColorStop(0, `rgb(${Math.min(255, Math.round(r * 0.96 + 24))}, ${Math.min(255, Math.round(g * 0.96 + 24))}, ${Math.min(255, Math.round(b * 0.96 + 24))})`);
+    abdGrad.addColorStop(0.55, `rgb(${Math.round(r * 0.58)}, ${Math.round(g * 0.58)}, ${Math.round(b * 0.58)})`);
+    abdGrad.addColorStop(1, `rgb(${Math.round(r * 0.22)}, ${Math.round(g * 0.22)}, ${Math.round(b * 0.24)})`);
+    ctx.fillStyle = abdGrad;
   }
-  ctx.stroke();
-
-  // 2. Segmented Gaster (abdomen) with chitin highlight
-  const abdRx = (type === 'queen' ? 2.05 : type === 'scout' ? 1.2 : skin === 'alien' ? 1.72 : 1.48) * s;
-  const abdRy = (type === 'queen' ? 1.38 : type === 'scout' ? 0.68 : skin === 'alien' ? 0.86 : 0.96) * s;
-  const abdX = (type === 'queen' ? -2.05 : skin === 'alien' ? -1.92 : -1.75) * s;
-
-  ctx.fillStyle = skinPal
-    ? skinPal.gaster
-    : `rgb(${Math.round(r * 0.58)}, ${Math.round(g * 0.58)}, ${Math.round(b * 0.58)})`;
   ctx.beginPath();
   ctx.ellipse(abdX, 0, abdRx, abdRy, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Subtle dark exoskeleton outline around gaster for razor-sharp silhouette readability
+  ctx.strokeStyle = 'rgba(6, 8, 12, 0.72)';
+  ctx.lineWidth = Math.max(0.75, s * 0.16);
+  ctx.stroke();
 
   // Creepy xenomorph dorsal spines & tail stinger on Alien skin (per-class accent colors!)
   if (skin === 'alien') {
@@ -454,8 +541,19 @@ export function drawDetailedAnt(
     ctx.stroke();
   }
 
-  // Subtle chitin segments on abdomen (batched into 1 stroke!)
-  if (s >= 2.2 || skin !== 'classic') {
+  // Curved anatomical tergite chitin bands on abdomen (dark groove + subtle rim highlight!)
+  if (s >= 2.0 || skin !== 'classic') {
+    ctx.strokeStyle = 'rgba(8, 10, 14, 0.58)';
+    ctx.lineWidth = Math.max(0.85, s * 0.2);
+    ctx.beginPath();
+    for (const frac of [-0.36, 0.02, 0.38]) {
+      const bx = abdX + frac * abdRx;
+      const halfH = Math.sqrt(Math.max(0.05, 1 - frac * frac)) * abdRy * 0.92;
+      ctx.moveTo(bx - 0.14 * s, -halfH);
+      ctx.quadraticCurveTo(bx + 0.18 * s, 0, bx - 0.14 * s, halfH);
+    }
+    ctx.stroke();
+
     ctx.strokeStyle =
       skinPal
         ? skinPal.accent
@@ -463,14 +561,14 @@ export function drawDetailedAnt(
           ? '#70ffff'
           : skin === 'royal'
             ? '#ffd966'
-            : `rgba(${r}, ${g}, ${b}, 0.55)`;
-    ctx.lineWidth = Math.max(0.8, s * (skin === 'classic' ? 0.22 : 0.28));
+            : `rgba(${Math.min(255, r + 48)}, ${Math.min(255, g + 48)}, ${Math.min(255, b + 48)}, 0.42)`;
+    ctx.lineWidth = Math.max(0.6, s * 0.14);
     ctx.beginPath();
-    for (const frac of [-0.32, 0.05, 0.38]) {
-      const bx = abdX + frac * abdRx;
-      const halfH = Math.sqrt(Math.max(0.05, 1 - frac * frac)) * abdRy * 0.88;
-      ctx.moveTo(bx, -halfH);
-      ctx.lineTo(bx, halfH);
+    for (const frac of [-0.36, 0.02, 0.38]) {
+      const bx = abdX + frac * abdRx + 0.12 * s;
+      const halfH = Math.sqrt(Math.max(0.05, 1 - frac * frac)) * abdRy * 0.84;
+      ctx.moveTo(bx - 0.1 * s, -halfH);
+      ctx.quadraticCurveTo(bx + 0.16 * s, 0, bx - 0.1 * s, halfH);
     }
     ctx.stroke();
   }
@@ -489,22 +587,35 @@ export function drawDetailedAnt(
     ctx.stroke();
   }
 
-  // Glossy dorsal sheen on abdomen
-  ctx.fillStyle = type === 'queen' ? 'rgba(255, 225, 255, 0.42)' : 'rgba(255, 255, 255, 0.22)';
+  // Glossy dorsal chitin reflection on abdomen
+  ctx.fillStyle = type === 'queen' ? 'rgba(255, 232, 255, 0.46)' : 'rgba(255, 255, 255, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(abdX + 0.15 * abdRx, -abdRy * 0.3, abdRx * 0.48, abdRy * 0.22, -0.1, 0, Math.PI * 2);
+  ctx.ellipse(abdX + 0.18 * abdRx, -abdRy * 0.34, abdRx * 0.5, abdRy * 0.2, -0.08, 0, Math.PI * 2);
   ctx.fill();
 
-  // 3. Petiole (classic narrow ant waist)
-  ctx.fillStyle = `rgb(${Math.round(r * 0.75)}, ${Math.round(g * 0.75)}, ${Math.round(b * 0.75)})`;
+  // 3. Articulated Petiole (narrow ant waist)
+  ctx.fillStyle = `rgb(${Math.round(r * 0.52)}, ${Math.round(g * 0.52)}, ${Math.round(b * 0.52)})`;
   ctx.beginPath();
-  ctx.arc(-0.62 * s, 0, 0.32 * s, 0, Math.PI * 2);
+  ctx.ellipse(-0.66 * s, 0, 0.36 * s, 0.26 * s, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 4. Sculpted Thorax
-  ctx.fillStyle = `rgb(${Math.round(r * 0.88)}, ${Math.round(g * 0.88)}, ${Math.round(b * 0.88)})`;
+  // 4. Sculpted 2-part 3D Thorax (pronotum + mesonotum with volume gradient!)
+  const thxGrad = ctx.createRadialGradient(0.32 * s, -0.24 * s, 0.1 * s, 0.2 * s, 0, 1.05 * s);
+  thxGrad.addColorStop(0, `rgb(${Math.min(255, r + 42)}, ${Math.min(255, g + 42)}, ${Math.min(255, b + 42)})`);
+  thxGrad.addColorStop(0.65, `rgb(${Math.round(r * 0.82)}, ${Math.round(g * 0.82)}, ${Math.round(b * 0.82)})`);
+  thxGrad.addColorStop(1, `rgb(${Math.round(r * 0.38)}, ${Math.round(g * 0.38)}, ${Math.round(b * 0.4)})`);
+  ctx.fillStyle = thxGrad;
   ctx.beginPath();
-  ctx.ellipse(0.22 * s, 0, 0.92 * s, 0.62 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(0.2 * s, 0, 0.94 * s, 0.62 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(6, 8, 12, 0.68)';
+  ctx.lineWidth = Math.max(0.65, s * 0.14);
+  ctx.stroke();
+
+  // Subtle dorsal specular line on thorax
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0.32 * s, -0.22 * s, 0.48 * s, 0.14 * s, -0.05, 0, Math.PI * 2);
   ctx.fill();
 
   // Queen royal crest or Compass golden beacon on thorax
@@ -524,16 +635,23 @@ export function drawDetailedAnt(
     ctx.fill();
   }
 
-  // 5. Head
-  const headRx = (type === 'warrior' ? 1.05 : 0.78) * s;
-  const headRy = (type === 'warrior' ? 0.95 : 0.68) * s;
-  const headX = 1.42 * s;
-  ctx.fillStyle = `rgb(${Math.min(255, r + 55)}, ${Math.min(255, g + 55)}, ${Math.min(255, b + 55)})`;
+  // 5. 3D Sculpted Head with realistic gradient & glossy compound eyes!
+  const headRx = (type === 'warrior' ? 1.08 : 0.8) * s;
+  const headRy = (type === 'warrior' ? 0.96 : 0.7) * s;
+  const headX = 1.44 * s;
+  const headGrad = ctx.createRadialGradient(headX + 0.18 * headRx, -0.28 * headRy, 0.1 * s, headX, 0, headRx * 1.15);
+  headGrad.addColorStop(0, `rgb(${Math.min(255, r + 76)}, ${Math.min(255, g + 76)}, ${Math.min(255, b + 76)})`);
+  headGrad.addColorStop(0.62, `rgb(${Math.min(255, r + 32)}, ${Math.min(255, g + 32)}, ${Math.min(255, b + 32)})`);
+  headGrad.addColorStop(1, `rgb(${Math.round(r * 0.48)}, ${Math.round(g * 0.48)}, ${Math.round(b * 0.5)})`);
+  ctx.fillStyle = headGrad;
   ctx.beginPath();
   ctx.ellipse(headX, 0, headRx, headRy, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(6, 8, 12, 0.68)';
+  ctx.lineWidth = Math.max(0.65, s * 0.14);
+  ctx.stroke();
 
-  // Compound eyes (4 glowing per-class eyes on Alien skin, per-class glowing visor on Cosmic!)
+  // Compound eyes (4 glowing per-class eyes on Alien skin, per-class glowing visor on Cosmic, glassy faceted eyes on Classic!)
   if (skin === 'alien') {
     const eyeR = Math.max(0.75, 0.25 * s);
     ctx.fillStyle = skinPal ? skinPal.eyePrimary : '#ff2a5f';
@@ -553,12 +671,21 @@ export function drawDetailedAnt(
     ctx.arc(headX + 0.12 * headRx, 0, headRy * 0.72, -0.95, 0.95);
     ctx.stroke();
   } else {
-    ctx.fillStyle = skin === 'cyber' ? '#00ffff' : skin === 'royal' ? '#ffe066' : '#07100c';
-    const eyeR = Math.max(0.7, (skin === 'cyber' ? 0.28 : 0.22) * s);
+    ctx.fillStyle = skin === 'cyber' ? '#00ffff' : skin === 'royal' ? '#ffe066' : '#090d0b';
+    const eyeR = Math.max(0.75, (skin === 'cyber' ? 0.28 : 0.24) * s);
     ctx.beginPath();
-    ctx.arc(headX + 0.25 * headRx, -0.52 * headRy, eyeR, 0, Math.PI * 2);
-    ctx.arc(headX + 0.25 * headRx, 0.52 * headRy, eyeR, 0, Math.PI * 2);
+    ctx.ellipse(headX + 0.22 * headRx, -0.54 * headRy, eyeR * 1.15, eyeR * 0.85, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(headX + 0.22 * headRx, 0.54 * headRy, eyeR * 1.15, eyeR * 0.85, -0.2, 0, Math.PI * 2);
     ctx.fill();
+    // Tiny glossy catchlight glint on each compound eye!
+    if (s >= 2.2) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      const glintR = Math.max(0.35, eyeR * 0.34);
+      ctx.beginPath();
+      ctx.arc(headX + 0.28 * headRx, -0.57 * headRy, glintR, 0, Math.PI * 2);
+      ctx.arc(headX + 0.28 * headRx, 0.51 * headRy, glintR, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Phase Ant quantum core diamond on thorax
@@ -634,9 +761,9 @@ export function drawDetailedAnt(
   ctx.restore();
 }
 
-const ANT_SPRITE_SIZE = 72;
+const ANT_SPRITE_SIZE = 104;
 const ANT_SPRITE_HALF = ANT_SPRITE_SIZE * 0.5;
-const ANT_SPRITE_REF_ZOOM = 5.0;
+const ANT_SPRITE_REF_ZOOM = 6.2;
 const ANT_SPRITE_REF_S = ANT_SPRITE_REF_ZOOM * 0.62;
 const antSpriteCache = new Map<string, HTMLCanvasElement>();
 
@@ -723,6 +850,7 @@ export class WorldRenderer {
 
   // Pre-baked GPU-friendly dark atmospheric fractal backdrops per map (0 per-frame CPU cost on 100% cleared maps!)
   private darkBackdropCache = new Map<string, HTMLCanvasElement>();
+  private outerRockTileCache = new Map<string, HTMLCanvasElement>();
   private cosmicStars: HTMLCanvasElement;
   private vignetteTile: HTMLCanvasElement;
 
@@ -874,6 +1002,91 @@ export class WorldRenderer {
     return c;
   }
 
+  /** Builds a seamless 96x96 textured subterranean rock-block tile matching the map's strata palette (no flat void outside the map!) */
+  private getOuterRockTile(world: World): HTMLCanvasElement {
+    const key = world.level.id;
+    const cached = this.outerRockTileCache.get(key);
+    if (cached) return cached;
+
+    const size = 96;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(size, size);
+    const d = img.data;
+    const pal = world.level.palette;
+    const [bR, bG, bB] = pal.bgRgb;
+    const [sR, sG, sB] = pal.softRgb;
+    const [cR, cG, cB] = pal.clayRgb;
+    const [stR, stG, stB] = pal.stoneRgb;
+    const [oR, oG, oB] = pal.obsidianRgb;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        // Seamless periodic geological strata noise
+        const ax = (x / size) * Math.PI * 2;
+        const ay = (y / size) * Math.PI * 2;
+        const n1 = Math.sin(ax * 2 + Math.cos(ay * 2) * 1.4) + Math.cos(ay * 3 - Math.sin(ax * 2) * 1.2);
+        const n2 = Math.sin(ax * 4 - ay * 3) * 0.55 + Math.cos((ax + ay) * 3) * 0.45;
+        const hash = (((x * 374761393 + y * 668265263) ^ (x * y * 1274126177)) >>> 0) & 255;
+        const h = n1 * 0.5 + n2 * 0.5;
+
+        let rr = stR, gg = stG, bb = stB;
+        if (h > 0.72) {
+          rr = oR; gg = oG; bb = oB;
+        } else if (h > 0.12) {
+          rr = stR; gg = stG; bb = stB;
+        } else if (h > -0.45) {
+          rr = cR; gg = cG; bb = cB;
+        } else {
+          rr = sR; gg = sG; bb = sB;
+        }
+
+        // Subtle muted subterranean lighting + crisp 4x4 stratified pixel-rock grain so it blends seamlessly with the map!
+        const mortar = (x & 3) === 0 || (y & 3) === 0 ? -5 : ((x & 3) === 1 && (y & 3) === 1 ? 4 : 0);
+        const grain = ((hash & 15) - 7) + mortar;
+        const blend = 0.56;
+        const r = Math.max(4, Math.min(255, Math.round(bR * (1 - blend) + rr * blend + grain * 0.65)));
+        const gr = Math.max(4, Math.min(255, Math.round(bG * (1 - blend) + gg * blend + grain * 0.65)));
+        const bl = Math.max(6, Math.min(255, Math.round(bB * (1 - blend) + bb * blend + grain * 0.65)));
+
+        const p = (y * size + x) * 4;
+        d[p] = r;
+        d[p + 1] = gr;
+        d[p + 2] = bl;
+        d[p + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    this.outerRockTileCache.set(key, c);
+    return c;
+  }
+
+  /** Renders continuous camera-locked subterranean rock blocks around the map */
+  private drawOuterRockBackdrop(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    drawX: number,
+    drawY: number,
+    z: number,
+    world: World
+  ) {
+    const tile = this.getOuterRockTile(world);
+    const step = Math.max(24, tile.width * z);
+    const ox = ((drawX % step) + step) % step;
+    const oy = ((drawY % step) + step) % step;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let y = oy - step; y < viewH; y += step) {
+      for (let x = ox - step; x < viewW; x += step) {
+        ctx.drawImage(tile, Math.floor(x), Math.floor(y), Math.ceil(step) + 1, Math.ceil(step) + 1);
+      }
+    }
+    ctx.restore();
+  }
+
   private drawCosmicClearBackdrop(
     ctx: CanvasRenderingContext2D,
     viewW: number,
@@ -1009,8 +1222,6 @@ export class WorldRenderer {
     const bgPacked = ((255 << 24) | (bB << 16) | (bG << 8) | bR) >>> 0;
     const emptyPacked = ((255 << 24) | (eB << 16) | (eG << 8) | eR) >>> 0;
     const cleared = world.stats.mapCleared;
-    // When the map is 100% cleared, exterior pixels outside HiddenArt become transparent (alpha=0) so the animated cosmic fractal backdrop shines through!
-    const exteriorPacked = cleared ? 0 : bgPacked;
     const sugarExp = world.sugarExposed;
     const artDefExp = world.artifactExposed;
 
@@ -1021,14 +1232,39 @@ export class WorldRenderer {
         const cell = cells[idx] as CellType;
         glow32[idx] = 0;
 
-        // Exterior void or sealed art interior silhouettes NEVER display stray terrain crumbs or edges!
+        // Exterior cells outside the playable map boundary:
+        // - Before 100%: buried seamlessly in the exact same Fog of War (bgPacked) so map edges are 100% hidden!
+        //   When ants approach the border, revealed exterior cells render as ordinary stratified rock fading back into fog!
+        // - At 100% clear: transparent (0) so the cosmic starfield shines around the completed artwork!
         if (
           cell !== CellType.HiddenArt &&
           cell !== CellType.Sugar &&
           cell !== CellType.Artifact &&
           interior[idx] === 0
         ) {
-          data32[idx] = exteriorPacked;
+          if (cleared) {
+            data32[idx] = 0;
+          } else {
+            const extRev = revealed[idx];
+            if (extRev <= 1) {
+              data32[idx] = bgPacked;
+            } else {
+              const visExt = extRev / 255;
+              const nExt = noise[idx];
+              const shade = (nExt & 7) - 3;
+              const groove = ((y & 3) === 0 && (nExt & 3) !== 0) || (((x + (y >> 2) * 3) & 7) === 0 && (nExt & 1) === 0);
+              const speck = (nExt & 31) === 0 ? 18 : 0;
+              const gOff = groove ? -15 : speck;
+              const tr = stR + shade + gOff;
+              const tg = stG + shade + gOff;
+              const tb = stB + shade + gOff + (groove ? 3 : 0);
+              const ep = idx * 4;
+              data[ep] = Math.max(0, Math.min(255, Math.round(bR + (tr - bR) * visExt)));
+              data[ep + 1] = Math.max(0, Math.min(255, Math.round(bG + (tg - bG) * visExt)));
+              data[ep + 2] = Math.max(0, Math.min(255, Math.round(bB + (tb - bB) * visExt)));
+              data[ep + 3] = 255;
+            }
+          }
           continue;
         }
 
@@ -1161,6 +1397,18 @@ export class WorldRenderer {
               glow[p + 2] = agB;
               glow[p + 3] = 70;
             }
+          } else if (revByte >= 135) {
+            // Subtle silhouette shimmer bleeding through nearby rock so players sense hidden artwork right behind the wall!
+            const bleed = ((revByte - 135) / 120) * 0.24;
+            const shade = Math.round(((n & 7) - 3) * vis);
+            data[p] = Math.min(255, Math.round((bR + shade) * (1 - bleed) + agR * bleed));
+            data[p + 1] = Math.min(255, Math.round((bG + shade) * (1 - bleed) + agG * bleed));
+            data[p + 2] = Math.min(255, Math.round((bB + shade) * (1 - bleed) + agB * bleed));
+            data[p + 3] = 255;
+            glow[p] = agR;
+            glow[p + 1] = agG;
+            glow[p + 2] = agB;
+            glow[p + 3] = Math.round(52 * bleed * 4);
           } else {
             const shade = Math.round(((n & 7) - 3) * vis);
             data[p] = bR + shade;
@@ -1217,6 +1465,18 @@ export class WorldRenderer {
             glow[p + 1] = 226;
             glow[p + 2] = 115;
             glow[p + 3] = 255;
+          } else if (revByte >= 135) {
+            // Subtle silhouette shimmer bleeding through nearby rock so players sense hidden artwork right behind the wall!
+            const bleed = ((revByte - 135) / 120) * 0.24;
+            const shade = Math.round(((n & 7) - 3) * vis);
+            data[p] = Math.min(255, Math.round((bR + shade) * (1 - bleed) + agR * bleed));
+            data[p + 1] = Math.min(255, Math.round((bG + shade) * (1 - bleed) + agG * bleed));
+            data[p + 2] = Math.min(255, Math.round((bB + shade) * (1 - bleed) + agB * bleed));
+            data[p + 3] = 255;
+            glow[p] = agR;
+            glow[p + 1] = agG;
+            glow[p + 2] = agB;
+            glow[p + 3] = Math.round(52 * bleed * 4);
           } else {
             const shade = Math.round(((n & 7) - 3) * vis);
             data[p] = bR + shade;
@@ -1335,6 +1595,44 @@ export class WorldRenderer {
             data[p + 3] = 255;
             glow[p] = cr; glow[p + 1] = cg; glow[p + 2] = cb;
             glow[p + 3] = Math.round(225 * alpha);
+          } else {
+            data32[idx] = bgPacked;
+          }
+          continue;
+        }
+
+        if (cell === CellType.GoldenVein) {
+          if (vis > 0.14) {
+            const glint = 0.76 + 0.24 * Math.sin(time * 7.2 + x * 0.9 - y * 0.7);
+            const alpha = Math.min(1, (vis - 0.14) / 0.48);
+            const cr = Math.round(255 * glint);
+            const cg = Math.round(212 * glint);
+            const cb = Math.round(68 * glint);
+            data[p] = Math.round(bR + (cr - bR) * alpha);
+            data[p + 1] = Math.round(bG + (cg - bG) * alpha);
+            data[p + 2] = Math.round(bB + (cb - bB) * alpha);
+            data[p + 3] = 255;
+            glow[p] = 255; glow[p + 1] = 220; glow[p + 2] = 90;
+            glow[p + 3] = Math.round(235 * alpha);
+          } else {
+            data32[idx] = bgPacked;
+          }
+          continue;
+        }
+
+        if (cell === CellType.EchoCrystal) {
+          if (vis > 0.14) {
+            const wave = 0.5 + 0.5 * Math.sin(time * 5.8 + (x + y) * 0.5);
+            const alpha = Math.min(1, (vis - 0.14) / 0.48);
+            const cr = Math.round(74 + 112 * wave);
+            const cg = Math.round(248 - 70 * wave);
+            const cb = Math.round(235 + 20 * wave);
+            data[p] = Math.round(bR + (cr - bR) * alpha);
+            data[p + 1] = Math.round(bG + (cg - bG) * alpha);
+            data[p + 2] = Math.round(bB + (cb - bB) * alpha);
+            data[p + 3] = 255;
+            glow[p] = cr; glow[p + 1] = cg; glow[p + 2] = cb;
+            glow[p + 3] = Math.round(230 * alpha);
           } else {
             data32[idx] = bgPacked;
           }
@@ -1462,10 +1760,17 @@ export class WorldRenderer {
           }
 
           if (dmgRatio >= 0.45) {
+            // Crisp glowing fracture vein pattern when block is close to shattering!
+            const crackLine = (((x * 3 + y * 5) ^ (x - y * 2)) & 7) === 0;
+            if (crackLine && dmgRatio >= 0.58) {
+              r = Math.min(255, r + 42);
+              g = Math.min(255, g + 34);
+              b = Math.min(255, b + 16);
+            }
             glow[p] = r;
             glow[p + 1] = g;
             glow[p + 2] = b;
-            glow[p + 3] = Math.round(125 * dmgRatio);
+            glow[p + 3] = Math.round((crackLine ? 175 : 125) * dmgRatio);
           }
         }
 
@@ -1589,8 +1894,7 @@ export class WorldRenderer {
     this.tileHadGlow.fill(0);
     this.bloomDirty = false;
     this.bloomDirtyMaxX = -1;
-    this.offCtx.fillStyle = pal.bgHex;
-    this.offCtx.fillRect(0, 0, w, h);
+    this.offCtx.putImageData(this.imgData, 0, 0);
     this.glowCtx.clearRect(0, 0, w, h);
     this.bloomCtx.clearRect(0, 0, this.bloomW, this.bloomH);
     if (!this.mobile) this.bloomWideCtx.clearRect(0, 0, this.bloomWideW, this.bloomWideH);
@@ -1662,7 +1966,19 @@ export class WorldRenderer {
         } = false,
     skin: AntSkinId = 'classic',
     acidGlobules: AcidGlobule[] = [],
-    quantumRifts: QuantumRift[] = []
+    quantumRifts: QuantumRift[] = [],
+    extras?: {
+      floatingTexts?: FloatingText[];
+      sonarPulses?: SonarPulse[];
+      remainingRadar?: { x: number; y: number }[];
+      tapRipples?: TapRipple[];
+      trailStyle?: TrailStyleId;
+      seismicWaves?: SeismicWave[];
+      artResonanceWaves?: ArtResonanceWave[];
+      doctrineNestRgb?: [number, number, number];
+      artifactBurst?: { x: number; y: number; rgb: [number, number, number]; progress: number } | null;
+      clearCrumbleProgress?: number;
+    }
   ) {
     const workerEvo = typeof evos === 'boolean' ? evos : Boolean(evos.worker);
     const warriorEvo = typeof evos === 'boolean' ? false : Boolean(evos.warrior);
@@ -1679,7 +1995,6 @@ export class WorldRenderer {
 
     const w = world.width;
     const h = world.height;
-    const pal = world.level.palette;
     const mobile = this.mobile;
     const now = performance.now();
 
@@ -1700,7 +2015,8 @@ export class WorldRenderer {
     const elapsedSinceRebuild = now - this.lastRebuildMs;
     const elapsedSincePulse = now - this.lastPulseMs;
     const isGiantMap = w * h > 300_000;
-    const dirtyInterval = mobile ? 48 : isGiantMap ? 38 : 16;
+    // Desktop flushes visible dirty tiles IMMEDIATELY (0ms lag so tunnels never lag behind ants or pop suddenly!)
+    const dirtyInterval = mobile ? 36 : 0;
     const clearShimmerInterval = mobile ? 180 : isGiantMap ? 220 : 75;
     const forceBurstRebuild = dirty && sugarBurst !== null && sugarBurst.progress < 0.08;
 
@@ -1740,11 +2056,56 @@ export class WorldRenderer {
       if (this.bloomWideDirty) this.flushBloomWide(now, false);
     }
 
-    // Fill outer canvas with exact level palette OR moody dark animated fractal backdrop tailored to each map on 100% clear!
+    // Fill outer canvas with continuous textured subterranean rock blocks, crumbling outward into the cosmic starfield at 100% clear!
+    const crumbleP = extras?.clearCrumbleProgress ?? (world.stats.mapCleared ? 1 : 0);
     if (world.stats.mapCleared) {
       this.drawCosmicClearBackdrop(ctx, viewW, viewH, camera, time, world.level.id);
+      if (crumbleP < 0.995) {
+        const cx = drawX + w * 0.5 * z;
+        const cy = drawY + h * 0.5 * z;
+        const maxR = Math.hypot(Math.max(cx, viewW - cx), Math.max(cy, viewH - cy)) + 40;
+        const curR = Math.max(12, Math.pow(crumbleP, 0.85) * maxR);
+
+        // Draw still-intact outer rock blocks strictly OUTSIDE the expanding jagged fracture wave!
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, viewW, viewH);
+        const segs = 48;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const jag = 1 + 0.055 * Math.sin(a * 9 + 1.1) + 0.035 * Math.cos(a * 17 - 0.7);
+          const rx = cx + Math.cos(a) * curR * jag;
+          const ry = cy + Math.sin(a) * curR * jag;
+          if (i === 0) ctx.moveTo(rx, ry);
+          else ctx.lineTo(rx, ry);
+        }
+        ctx.closePath();
+        ctx.clip('evenodd');
+        this.drawOuterRockBackdrop(ctx, viewW, viewH, drawX, drawY, z, world);
+        ctx.restore();
+
+        // Luminous fracture shock-ring right along the crumbling rock edge!
+        const fade = Math.max(0, 1 - crumbleP);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 226, 132, ${0.82 * fade})`;
+        ctx.lineWidth = Math.max(2.5, 6 * fade);
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const jag = 1 + 0.055 * Math.sin(a * 9 + 1.1) + 0.035 * Math.cos(a * 17 - 0.7);
+          const rx = cx + Math.cos(a) * curR * jag;
+          const ry = cy + Math.sin(a) * curR * jag;
+          if (i === 0) ctx.moveTo(rx, ry);
+          else ctx.lineTo(rx, ry);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
     } else {
-      ctx.fillStyle = pal.bgHex;
+      // Exact Fog of War fill beyond map canvas so map boundaries are 100% indistinguishable until ants reach them!
+      const [bgR, bgG, bgB] = world.level.palette.bgRgb;
+      ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`;
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
@@ -1839,51 +2200,6 @@ export class WorldRenderer {
       }
     }
 
-    // Sculpted Top-Down Subterranean Ant Nest Sanctuary Crater!
-    const nestScreenX = drawX + world.nestX * camera.zoom;
-    const nestScreenY = drawY + world.nestY * camera.zoom;
-    const nestR = Math.max(10, camera.zoom * 4.2);
-    if (nestScreenX >= -nestR * 2.5 && nestScreenX <= viewW + nestR * 2.5 && nestScreenY >= -nestR * 2.5 && nestScreenY <= viewH + nestR * 2.5) {
-      const nestPulse = 0.72 + 0.28 * Math.sin(time * 2.3);
-      ctx.save();
-      // Warm bioluminescent emerald-gold sanctuary glow on excavated floor
-      const ng = ctx.createRadialGradient(nestScreenX, nestScreenY, nestR * 0.25, nestScreenX, nestScreenY, nestR * 1.9);
-      ng.addColorStop(0, `rgba(245, 208, 108, ${0.18 * nestPulse})`);
-      ng.addColorStop(0.5, `rgba(66, 232, 136, ${0.14 * nestPulse})`);
-      ng.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = ng;
-      ctx.beginPath();
-      ctx.arc(nestScreenX, nestScreenY, nestR * 1.9, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Carved top-down stone/chitin crater rim & dark descending shaft
-      ctx.fillStyle = 'rgba(10, 11, 18, 0.72)';
-      ctx.beginPath();
-      ctx.arc(nestScreenX, nestScreenY, nestR * 0.62, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = `rgba(218, 174, 92, ${0.52 * nestPulse})`;
-      ctx.lineWidth = Math.max(1.4, camera.zoom * 0.26);
-      ctx.beginPath();
-      ctx.arc(nestScreenX, nestScreenY, nestR * 0.88, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = `rgba(74, 234, 142, ${0.38 * nestPulse})`;
-      ctx.lineWidth = Math.max(1.1, camera.zoom * 0.18);
-      ctx.setLineDash([Math.max(3, nestR * 0.28), Math.max(2, nestR * 0.18)]);
-      ctx.beginPath();
-      ctx.arc(nestScreenX, nestScreenY, nestR * 1.18, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Tiny warm sanctuary core jewel
-      ctx.fillStyle = `rgba(255, 232, 148, ${0.7 * nestPulse})`;
-      ctx.beginPath();
-      ctx.arc(nestScreenX, nestScreenY, Math.max(2, nestR * 0.18), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
     // Subterranean Outposts (Carved Octagonal Sanctuary Wayshrines!)
     if (world.outposts.length > 0) {
       const drawOctagon = (cx: number, cy: number, r: number) => {
@@ -1908,10 +2224,27 @@ export class WorldRenderer {
         const pulse = 0.72 + 0.28 * Math.sin(time * 3.2 + o.id);
         ctx.save();
         if (o.captured) {
+          const role = o.role || 'barracks';
           const aCfg = o.assignedAnt ? ANT_TYPES[o.assignedAnt] : null;
-          const ringColor = aCfg ? aCfg.color : '#f5ca6b';
+          const ringColor =
+            role === 'synthesizer'
+              ? '#5ce8ff'
+              : role === 'accelerator'
+                ? '#7dffb2'
+                : aCfg
+                  ? aCfg.color
+                  : '#f5ca6b';
+          if (role === 'accelerator') {
+            ctx.strokeStyle = `rgba(110, 255, 178, ${0.22 + 0.12 * pulse})`;
+            ctx.lineWidth = Math.max(1.2, camera.zoom * 0.22);
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.arc(ox, oy, 34 * camera.zoom, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
           // Carved obsidian octagonal plinth + gilded brass trim
-          ctx.fillStyle = o.assignedAnt ? 'rgba(18, 26, 36, 0.84)' : 'rgba(38, 28, 16, 0.86)';
+          ctx.fillStyle = role !== 'barracks' || o.assignedAnt ? 'rgba(18, 26, 36, 0.84)' : 'rgba(38, 28, 16, 0.86)';
           drawOctagon(ox, oy, rad);
           ctx.fill();
           ctx.strokeStyle = '#d9a44c';
@@ -1922,12 +2255,19 @@ export class WorldRenderer {
           ctx.lineWidth = Math.max(1.4, camera.zoom * 0.28);
           drawOctagon(ox, oy, rad * (0.76 + 0.06 * pulse));
           ctx.stroke();
-          // Crisp gilded quota badge inside captured outpost
+          // Crisp gilded role badge inside captured outpost
           ctx.fillStyle = '#fff5d4';
           ctx.font = `800 ${Math.max(10, Math.min(16, Math.round(rad * 0.62)))}px Georgia, serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const badge = o.assignedAnt && OUTPOST_QUOTAS[o.assignedAnt] ? `×${OUTPOST_QUOTAS[o.assignedAnt]}` : '?';
+          const badge =
+            role === 'synthesizer'
+              ? '♦'
+              : role === 'accelerator'
+                ? '»'
+                : o.assignedAnt && OUTPOST_QUOTAS[o.assignedAnt]
+                  ? `×${OUTPOST_QUOTAS[o.assignedAnt]}`
+                  : '?';
           ctx.fillText(badge, ox, oy);
         } else {
           // Dormant ancient wayshrine glinting softly in revealed fog
@@ -1942,7 +2282,7 @@ export class WorldRenderer {
       }
     }
 
-    // Subterranean Parasites (Level 4+ — sleeping cocoon or writhing awake tunnel-refilling predator!)
+    // Subterranean Parasites (Detailed segmented subterranean tick / armored larva-centipede with mandibles & writhing legs!)
     if (world.parasites.length > 0) {
       for (let i = 0; i < world.parasites.length; i++) {
         const pr = world.parasites[i];
@@ -1951,63 +2291,146 @@ export class WorldRenderer {
         if (!pr.awake && rev < 40) continue;
         const px = drawX + pr.x * camera.zoom;
         const py = drawY + pr.y * camera.zoom;
-        if (px < -40 || px > viewW + 40 || py < -40 || py > viewH + 40) continue;
-        const rad = Math.max(5.5, camera.zoom * (pr.kind === 'tick' ? 3.2 : 2.7));
-        const pulse = 0.82 + 0.18 * Math.sin(time * (pr.awake ? 6.2 : 2.2) + pr.id);
+        if (px < -48 || px > viewW + 48 || py < -48 || py > viewH + 48) continue;
+        const rad = Math.max(6, camera.zoom * (pr.kind === 'tick' ? 3.2 : 2.8));
+        const pulse = 0.88 + 0.12 * Math.sin(time * (pr.awake ? 5.6 : 2.2) + pr.id);
         ctx.save();
+        ctx.translate(px, py);
         if (!pr.awake) {
-          // Sleeping sealed parasite pod
-          ctx.fillStyle = 'rgba(130, 38, 108, 0.55)';
-          ctx.beginPath();
-          ctx.arc(px, py, rad * 0.9, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(220, 92, 168, 0.7)';
-          ctx.lineWidth = 1.3;
-          ctx.stroke();
-        } else {
-          // Awake writhing subterranean parasite!
-          const isHit = pr.hitFlash > 0.1;
-          ctx.fillStyle = pr.poisonTimer > 0 ? 'rgba(128, 255, 82, 0.22)' : 'rgba(225, 42, 108, 0.22)';
-          ctx.beginPath();
-          ctx.arc(px, py, rad * 1.95 * pulse, 0, Math.PI * 2);
-          ctx.fill();
-
-          // 6 writhing tentacles
-          ctx.strokeStyle = isHit ? '#ffffff' : pr.kind === 'tick' ? '#ff4a8d' : '#d63e82';
-          ctx.lineWidth = Math.max(1.2, rad * 0.24);
-          for (let t = 0; t < 6; t++) {
-            const ang = (t / 6) * Math.PI * 2 + Math.sin(time * 4.5 + t + pr.id) * 0.35;
+          // Organic fibrous subterranean cocoon with mycelium roots & pulsing dormant larva silhouette!
+          ctx.strokeStyle = 'rgba(176, 82, 146, 0.45)';
+          ctx.lineWidth = Math.max(1, rad * 0.16);
+          for (let r = 0; r < 6; r++) {
+            const a = (r / 6) * Math.PI * 2 + pr.id;
             ctx.beginPath();
-            ctx.moveTo(px, py);
-            ctx.lineTo(px + Math.cos(ang) * rad * 1.55, py + Math.sin(ang) * rad * 1.55);
+            ctx.moveTo(Math.cos(a) * rad * 0.7, Math.sin(a) * rad * 0.7);
+            ctx.quadraticCurveTo(
+              Math.cos(a + 0.3) * rad * 1.1,
+              Math.sin(a + 0.3) * rad * 1.1,
+              Math.cos(a) * rad * 1.45,
+              Math.sin(a) * rad * 1.45
+            );
             ctx.stroke();
           }
-
-          // Pulsing core body
-          ctx.fillStyle = isHit ? '#ffd6e6' : pr.kind === 'tick' ? '#5e1038' : '#4a122e';
+          const cocGrad = ctx.createRadialGradient(-rad * 0.25, -rad * 0.25, rad * 0.1, 0, 0, rad * 1.1);
+          cocGrad.addColorStop(0, 'rgba(178, 86, 152, 0.82)');
+          cocGrad.addColorStop(0.6, 'rgba(84, 24, 68, 0.86)');
+          cocGrad.addColorStop(1, 'rgba(32, 10, 28, 0.92)');
+          ctx.fillStyle = cocGrad;
           ctx.beginPath();
-          ctx.arc(px, py, rad * pulse, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, rad * 1.05 * pulse, rad * 0.82 * pulse, (pr.id % 5) * 0.4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = pr.poisonTimer > 0 ? '#a6ff4d' : '#ff6b9d';
-          ctx.lineWidth = Math.max(1.2, rad * 0.2);
+          ctx.strokeStyle = 'rgba(232, 128, 192, 0.65)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(24, 6, 20, 0.65)';
+          ctx.lineWidth = Math.max(1.5, rad * 0.26);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.42, 0.3, Math.PI * 1.35);
+          ctx.stroke();
+        } else {
+          // Awake armored subterranean tick/centipede parasite!
+          const isHit = pr.hitFlash > 0.1;
+          const poisoned = pr.poisonTimer > 0;
+          const heading = Math.sin(time * 1.4 + pr.id * 2.1) * 0.55 + (pr.id % 6) * 1.05;
+          ctx.rotate(heading);
+
+          ctx.fillStyle = poisoned ? 'rgba(116, 255, 76, 0.2)' : 'rgba(210, 32, 88, 0.2)';
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 1.75 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 8 jointed scuttling chitinous legs
+          ctx.strokeStyle = isHit ? '#ffffff' : poisoned ? '#9cff52' : '#d6457a';
+          ctx.lineWidth = Math.max(1.1, rad * 0.18);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          for (let leg = 0; leg < 4; leg++) {
+            const lx = (leg - 1.5) * rad * 0.46;
+            const sw = Math.sin(time * 9 + leg * 1.6 + pr.id) * rad * 0.22;
+            const reach = rad * (leg === 0 || leg === 3 ? 1.15 : 1.38);
+            ctx.moveTo(lx, -rad * 0.35);
+            ctx.lineTo(lx + sw * 0.5, -reach * 0.72);
+            ctx.lineTo(lx - rad * 0.25 + sw, -reach);
+            ctx.moveTo(lx, rad * 0.35);
+            ctx.lineTo(lx - sw * 0.5, reach * 0.72);
+            ctx.lineTo(lx - rad * 0.25 - sw, reach);
+          }
           ctx.stroke();
 
-          // Glowing predatory eyes
-          ctx.fillStyle = '#ffe866';
+          // 3–4 writhing armored chitinous body segments
+          const segs = pr.kind === 'tick' ? 3 : 4;
+          for (let sIdx = segs - 1; sIdx >= 0; sIdx--) {
+            const t = sIdx / Math.max(1, segs - 1);
+            const sx = (0.55 - t * 1.45) * rad;
+            const sy = Math.sin(time * 6.5 - sIdx * 1.1 + pr.id) * rad * (sIdx === 0 ? 0.05 : 0.14);
+            const sRx = rad * (sIdx === 0 ? 0.52 : sIdx === 1 ? 0.68 : 0.56 - t * 0.12);
+            const sRy = rad * (pr.kind === 'tick' && sIdx === 1 ? 0.78 : sIdx === 0 ? 0.48 : 0.62 - t * 0.12);
+            const sg = ctx.createRadialGradient(sx + sRx * 0.2, sy - sRy * 0.28, sRy * 0.1, sx, sy, sRx * 1.1);
+            if (isHit) {
+              sg.addColorStop(0, '#ffffff');
+              sg.addColorStop(1, '#ff9ec4');
+            } else if (poisoned) {
+              sg.addColorStop(0, '#98e650');
+              sg.addColorStop(0.55, '#3b5c1e');
+              sg.addColorStop(1, '#18240c');
+            } else if (pr.kind === 'tick') {
+              sg.addColorStop(0, '#a82864');
+              sg.addColorStop(0.55, '#4c0f30');
+              sg.addColorStop(1, '#1d0512');
+            } else {
+              sg.addColorStop(0, '#9c2d58');
+              sg.addColorStop(0.55, '#421026');
+              sg.addColorStop(1, '#18050e');
+            }
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, sRx, sRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = poisoned ? 'rgba(166, 255, 77, 0.7)' : 'rgba(255, 112, 162, 0.55)';
+            ctx.lineWidth = Math.max(0.85, rad * 0.1);
+            ctx.stroke();
+
+            if (sIdx > 0) {
+              ctx.fillStyle = poisoned ? '#c4ff6b' : '#ff4d8d';
+              ctx.beginPath();
+              ctx.arc(sx, sy - sRy * 0.2, Math.max(1.2, rad * 0.14 * pulse), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // Curved predatory pincer mandibles
+          const snap = 0.22 + 0.18 * Math.abs(Math.sin(time * 7 + pr.id));
+          ctx.strokeStyle = '#ffdf9e';
+          ctx.lineWidth = Math.max(1.3, rad * 0.2);
           ctx.beginPath();
-          ctx.arc(px - rad * 0.32, py - rad * 0.18, Math.max(1.2, rad * 0.2), 0, Math.PI * 2);
-          ctx.arc(px + rad * 0.32, py - rad * 0.18, Math.max(1.2, rad * 0.2), 0, Math.PI * 2);
+          ctx.moveTo(rad * 0.92, -rad * 0.26);
+          ctx.quadraticCurveTo(rad * 1.48, -rad * (0.45 + snap * 0.5), rad * 1.58, -rad * 0.08);
+          ctx.moveTo(rad * 0.92, rad * 0.26);
+          ctx.quadraticCurveTo(rad * 1.48, rad * (0.45 + snap * 0.5), rad * 1.58, rad * 0.08);
+          ctx.stroke();
+
+          // Cluster of 4 glowing predatory eyes
+          ctx.fillStyle = '#ffe866';
+          const eyeR = Math.max(1.0, rad * 0.14);
+          ctx.beginPath();
+          ctx.arc(rad * 0.72, -rad * 0.24, eyeR, 0, Math.PI * 2);
+          ctx.arc(rad * 0.72, rad * 0.24, eyeR, 0, Math.PI * 2);
+          ctx.arc(rad * 0.5, -rad * 0.34, eyeR * 0.7, 0, Math.PI * 2);
+          ctx.arc(rad * 0.5, rad * 0.34, eyeR * 0.7, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp HP bar above damaged parasite!
+          ctx.rotate(-heading);
           if (pr.hp < pr.maxHp) {
-            const bw = Math.max(20, rad * 3.0);
+            const bw = Math.max(22, rad * 3.1);
             const bh = Math.max(3, Math.min(5, rad * 0.32));
-            const bx = px - bw * 0.5;
-            const by = py - rad * 1.75 - bh;
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+            const bx = -bw * 0.5;
+            const by = -rad * 1.8 - bh;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
             ctx.fillRect(bx, by, bw, bh);
-            ctx.fillStyle = pr.poisonTimer > 0 ? '#9eff45' : '#ff4d7d';
+            ctx.fillStyle = poisoned ? '#9eff45' : '#ff4d7d';
             ctx.fillRect(bx, by, bw * Math.max(0, pr.hp / pr.maxHp), bh);
           }
         }
@@ -2205,6 +2628,52 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.arc(sx, sy, pulseR, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Cinematic Secret Artifact Discovery Celebration (smooth glowing rings, rays & floating sparkles!)
+    const artBurst = extras?.artifactBurst;
+    if (artBurst && artBurst.progress >= 0 && artBurst.progress < 1) {
+      const p = artBurst.progress;
+      const ax = drawX + (artBurst.x + 0.5) * camera.zoom;
+      const ay = drawY + (artBurst.y + 0.5) * camera.zoom;
+      const [ar, ag, ab] = artBurst.rgb;
+      const fade = Math.pow(1 - p, 1.15);
+      ctx.save();
+      ctx.translate(ax, ay);
+      const beamLen = Math.max(64, camera.zoom * (10 + p * 18));
+      const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, beamLen);
+      rg.addColorStop(0, `rgba(255, 252, 232, ${0.85 * fade})`);
+      rg.addColorStop(0.4, `rgba(${ar}, ${ag}, ${ab}, ${0.42 * fade})`);
+      rg.addColorStop(1, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, beamLen, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 8 slowly rotating discovery rays
+      ctx.rotate(time * 0.9);
+      ctx.fillStyle = `rgba(255, 244, 198, ${0.42 * fade})`;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, beamLen * 0.92, a - 0.08, a + 0.08);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 3 expanding concentric relic rings
+      for (let rIdx = 0; rIdx < 3; rIdx++) {
+        const rp = Math.max(0, Math.min(1, (p - rIdx * 0.12) / 0.72));
+        if (rp <= 0 || rp >= 1) continue;
+        const rad = Math.max(10, camera.zoom * (2 + rp * (14 + rIdx * 6)));
+        ctx.strokeStyle = rIdx === 0 ? `rgba(255, 250, 214, ${(1 - rp) * 0.9})` : `rgba(${ar}, ${ag}, ${ab}, ${(1 - rp) * 0.75})`;
+        ctx.lineWidth = Math.max(1.5, (1 - rp) * 3.6);
+        ctx.beginPath();
+        ctx.arc(ax, ay, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Lingering golden trajectory ribbon left by Ищейка (clearly shows direction toward Sugar!)
@@ -2419,7 +2888,13 @@ export class WorldRenderer {
       const alpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
       const rad = Math.max(1.4, pt.size * z * 0.4);
       ctx.fillStyle = `rgba(${pt.r},${pt.g},${pt.b},${alpha.toFixed(2)})`;
-      if (useFastParticles) {
+      if (pt.shard) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(pt.rot || 0);
+        ctx.fillRect(-rad * 1.15, -rad * 0.6, rad * 2.3, rad * 1.2);
+        ctx.restore();
+      } else if (useFastParticles) {
         const d = rad * 2;
         ctx.fillRect(sx - rad, sy - rad, d, d);
       } else {
@@ -2430,6 +2905,48 @@ export class WorldRenderer {
     }
 
     ctx.globalCompositeOperation = 'source-over';
+
+    // Delicate, subtle pixel-aligned shimmer wake for Shop Trail Styles (crisp 2-3px pixel motes, zero bulky icons or crosses!)
+    const activeTrailStyle = extras?.trailStyle || 'classic';
+    if (activeTrailStyle !== 'classic' && ants.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const pxSize = Math.max(1.6, Math.min(3.4, z * 0.42));
+      for (let i = 0; i < ants.length; i++) {
+        const ant = ants[i];
+        if (ant.type === 'worker' && ant.ridingAntId !== undefined) continue;
+        const sx = drawX + ant.x * z;
+        const sy = drawY + ant.y * z;
+        if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+        const cosA = Math.cos(ant.angle);
+        const sinA = Math.sin(ant.angle);
+        const perpX = -sinA;
+        const perpY = cosA;
+        for (let tIdx = 1; tIdx <= 3; tIdx++) {
+          const dist = Math.max(3, z * (1.2 + tIdx * 0.95));
+          const sway = Math.sin(time * 5.2 + ant.id * 1.9 - tIdx * 1.4) * Math.max(0.8, z * 0.35);
+          const mx = Math.round(sx - cosA * dist + perpX * sway);
+          const my = Math.round(sy - sinA * dist + perpY * sway);
+          const fade = (1 - tIdx / 4.2) * (0.45 + 0.35 * Math.sin(time * 6.5 + ant.id + tIdx * 2.1));
+          const sz = Math.max(1.2, pxSize * (1.15 - tIdx * 0.22));
+          if (activeTrailStyle === 'stardust') {
+            ctx.fillStyle = tIdx === 1
+              ? `rgba(218, 248, 255, ${fade.toFixed(2)})`
+              : tIdx === 2
+                ? `rgba(176, 162, 255, ${(fade * 0.9).toFixed(2)})`
+                : `rgba(255, 236, 170, ${(fade * 0.75).toFixed(2)})`;
+          } else {
+            ctx.fillStyle = tIdx === 1
+              ? `rgba(255, 224, 132, ${fade.toFixed(2)})`
+              : tIdx === 2
+                ? `rgba(255, 138, 52, ${(fade * 0.9).toFixed(2)})`
+                : `rgba(220, 74, 38, ${(fade * 0.7).toFixed(2)})`;
+          }
+          ctx.fillRect(mx - sz * 0.5, my - sz * 0.5, sz, sz);
+        }
+      }
+      ctx.restore();
+    }
 
     // Draw ants: Pre-rendered GPU Sprite Atlas at medium/far zoom (< 4.8x -> 15-30x faster for 700 ants!),
     // full live animated vector drawDetailedAnt() at close-up zoom (>= 4.8x)!
@@ -2586,6 +3103,260 @@ export class WorldRenderer {
       );
       ctx.closePath();
       ctx.fill();
+    }
+
+    // Endless Rift corner mini-Easter-egg glints (subtle shimmer when revealed nearby!)
+    if (world.riftEasterEggs.length > 0) {
+      for (let i = 0; i < world.riftEasterEggs.length; i++) {
+        const egg = world.riftEasterEggs[i];
+        const eIdx = Math.min(w * h - 1, Math.max(0, Math.round(egg.y) * w + Math.round(egg.x)));
+        const rev = world.revealedMask[eIdx] || 0;
+        if (!egg.found && rev < 60) continue;
+        const ex = drawX + egg.x * z;
+        const ey = drawY + egg.y * z;
+        if (ex < -32 || ex > viewW + 32 || ey < -32 || ey > viewH + 32) continue;
+        const ep = 0.6 + 0.4 * Math.sin(time * 4.5 + i * 1.7);
+        ctx.save();
+        ctx.strokeStyle = egg.found ? `rgba(255, 224, 118, ${0.35 * ep})` : `rgba(255, 214, 112, ${0.72 * ep})`;
+        ctx.lineWidth = Math.max(1.2, z * 0.22);
+        ctx.beginPath();
+        ctx.arc(ex, ey, Math.max(7, z * (egg.found ? 4.8 : 4.2 + 0.6 * ep)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Twin Sideways Seismic Hammer Shockwaves (4–5px glowing amber beams shooting LEFT & RIGHT of Warrior!)
+    const seismicWaves = extras?.seismicWaves;
+    if (seismicWaves && seismicWaves.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < seismicWaves.length; i++) {
+        const sw = seismicWaves[i];
+        const prog = Math.max(0, Math.min(1, 1 - sw.life / sw.maxLife));
+        const alpha = Math.pow(1 - prog, 1.15);
+        const cx = drawX + sw.x * z;
+        const cy = drawY + sw.y * z;
+        const perp = sw.angle + Math.PI * 0.5;
+        const curReach = sw.reach * (0.28 + 0.85 * Math.sqrt(prog)) * z;
+        const beamW = Math.max(2.6, (2.2 - prog * 1.1) * z * 0.68);
+        for (const side of [-1, 1]) {
+          const ang = perp + (side < 0 ? Math.PI : 0);
+          const tx = cx + Math.cos(ang) * curReach;
+          const ty = cy + Math.sin(ang) * curReach;
+          // Outer blazing amber shockwave ribbon
+          ctx.strokeStyle = `rgba(255, 168, 48, ${0.88 * alpha})`;
+          ctx.lineWidth = beamW * 1.55;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * z * 0.6, cy + Math.sin(ang) * z * 0.6);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          // Hot white-gold inner seismic lance
+          ctx.strokeStyle = `rgba(255, 248, 206, ${0.95 * alpha})`;
+          ctx.lineWidth = Math.max(1.4, beamW * 0.62);
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * z * 0.5, cy + Math.sin(ang) * z * 0.5);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          // Curved shockwave crest arc at the leading tip!
+          ctx.strokeStyle = `rgba(255, 214, 102, ${0.9 * alpha})`;
+          ctx.lineWidth = Math.max(1.6, z * 0.34);
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.max(4, curReach), ang - 0.34, ang + 0.34);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Interactive "Tap the Glass" empty-tunnel ripples!
+    const tapRipples = extras?.tapRipples;
+    if (tapRipples && tapRipples.length > 0) {
+      ctx.save();
+      for (let i = 0; i < tapRipples.length; i++) {
+        const tr = tapRipples[i];
+        const k = 1 - tr.life / tr.maxLife;
+        const rx = drawX + tr.x * z;
+        const ry = drawY + tr.y * z;
+        ctx.strokeStyle = tr.color;
+        ctx.globalAlpha = Math.max(0, 1 - k) * 0.72;
+        ctx.lineWidth = Math.max(1.4, z * 0.24);
+        ctx.beginPath();
+        ctx.arc(rx, ry, Math.max(4, (2 + k * 14) * z), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Living subterranean ambient motes (calm bioluminescent spores drifting in open tunnels, 0 allocations!)
+    if (!mobile && !world.stats.mapCleared && z >= 1.2) {
+      const moteCount = 24;
+      for (let i = 0; i < moteCount; i++) {
+        const seed = i * 97 + 13;
+        const wx = ((seed * 37.3 + Math.sin(time * 0.35 + i * 1.7) * 9) % w + w) % w;
+        const wy = ((seed * 53.7 + Math.cos(time * 0.28 + i * 2.1) * 9) % h + h) % h;
+        const gx = wx | 0;
+        const gy = wy | 0;
+        const cidx = gy * w + gx;
+        if (world.cells[cidx] !== CellType.Empty || world.interiorMask[cidx] !== 1) continue;
+        const sx = drawX + wx * z;
+        const sy = drawY + wy * z;
+        if (sx < -12 || sx > viewW + 12 || sy < -12 || sy > viewH + 12) continue;
+        const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(time * 1.9 + i * 2.4));
+        ctx.fillStyle =
+          i % 3 === 0
+            ? `rgba(255, 224, 128, ${tw * 0.45})`
+            : i % 3 === 1
+              ? `rgba(110, 245, 210, ${tw * 0.42})`
+              : `rgba(170, 220, 255, ${tw * 0.38})`;
+        const mr = Math.max(1.2, Math.min(3.2, z * 0.32));
+        ctx.beginPath();
+        ctx.arc(sx, sy, mr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Echo Crystal sonar pulses & highlighted target crystal pings!
+    // Artwork Line Resonance Waves: luminous shimmer sweeping across newly revealed HiddenArt relief pixels!
+    const artWaves = extras?.artResonanceWaves;
+    if (artWaves && artWaves.length > 0 && !world.stats.mapCleared) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const cells = world.cells;
+      const artExp = world.artExposed;
+      for (let wi = 0; wi < artWaves.length; wi++) {
+        const aw = artWaves[wi];
+        const prog = 1 - aw.life / aw.maxLife;
+        const curR = 2 + prog * aw.maxRadius;
+        const band = 3.2;
+        const fade = Math.sin(prog * Math.PI);
+        if (fade <= 0.03) continue;
+        const [rr, gg, bb] = aw.rgb;
+
+        // Soft glowing contour pulse over exposed HiddenArt cells inside the wave band
+        const minX = Math.max(0, Math.floor(aw.x - curR - band));
+        const maxX = Math.min(w - 1, Math.ceil(aw.x + curR + band));
+        const minY = Math.max(0, Math.floor(aw.y - curR - band));
+        const maxY = Math.min(h - 1, Math.ceil(aw.y + curR + band));
+        const innerSq = Math.max(0, curR - band) * Math.max(0, curR - band);
+        const outerSq = (curR + band) * (curR + band);
+        const step = z < 3 ? 2 : 1;
+        const pxW = Math.max(1.5, z * step * 1.15);
+
+        ctx.fillStyle = `rgba(${Math.min(255, rr + 55)}, ${Math.min(255, gg + 55)}, ${Math.min(255, bb + 45)}, ${(0.62 * fade).toFixed(2)})`;
+        for (let py = minY; py <= maxY; py += step) {
+          const dy = py - aw.y;
+          const dySq = dy * dy;
+          const row = py * w;
+          for (let px = minX; px <= maxX; px += step) {
+            const dx = px - aw.x;
+            const dSq = dx * dx + dySq;
+            if (dSq < innerSq || dSq > outerSq) continue;
+            const idx = row + px;
+            if (cells[idx] === CellType.HiddenArt && artExp[idx] === 1) {
+              const sx = drawX + px * z;
+              const sy = drawY + py * z;
+              if (sx >= -12 && sx <= viewW + 12 && sy >= -12 && sy <= viewH + 12) {
+                ctx.fillRect(sx, sy, pxW, pxW);
+              }
+            }
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    const sonarPulses = extras?.sonarPulses;
+    if (sonarPulses && sonarPulses.length > 0) {
+      for (let i = 0; i < sonarPulses.length; i++) {
+        const sp = sonarPulses[i];
+        const prog = 1 - sp.life / sp.maxLife;
+        const sx = drawX + sp.x * z;
+        const sy = drawY + sp.y * z;
+        const rad = Math.max(6, prog * sp.maxRadius * z);
+        const alpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = sp.color;
+        ctx.globalAlpha = alpha * 0.8;
+        ctx.lineWidth = Math.max(1.5, z * 0.32);
+        ctx.beginPath();
+        ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (sp.highlightX !== undefined && sp.highlightY !== undefined) {
+          const hx = drawX + (sp.highlightX + 0.5) * z;
+          const hy = drawY + (sp.highlightY + 0.5) * z;
+          const hPulse = 0.5 + 0.5 * Math.sin(time * 9);
+          ctx.globalAlpha = Math.min(1, alpha * 1.5);
+          ctx.strokeStyle = '#7cf7ff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(hx, hy, Math.max(7, z * (2.2 + 0.8 * hPulse)), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 95%+ Remaining Block Radar: gentle pulsing beacons on last un-dug clusters & edge arrows if offscreen!
+    const radar = extras?.remainingRadar;
+    if (radar && radar.length > 0 && !world.stats.mapCleared) {
+      const pulse = 0.55 + 0.45 * Math.sin(time * 5.2);
+      const pad = 26;
+      for (let i = 0; i < radar.length; i++) {
+        const pt = radar[i];
+        const sx = drawX + (pt.x + 0.5) * z;
+        const sy = drawY + (pt.y + 0.5) * z;
+        const onScreen = sx >= 14 && sx <= viewW - 14 && sy >= 54 && sy <= viewH - 64;
+        if (onScreen) {
+          ctx.strokeStyle = `rgba(255, 224, 102, ${0.85 * pulse})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(7, z * (1.8 + 0.7 * pulse)), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255, 240, 160, ${0.9 * pulse})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const ang = Math.atan2(sy - viewH * 0.5, sx - viewW * 0.5);
+          const ex = Math.max(pad, Math.min(viewW - pad, sx));
+          const ey = Math.max(66, Math.min(viewH - 76, sy));
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.rotate(ang);
+          ctx.fillStyle = `rgba(255, 224, 102, ${0.82 * pulse})`;
+          ctx.beginPath();
+          ctx.moveTo(8, 0);
+          ctx.lineTo(-5, -5);
+          ctx.lineTo(-2, 0);
+          ctx.lineTo(-5, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Floating world micro-texts (+3 ♦, ⚡ ×1.6, 🥚 +3, ✦ ЖИЛА!) instead of noisy top-banner toast spam!
+    const floatTexts = extras?.floatingTexts;
+    if (floatTexts && floatTexts.length > 0) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < floatTexts.length; i++) {
+        const ft = floatTexts[i];
+        const sx = drawX + ft.x * z;
+        const sy = drawY + ft.y * z;
+        if (sx < -60 || sx > viewW + 60 || sy < -30 || sy > viewH + 30) continue;
+        const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.6);
+        const fontSize = Math.round((12 + Math.min(5, z * 0.55)) * (ft.scale || 1));
+        ctx.font = `700 ${fontSize}px system-ui, -apple-system, Segoe UI, sans-serif`;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(8, 10, 16, 0.82)';
+        ctx.fillText(ft.text, sx + 1, sy + 1.5);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, sx, sy);
+      }
+      ctx.globalAlpha = 1;
     }
 
     ctx.restore();

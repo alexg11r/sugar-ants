@@ -24,5 +24,5 @@ export const isDemoVersion: boolean =
 
 export const DEMO_MAX_LEVELS = 4;
 
-export const TELEGRAM_URL = 'https://t.me/graxstudio';
-export const BOOSTY_URL = 'https://boosty.to/graxstudio';
+export const TELEGRAM_URL = hideExternalLinks ? '' : 'https://t.me/graxstudio';
+export const BOOSTY_URL = hideExternalLinks ? '' : 'https://boosty.to/graxstudio';

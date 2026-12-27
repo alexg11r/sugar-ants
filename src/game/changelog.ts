@@ -7,10 +7,36 @@ export interface ChangelogEntry {
   highlightsEn: string[];
 }
 
-export const GAME_VERSION = 'v1.6.0';
+export const GAME_VERSION = 'v1.7.0';
 
 /** Newest versions & most impactful changes always at the top! */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v1.7.0',
+    date: '27.12.2026',
+    titleRu: 'Кованый UI, Доктрины, Испытания, Заброшенный Разлом и HD-таймлапс',
+    titleEn: 'Forged Sanctuary UI, Doctrines, Challenges, Abyssal Rift & HD Timelapse',
+    highlightsRu: [
+      'Полное обновление интерфейса и графики: авторские пиксель-арт иконки во всех меню и HUD, чистый нижний док муравьёв без лишних рамок, единый «Кодекс колонии», переработанная Лавка со сравнением скинов (Текущий vs Примерка) и наглядные схемы эффектов на Алтаре Благословений.',
+      'Живой пиксель-арт мир: детализированная анатомия муравьёв (HD-кэш 104×104), перерисованные сегментированные паразиты, послойно развивающийся пиксельный фон Главного меню по мере прохождения карт, бесшовный туман войны за границами карты (с обрушением породы в космос на 100%) и убран лишний маркер в центре старта.',
+      'Доктрины колонии с пиксельными картами Таро (открываются после 3 пройденных карт, выбираются перед каждым забегом и просматриваются по наведению в HUD): «Рой Матриарха», «Осадный молот» и «Едкий синтез» — мощные усиления с ощутимыми ограничениями под свой стиль игры.',
+      'Новые режимы: «Испытания колонии» (6 особых правил с наградой +1 🍬) и переработанный бесконечный «Заброшенный Разлом» (8 резных монументов, 4 рамы, тайные мини-реликвии +2 ♦ и бесконечные этажи с рекордом).',
+      'Новые удобства и тактильность: 1 бесплатный сброс Древа навыков (Респек) на карту, HD-таймлапс раскопок с экспортом видео (WebM), быстрый обзор карты (Space), радар остатков после 95%, быстрый просмотр билда в HUD, живой индикатор прочности породы под курсором и «История колонии» в итогах 100%.',
+      '2 новых режима Авто-призыва («Дочистка краёв» и «Точка клика»), 3 роли Подземных форпостов (Казарма / Синтезатор / Ускоритель), усиленный боковой «Сейсмический молот» Воина (4–5 пикс. в стороны), световой резонанс открываемых линий рисунка и более спокойная медитативная скорость роя.',
+      'Звук и события: мягкий органичный хруст копания с оттенками по породам строго при приближении камеры (без надоедливого стука при большом рое), подлёт камеры при находке Артефакта, понятный выбор после Сахара («Остаться до 100% за +1 ✨») и кнопка «Итоги и далее →» после режима «Любоваться».',
+      'Исправления багов: устранена задержка прорисовки тоннелей, исправлено сохранение Золотых жил и Эхо-кристаллов при автосохранении, изолирован прогресс Разлома от Классики, исправлено сохранение новых режимов Авто-призыва, тултипы статов и замок поздних общих навыков.'
+    ],
+    highlightsEn: [
+      'Complete UI & iconography overhaul: handcrafted pixel-art icons across all menus and HUD, clean floating bottom ant dock, unified Colony Codex, revamped Colony Shop with live side-by-side skin comparison, and visual effect formulas on the Altar of Blessings.',
+      'Living pixel-art world: upgraded HD 104×104 ant anatomy, redesigned segmented parasites, evolving layered pixel-art Main Menu cavern as you clear maps, seamless Fog of War hiding map borders (crumbling into cosmos at 100%), and a clean clutter-free starting clearing.',
+      'Colony Doctrines with pixel-art Tarot cards (unlock after 3 maps, selectable before every run, inspectable on hover in HUD): Matriarch Brood, Siege Hammer & Caustic Synthesis — high-impact playstyles with real trade-offs.',
+      'New game modes: Colony Challenges (6 rule-bending runs awarding +1 🍬) and rebuilt Endless Abyssal Rift (8 sculptural monuments, 4 frames, hidden corner mini-relics +2 ♦ & infinite depth floors).',
+      'Quality of life & tactile feel: 1× Skill Tree Respec per map, HD Excavation Timelapse with WebM video export, Quick Map Overview (Space), 95%+ remaining block radar, quick HUD build tooltips, live hovered rock HP inspector, and Colony Chronicle highlights on 100% clear.',
+      '2 new Auto-Summon strategies (Edge Cleanup & Last Click), 3 Subterranean Outpost roles (Barracks / Synthesizer / Accelerator), widened sideways Warrior Seismic Hammer (4–5px), luminous artwork line resonance waves, and calmer meditative swarm pacing.',
+      'Audio & discovery polish: soft organic material-aware digging crunch heard strictly when zoomed in close (zero repetitive knocking with big swarms), cinematic camera glide on Artifact finds, clear post-Sugar 100% Blessing callout, and floating "Summary & Next →" button after "Admire".',
+      'Bug fixes: eliminated tunnel redraw lag, fixed Golden Vein & Echo Crystal mid-map save preservation, isolated Rift runs from Classic progress, fixed Auto-Summon mode persistence, accurate build tooltips, and locked side-panel skill badges.'
+    ]
+  },
   {
     version: 'v1.6.0',
     date: '01.12.2026',

@@ -13,12 +13,17 @@ import {
   applyDisplaySettings,
   exitGameApp,
   getCurrentDisplayMode,
+  isAndroidApp,
   isDesktopApp,
   subscribeDisplayChanges
 } from '../core/display';
 import { downloadArtworkPng, renderArtworkToCanvas } from '../core/gallery';
+import { createTimelapsePlayer, hasSavedTimelapse, loadSavedTimelapse, SavedTimelapse, TimelapseController } from '../core/timelapse';
 import { BOOSTY_QR_SVG, TELEGRAM_QR_SVG } from '../core/qrAssets';
 import { drawDetailedAnt } from '../core/renderer';
+import { createDoctrineArtCanvas } from './doctrineArt';
+import { hydratePixelIcons, PixelIconId, renderPixelIcon } from './pixelIcons';
+import { installSanctuaryTextures } from './sanctuaryTextures';
 import {
   createMapBiomeStripCanvas,
   ModalSceneBanner,
@@ -40,21 +45,28 @@ import {
   AntSkinId,
   ArtifactDef,
   AutoSummonMode,
+  CellType,
+  ChallengeDef,
   DisplayMode,
+  DoctrineId,
   Language,
   LevelDefinition,
   OutpostAntChoice,
+  OutpostRole,
   PLAYER_COLORS,
   PlayableAntId,
   ResolutionId,
   SkillIcon,
   SkillNodeDef,
-  SubterraneanOutpost
+  SubterraneanOutpost,
+  TrailStyleId
 } from '../core/types';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { SECRET_ARTIFACTS, renderArtifactSvg } from '../game/artifacts';
 import { BLESSINGS } from '../game/blessings';
+import { CHALLENGES } from '../game/challenges';
 import { CHANGELOG, GAME_VERSION } from '../game/changelog';
+import { BALANCED_DOCTRINE, DOCTRINES, getDoctrineDef } from '../game/doctrines';
 import { GameEngine } from '../game/engine';
 import { MenuBackground } from '../game/menuBg';
 import { MUTATIONS, pickMutationChoices, renderMutationSvg } from '../game/mutations';
@@ -321,11 +333,13 @@ export class HudController {
   private menuLangCodeEl = document.getElementById('menu-lang-code')!;
   private menuPlayLabelEl = document.getElementById('menu-play-label')!;
   private menuContinueSubEl = document.getElementById('menu-continue-sub')!;
-  private menuArtCountEl = document.getElementById('menu-art-count')!;
-  private menuAchCountEl = document.getElementById('menu-ach-count')!;
+  private menuArtCountEl: HTMLElement | null = document.getElementById('menu-art-count');
+  private menuAchCountEl: HTMLElement | null = document.getElementById('menu-ach-count');
   private menuProgressCountEl = document.getElementById('menu-progress-count')!;
-  private menuGalleryCountEl = document.getElementById('menu-gallery-count')!;
-  private menuMutCountEl = document.getElementById('menu-mut-count')!;
+  private menuGalleryCountEl: HTMLElement | null = document.getElementById('menu-gallery-count');
+  private menuMutCountEl: HTMLElement | null = document.getElementById('menu-mut-count');
+  private menuCodexDotEl: HTMLElement | null = document.getElementById('menu-codex-dot');
+  private hudCodexBadgeEl: HTMLElement | null = document.getElementById('hud-codex-badge');
   private menuCurrencyValEl = document.getElementById('menu-currency-val')!;
   private menuBlessingsValEl = document.getElementById('menu-blessings-val')!;
   private menuShopMetaEl = document.getElementById('menu-shop-meta')!;
@@ -354,14 +368,21 @@ export class HudController {
   private overdriveFabStatusEl = document.getElementById('overdrive-fab-status')!;
   private mpTouchCamControlsEl = document.getElementById('mp-touch-cam-controls')!;
   private levelNameEl = document.getElementById('level-name')!;
-  private statMutCountEl = document.getElementById('stat-mut-count')!;
+  private statMutCountEl: HTMLElement | null = document.getElementById('stat-mut-count');
   private statBlessingsCountEl = document.getElementById('stat-blessings-count')!;
-  private statArtifactsCountEl = document.getElementById('stat-artifacts-count')!;
-  private statAchCountEl = document.getElementById('stat-ach-count')!;
+  private statArtifactsCountEl: HTMLElement | null = document.getElementById('stat-artifacts-count');
+  private statAchCountEl: HTMLElement | null = document.getElementById('stat-ach-count');
   private statSpEl = document.getElementById('stat-sp')!;
   private statSpTimerEl = document.getElementById('stat-sp-timer')!;
   private statArtEl = document.getElementById('stat-art')!;
   private statDigEl = document.getElementById('stat-dig')!;
+  private digTooltipEl = document.getElementById('dig-tooltip') as HTMLElement | null;
+  private rockInspectorEl = document.getElementById('rock-inspector') as HTMLElement | null;
+  private rockInspDotEl = document.getElementById('rock-insp-dot') as HTMLElement | null;
+  private rockInspNameEl = document.getElementById('rock-insp-name') as HTMLElement | null;
+  private rockInspHpEl = document.getElementById('rock-insp-hp') as HTMLElement | null;
+  private rockInspFillEl = document.getElementById('rock-insp-fill') as HTMLElement | null;
+  private rockInspLastMs = 0;
   private statSugarEl = document.getElementById('stat-sugar')!;
   private sugarChipEl = document.getElementById('sugar-chip')!;
   private rushChipEl = document.getElementById('rush-chip')!;
@@ -383,8 +404,17 @@ export class HudController {
   private epicClearBannerEl = document.getElementById('epic-clear-banner')!;
   private epicClearTitleEl = document.getElementById('epic-clear-title')!;
   private epicClearStatsEl = document.getElementById('epic-clear-stats')!;
+  private epicBtnTimelapseEl = document.getElementById('epic-btn-timelapse') as HTMLButtonElement;
   private epicBtnSavePngEl = document.getElementById('epic-btn-save-png') as HTMLButtonElement;
   private epicBtnNextEl = document.getElementById('epic-btn-next') as HTMLButtonElement;
+  private epicReopenBtnEl = document.getElementById('epic-reopen-btn') as HTMLButtonElement | null;
+  private challengeChipEl = document.getElementById('challenge-chip')!;
+  private statChallengeTextEl = document.getElementById('stat-challenge-text')!;
+  private doctrineChipEl = document.getElementById('doctrine-chip')!;
+  private statDoctrineTextEl = document.getElementById('stat-doctrine-text')!;
+  private doctrineTooltipEl = document.getElementById('doctrine-tooltip') as HTMLElement | null;
+  private btnOverviewEl = document.getElementById('btn-overview') as HTMLButtonElement;
+  private menuChallengesCountEl = document.getElementById('menu-challenges-count')!;
   private toastContainerEl = document.getElementById('toast-container')!;
 
   // Multiplayer HUD elements
@@ -425,8 +455,12 @@ export class HudController {
   private stTtCatEl = document.getElementById('st-tt-cat')!;
   private stTtTitleEl = document.getElementById('st-tt-title')!;
   private stTtDescEl = document.getElementById('st-tt-desc')!;
+  private stTtTagsEl = document.getElementById('st-tt-tags')!;
   private stTtCostEl = document.getElementById('st-tt-cost')!;
   private stTtBuyEl = document.getElementById('st-tt-buy') as HTMLButtonElement;
+  private stBtnRespecEl = document.getElementById('st-btn-respec') as HTMLButtonElement;
+  private stRespecLabelEl = document.getElementById('st-respec-label')!;
+  private timelapseCtrl: TimelapseController | null = null;
 
   // Generic modal elements
   private modalBackdropEl = document.getElementById('modal-backdrop')!;
@@ -435,6 +469,7 @@ export class HudController {
   private modalSceneCanvasEl = document.getElementById('modal-scene-canvas') as HTMLCanvasElement;
   private modalTitleEl = document.getElementById('modal-title')!;
   private modalBodyEl = document.getElementById('modal-body')!;
+  private codexNavBarEl: HTMLElement | null = null;
 
   private modalSceneBanner: ModalSceneBanner;
   private skillTreeBackdrop: SkillTreeBackdrop;
@@ -448,6 +483,7 @@ export class HudController {
   private lastSkillPointerType = 'mouse';
   private touchSkillMode = false;
   private shopPreviewRafId = 0;
+  private shopCompareSkin: AntSkinId | null = null;
   private tutorialStep: 'launch' | 'zoom' | 'pan' | 'done' = 'launch';
   private introTimers: number[] = [];
   private introRafId = 0;
@@ -489,7 +525,7 @@ export class HudController {
 
   private antBarButtons = new Map<
     PlayableAntId,
-    { btn: HTMLButtonElement; nameEl: HTMLElement; countEl: HTMLElement }
+    { btn: HTMLButtonElement; nameEl: HTMLElement; countEl: HTMLElement; tooltipEl: HTMLElement }
   >();
   private stBuiltKey = '';
   private stNodeMap = new Map<
@@ -553,11 +589,15 @@ export class HudController {
       }
     });
 
+    installSanctuaryTextures();
+    hydratePixelIcons();
     this.bindButtons();
+    this.bindRockInspector();
     this.bindUiSounds();
     this.applyExternalLinksPolicy();
     const initialSkin = this.engine.skillTree.state.settings.selectedSkin || 'classic';
     this.menuBg.setSkin(initialSkin);
+    this.syncMenuBgProgress();
     this.applySkinTheme(initialSkin);
     this.applyUiScale(this.engine.skillTree.state.settings.uiScale ?? 1);
     this.applyLanguage();
@@ -583,10 +623,19 @@ export class HudController {
     document.body.dataset.skin = skin || 'classic';
   }
 
-  /** Strips all external links from the DOM when built with `hideExternalLinks = true` (e.g. `npm run build:store`) */
+  /** Strips all external links & in-dev/non-web buttons when built with `hideExternalLinks = true` (e.g. `npm run build:store`) */
   private applyExternalLinksPolicy() {
     if (!hideExternalLinks) return;
     document.querySelectorAll('[data-external-link]').forEach((el) => el.remove());
+    // Remove in-development placeholder (Co-op 🚧) & non-functional web Exit button for portal compliance (Y8, CrazyGames, Poki, etc.)
+    document.getElementById('menu-play-mp')?.remove();
+    if (!isDesktopApp() && !isAndroidApp()) {
+      document.getElementById('menu-btn-exit')?.remove();
+    }
+    const utilRow = document.querySelector<HTMLElement>('.menu-utility-row');
+    if (utilRow && utilRow.children.length === 0) {
+      utilRow.remove();
+    }
   }
 
   /** Minimalist first-launch language picker (pure SVG flags + Русский / English) */
@@ -662,7 +711,11 @@ export class HudController {
     setText('menu-art-label', getLang() === 'en' ? 'Finds' : 'Находки');
     setText('menu-ach-label', getLang() === 'en' ? 'Badges' : 'Ачивки');
     setText('menu-guide-label', t('guideBtn'));
-    setText('menu-lbl-levels', t('maps'));
+    setText('menu-lbl-levels', getLang() === 'en' ? 'Maps & Rift' : 'Карты и Разлом');
+    setText('menu-lbl-codex', getLang() === 'en' ? 'Codex' : 'Кодекс');
+    setText('hud-codex-label', getLang() === 'en' ? 'Codex' : 'Кодекс');
+    setText('menu-lbl-blessings', getLang() === 'en' ? 'Altar' : 'Алтарь');
+    setTitle('btn-codex-hud', getLang() === 'en' ? 'Colony Codex (Guide, Finds, Mutations, Badges, Gallery, Stats)' : 'Кодекс колонии (Гайд, Находки, Мутации, Ачивки, Галерея, Статистика)');
     setText('menu-lbl-gallery', t('gallery'));
     setText('menu-lbl-stats', t('stats'));
     setText('menu-lbl-mutations', t('mutations'));
@@ -705,7 +758,10 @@ export class HudController {
     this.overdriveFabLabelEl.textContent = t('overdriveLabel');
     setTitle('btn-guide-hud', t('tipGuide'));
     setTitle('btn-settings-hud', t('tipSettings'));
+    setTitle('btn-overview', t('tipOverview'));
     setTitle('btn-reset-cam', t('tipCenterCam'));
+    setText('menu-challenges-label', t('challengesBtn'));
+    setText('epic-btn-timelapse', t('timelapseBtn'));
     setTitle('btn-zoom-in', t('tipZoomIn'));
     setTitle('btn-zoom-out', t('tipZoomOut'));
     setText('btn-upgrades-label', t('skills'));
@@ -719,6 +775,7 @@ export class HudController {
     setText('epic-clear-sub', t('epicSub'));
     setText('epic-btn-admire', t('epicAdmire'));
     setText('epic-btn-save-png', t('epicSavePng'));
+    setText('epic-reopen-label', getLang() === 'en' ? 'Summary & Next →' : 'Итоги и далее →');
 
     if (this.autoPopoverOpen) {
       this.renderAutoPopover();
@@ -780,9 +837,9 @@ export class HudController {
   private bindUiSounds() {
     let lastHovered: Element | null = null;
     const selector = [
-      '.mbtn', '.mbtn-mini', '.mbtn-util', '.menu-corner-btn', '.menu-lang-btn', '.lang-pick-card',
+      '.mbtn', '.mbtn-mini', '.mbtn-medallion', '.mbtn-util', '.menu-corner-btn', '.menu-lang-btn', '.lang-pick-card',
       '.beacon-fab', '.auto-config-pill', '.auto-mode-chip', '.auto-ant-chip', '.touch-cam-btn',
-      '.action-btn', '.pill-btn', '.icon-btn', '.ant-btn', '.upgrade-btn', '.track-card', '.guide-tab',
+      '.action-btn', '.pill-btn', '.icon-btn', '.ant-btn', '.upgrade-btn', '.track-card', '.guide-tab', '.codex-tab', '.doctrine-card',
       '.st-node', '.st-tt-buy', '.st-close-btn', '.guide-card', '.blessing-card', '.ach-card',
       '.artifact-card', '.shop-item-card', '.mutation-choice', '.card-row', '.gallery-card',
       '.vol-mute-btn', '.vol-slider-row', '.settings-select', '.modal-close-btn',
@@ -861,6 +918,7 @@ export class HudController {
     this.beaconDockEl.classList.add('hidden');
     this.touchCamControlsEl.classList.add('hidden');
     this.epicClearBannerEl.classList.add('hidden');
+    this.epicReopenBtnEl?.classList.add('hidden');
     const isMobile = isTouchPrimaryDevice();
 
     const lvl = this.engine.world.level;
@@ -1107,38 +1165,35 @@ export class HudController {
         }
       } else {
         const targetLvl = this.engine.skillTree.state.currentLevelId;
-        this.engine.loadLevel(
-          this.engine.skillTree.isLevelUnlocked(targetLvl) ? targetLvl : LEVELS[0].id,
-          true
-        );
-        this.menuBg.stop();
-        this.mainMenuEl.classList.add('hidden');
-        this.playPreGameIntro(() => {
-          this.enterClassicGame();
-          this.engine.playNestRevealBurst();
-        });
+        const resolvedId = this.engine.skillTree.isLevelUnlocked(targetLvl) ? targetLvl : LEVELS[0].id;
+        this.launchLevelWithDoctrinePrompt(resolvedId);
       }
     });
 
-    document.getElementById('menu-play-mp')!.addEventListener('click', () => {
+    document.getElementById('menu-btn-challenges')?.addEventListener('click', () => {
       this.engine.audio.ensureStarted();
-      this.showToast(t('mpInDevToast'));
+      this.openChallengesModal();
     });
 
     document.getElementById('menu-btn-changelog')!.addEventListener('click', () => this.openChangelogModal());
     document.getElementById('menu-currency-pill')!.addEventListener('click', () => this.openShopModal());
     document.getElementById('menu-blessings-pill')!.addEventListener('click', () => this.openBlessingsModal());
     document.getElementById('menu-btn-shop')!.addEventListener('click', () => this.openShopModal());
-    document.getElementById('menu-btn-artifacts')!.addEventListener('click', () => this.openArtifactsModal());
-    document.getElementById('menu-btn-achievements')!.addEventListener('click', () => this.openAchievementsModal());
-    document.getElementById('menu-btn-guide')!.addEventListener('click', () => this.openGuideModal('ants'));
+    document.getElementById('menu-btn-codex')?.addEventListener('click', () => {
+      const hasPending = (this.engine.skillTree.state.pendingMutationPicks || 0) > 0 && this.engine.skillTree.state.mutations.length < MUTATIONS.length;
+      this.openCodexModal(hasPending ? 'mutations' : 'guide');
+    });
+    document.getElementById('menu-btn-blessings')?.addEventListener('click', () => this.openBlessingsModal());
+    document.getElementById('menu-btn-artifacts')?.addEventListener('click', () => this.openCodexModal('artifacts'));
+    document.getElementById('menu-btn-achievements')?.addEventListener('click', () => this.openCodexModal('achievements'));
+    document.getElementById('menu-btn-guide')?.addEventListener('click', () => this.openCodexModal('guide'));
     document.getElementById('menu-btn-levels')!.addEventListener('click', () => this.openLevelsModal());
-    document.getElementById('menu-btn-gallery')!.addEventListener('click', () => this.openGalleryModal());
-    document.getElementById('menu-btn-stats')!.addEventListener('click', () => this.openStatsModal());
-    document.getElementById('menu-btn-mutations')!.addEventListener('click', () => this.openMutationsModal());
+    document.getElementById('menu-btn-gallery')?.addEventListener('click', () => this.openCodexModal('gallery'));
+    document.getElementById('menu-btn-stats')?.addEventListener('click', () => this.openCodexModal('stats'));
+    document.getElementById('menu-btn-mutations')?.addEventListener('click', () => this.openCodexModal('mutations'));
     document.getElementById('menu-btn-settings')!.addEventListener('click', () => this.openSettingsModal());
-    document.getElementById('menu-btn-credits')!.addEventListener('click', () => this.openCreditsModal());
-    document.getElementById('menu-btn-exit')!.addEventListener('click', () => {
+    document.getElementById('menu-btn-credits')?.addEventListener('click', () => this.openCodexModal('credits'));
+    document.getElementById('menu-btn-exit')?.addEventListener('click', () => {
       this.engine.saveRunProgress();
       if (!exitGameApp()) {
         this.showToast(t('exitWebToast'));
@@ -1287,14 +1342,47 @@ export class HudController {
       this.closeAutoPopover();
       this.engine.triggerOverdrivePulse();
     });
-    document.getElementById('btn-guide-hud')!.addEventListener('click', () => this.openGuideModal('ants'));
+    this.btnOverviewEl?.addEventListener('click', () => {
+      this.engine.toggleOverview();
+    });
+    this.doctrineChipEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.doctrineChipEl.classList.toggle('tooltip-open');
+    });
+    document.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest('#doctrine-chip')) {
+        this.doctrineChipEl?.classList.remove('tooltip-open');
+      }
+    });
+    document.getElementById('btn-codex-hud')?.addEventListener('click', () => {
+      const hasPending = (this.engine.skillTree.state.pendingMutationPicks || 0) > 0 && this.engine.skillTree.state.mutations.length < MUTATIONS.length;
+      this.openCodexModal(hasPending ? 'mutations' : 'guide');
+    });
+    document.getElementById('btn-guide-hud')?.addEventListener('click', () => this.openCodexModal('guide'));
     document.getElementById('btn-settings-hud')!.addEventListener('click', () => this.openSettingsModal());
-    document.getElementById('btn-reset-cam')!.addEventListener('click', () => this.engine.resetCamera());
+    document.getElementById('btn-reset-cam')!.addEventListener('click', () => {
+      this.engine.setOverview(false);
+      this.engine.resetCamera();
+    });
+    this.stBtnRespecEl?.addEventListener('click', () => {
+      if (this.mode !== 'classic') return;
+      const res = this.engine.respecSkillTree();
+      if (res.ok) {
+        this.engine.audio.playEvolutionUnlock();
+        this.showToast(t('respecToast', { sp: res.refundedSp }));
+        this.renderSkillTree(false);
+      } else if (res.alreadyUsed) {
+        this.showToast(t('respecUsed'));
+      } else {
+        this.showToast(t('respecNothing'));
+      }
+    });
     document.getElementById('btn-upgrades')!.addEventListener('click', () => this.openSkillTree());
-    document.getElementById('btn-mutations')!.addEventListener('click', () => this.openMutationsModal());
+    document.getElementById('btn-mutations')?.addEventListener('click', () => this.openCodexModal('mutations'));
     document.getElementById('btn-blessings')!.addEventListener('click', () => this.openBlessingsModal());
-    document.getElementById('btn-artifacts')!.addEventListener('click', () => this.openArtifactsModal());
-    document.getElementById('btn-achievements')!.addEventListener('click', () => this.openAchievementsModal());
+    document.getElementById('btn-artifacts')?.addEventListener('click', () => this.openCodexModal('artifacts'));
+    document.getElementById('btn-achievements')?.addEventListener('click', () => this.openCodexModal('achievements'));
     document.getElementById('btn-levels')!.addEventListener('click', () => this.openLevelsModal());
 
     // Mobile Touch Camera Controls (Classic: zoom only; 1-finger pan is always active when no ant/beacon selected!)
@@ -1314,6 +1402,11 @@ export class HudController {
     });
 
     // Epic 100% Clear Banner buttons
+    this.epicBtnTimelapseEl?.addEventListener('click', () => {
+      const lvl = this.epicCurrentLevel || this.engine.world.level;
+      const tl = this.engine.timelapse.exportData() || loadSavedTimelapse(lvl.id);
+      if (tl) this.openTimelapseModal(lvl, tl);
+    });
     this.epicBtnSavePngEl.addEventListener('click', () => {
       const lvl = this.epicCurrentLevel || this.engine.world.level;
       if (downloadArtworkPng(lvl, true, getLang())) {
@@ -1322,9 +1415,15 @@ export class HudController {
     });
     document.getElementById('epic-btn-admire')!.addEventListener('click', () => {
       this.epicClearBannerEl.classList.add('hidden');
+      this.epicReopenBtnEl?.classList.remove('hidden');
+    });
+    this.epicReopenBtnEl?.addEventListener('click', () => {
+      this.epicReopenBtnEl?.classList.add('hidden');
+      this.epicClearBannerEl.classList.remove('hidden');
     });
     this.epicBtnNextEl.addEventListener('click', () => {
       this.epicClearBannerEl.classList.add('hidden');
+      this.epicReopenBtnEl?.classList.add('hidden');
       this.epicNextAction?.();
     });
 
@@ -1499,9 +1598,14 @@ export class HudController {
   }
 
   showMainMenu(startBg = true) {
-    // Save active mid-map Classic progress right before leaving to the Main Menu!
+    // Save active mid-map Classic progress (or cleanly restore Classic if exiting a Challenge or Endless Rift!)
     if (this.mode === 'classic') {
-      this.engine.saveRunProgress();
+      this.engine.cancelPendingCinematics();
+      if (this.engine.skillTree.activeChallenge || this.engine.isProceduralRift || this.engine.skillTree.activeRift) {
+        this.engine.exitChallengeAndRestore();
+      } else {
+        this.engine.saveRunProgress();
+      }
     }
     this.mode = 'menu';
     this.closeAutoPopover();
@@ -1519,6 +1623,8 @@ export class HudController {
     this.tutorialHintEl.classList.add('hidden');
     this.sugarFoundOverlayEl.classList.add('hidden');
     this.epicClearBannerEl.classList.add('hidden');
+    this.epicReopenBtnEl?.classList.add('hidden');
+    this.rockInspectorEl?.classList.add('hidden');
     this.mpHudTopEl.classList.add('hidden');
     this.mpHudBottomEl.classList.add('hidden');
     this.mpVoteBannerEl.classList.add('hidden');
@@ -1546,6 +1652,8 @@ export class HudController {
     this.mainMenuEl.classList.add('hidden');
     this.sugarFoundOverlayEl.classList.add('hidden');
     this.epicClearBannerEl.classList.add('hidden');
+    this.epicReopenBtnEl?.classList.add('hidden');
+    this.rockInspectorEl?.classList.add('hidden');
     this.mpHudTopEl.classList.add('hidden');
     this.mpHudBottomEl.classList.add('hidden');
     this.mpTouchCamControlsEl.classList.add('hidden');
@@ -1600,6 +1708,8 @@ export class HudController {
     this.tutorialHintEl.classList.add('hidden');
     this.sugarFoundOverlayEl.classList.add('hidden');
     this.epicClearBannerEl.classList.add('hidden');
+    this.epicReopenBtnEl?.classList.add('hidden');
+    this.rockInspectorEl?.classList.add('hidden');
     this.gameCanvasEl.classList.add('hidden');
 
     this.mpCanvasEl.classList.remove('hidden');
@@ -1639,24 +1749,44 @@ export class HudController {
       ? skillTree.state.completedLevels.filter((id) => LEVELS.findIndex((l) => l.id === id) < DEMO_MAX_LEVELS).length
       : skillTree.state.completedLevels.length;
     this.menuProgressCountEl.textContent = `${completedInScope}/${maxMaps}`;
-    this.menuGalleryCountEl.textContent = `${skillTree.getDiscoveredGalleryCount()}/${LEVELS.length}`;
+    if (this.menuGalleryCountEl) {
+      this.menuGalleryCountEl.textContent = `${skillTree.getDiscoveredGalleryCount()}/${LEVELS.length}`;
+    }
     const pendingMut = skillTree.state.pendingMutationPicks || 0;
     const hasPendingMut = pendingMut > 0 && skillTree.state.mutations.length < MUTATIONS.length;
-    this.menuMutCountEl.textContent = hasPendingMut
-      ? `${skillTree.state.mutations.length} (+${pendingMut})`
-      : String(skillTree.state.mutations.length);
+    if (this.menuMutCountEl) {
+      this.menuMutCountEl.textContent = hasPendingMut
+        ? `${skillTree.state.mutations.length} (+${pendingMut})`
+        : String(skillTree.state.mutations.length);
+    }
+    this.menuCodexDotEl?.classList.toggle('hidden', !hasPendingMut);
     document.getElementById('menu-btn-mutations')?.classList.toggle('mutations-available', hasPendingMut);
     const artCnt = skillTree.state.artifacts.length;
-    this.menuArtCountEl.textContent = `${artCnt}/${SECRET_ARTIFACTS.length}`;
+    if (this.menuArtCountEl) this.menuArtCountEl.textContent = `${artCnt}/${SECRET_ARTIFACTS.length}`;
     const achCnt = skillTree.state.achievements.length;
-    this.menuAchCountEl.textContent = `${achCnt}/${ACHIEVEMENTS.length}`;
+    if (this.menuAchCountEl) this.menuAchCountEl.textContent = `${achCnt}/${ACHIEVEMENTS.length}`;
     const cur = skillTree.state.sugarCurrency;
     this.menuCurrencyValEl.textContent = String(cur);
     this.menuBlessingsValEl.textContent = String(skillTree.state.blessingPoints);
     const hasBlessingsAvail =
       skillTree.state.blessingPoints > 0 && skillTree.state.unlockedBlessings.length < BLESSINGS.length;
     document.getElementById('menu-blessings-pill')?.classList.toggle('blessings-available', hasBlessingsAvail);
-    this.menuShopMetaEl.textContent = `🍬 ${cur}`;
+    document.getElementById('menu-btn-blessings')?.classList.toggle('blessings-available', hasBlessingsAvail);
+    this.menuShopMetaEl.textContent = String(cur);
+    const doneCh = (skillTree.state.completedChallenges || []).length;
+    if (this.menuChallengesCountEl) {
+      this.menuChallengesCountEl.textContent = `${doneCh}/${CHALLENGES.length}`;
+    }
+    this.syncMenuBgProgress();
+  }
+
+  private syncMenuBgProgress() {
+    const st = this.engine.skillTree.state;
+    this.menuBg.setProgress(
+      st.completedLevels.length,
+      st.artifacts.length,
+      st.blessingClaimedLevels.length
+    );
   }
 
   /* =========================================================
@@ -1705,7 +1835,7 @@ export class HudController {
         <polygon points="23,5 17,6.5 21.5,11" fill="#ffe26a"/>
         <path d="M16 17l3.2 8.5 1.7-3.1 3.1-1.7L16 17z" fill="#ffffff" stroke="#08140d" stroke-width="1"/>
       </svg>`;
-      this.tutorialHintTextEl.textContent = isTouch ? t('hintLaunchTouch') : t('hintLaunchDesktop');
+      this.tutorialHintTextEl.textContent = `1/3 • ${isTouch ? t('hintLaunchTouch') : t('hintLaunchDesktop')}`;
     } else if (this.tutorialStep === 'zoom') {
       // Crisp pixel Mouse with highlighted scrolling wheel (exact reference style!)
       this.tutorialHintIconEl.innerHTML = `<svg viewBox="0 0 28 28" shape-rendering="crispEdges">
@@ -1714,7 +1844,7 @@ export class HudController {
         <line x1="14" y1="3" x2="14" y2="12" stroke="#e8fff2" stroke-width="1.5"/>
         <rect x="12.5" y="5.5" width="3" height="5.5" rx="1" fill="#ffad42"/>
       </svg>`;
-      this.tutorialHintTextEl.textContent = isTouch ? t('hintZoomTouch') : t('hintZoomDesktop');
+      this.tutorialHintTextEl.textContent = `2/3 • ${isTouch ? t('hintZoomTouch') : t('hintZoomDesktop')}`;
     } else if (this.tutorialStep === 'pan') {
       // Crisp pixel Mouse with highlighted Right Mouse Button (exact reference style!)
       this.tutorialHintIconEl.innerHTML = `<svg viewBox="0 0 28 28" shape-rendering="crispEdges">
@@ -1723,7 +1853,7 @@ export class HudController {
         <line x1="8" y1="12" x2="20" y2="12" stroke="#e8fff2" stroke-width="1.5"/>
         <line x1="14" y1="3" x2="14" y2="12" stroke="#e8fff2" stroke-width="1.5"/>
       </svg>`;
-      this.tutorialHintTextEl.textContent = isTouch ? t('hintPanTouch') : t('hintPanDesktop');
+      this.tutorialHintTextEl.textContent = `3/3 • ${isTouch ? t('hintPanTouch') : t('hintPanDesktop')}`;
     }
   }
 
@@ -1753,7 +1883,9 @@ export class HudController {
     const curSuffix = ach.currencyReward ? ` +${ach.currencyReward} 🍬` : '';
     this.showToast(`${t('achUnlockedToast', { name: loc(ach.name, ach.nameEn) })}${curSuffix}`, 'ach');
     this.syncMenuSummary();
-    this.statAchCountEl.textContent = `${this.engine.skillTree.state.achievements.length}/${ACHIEVEMENTS.length}`;
+    if (this.statAchCountEl) {
+      this.statAchCountEl.textContent = `${this.engine.skillTree.state.achievements.length}/${ACHIEVEMENTS.length}`;
+    }
   }
 
   /* =========================================================
@@ -2903,33 +3035,58 @@ export class HudController {
   }
 
   showClassicEpicClearBanner(level: LevelDefinition) {
+    const en = getLang() === 'en';
     const idx = LEVELS.findIndex((l) => l.id === level.id);
-    const isDemoCap = isDemoVersion && idx >= DEMO_MAX_LEVELS - 1;
+    const isDemoCap = !this.engine.isProceduralRift && isDemoVersion && idx >= DEMO_MAX_LEVELS - 1;
     this.epicCurrentLevel = level;
     this.epicClearTitleEl.textContent = loc(level.name, level.nameEn);
+    this.epicReopenBtnEl?.classList.add('hidden');
 
-    // Render per-run breakdown: Top Damage MVP + deployed count per ant type!
+    // Render per-run breakdown: Time, Crystals, Top Damage MVP & deployed counts per ant type!
     const runStats = this.engine.getRunClearStats();
+    const runTimeStr = formatRecordTime(Math.max(1, this.engine.runElapsedSec));
+    const crysGot = this.engine.world.stats.crystalsCollected;
+    const crysTot = this.engine.world.stats.totalCrystals;
+    const metaRowHtml = `<div class="epic-spawns-row" style="margin-bottom:4px;">
+      <span class="epic-stat-chip" style="--ec-col:#f2cc70">${en ? 'Time' : 'Время'} <strong>${escapeHtml(runTimeStr)}</strong></span>
+      <span class="epic-stat-chip" style="--ec-col:#7ef5b4">${en ? 'Crystals' : 'Кристаллы'} <strong>${crysGot}/${crysTot}</strong></span>
+    </div>`;
     const spawnChips = runStats.spawns
       .map((s) => {
         const cfg = ANT_TYPES[s.type];
         return `<span class="epic-stat-chip" style="--ec-col:${cfg.color}">${escapeHtml(loc(cfg.shortName, cfg.shortNameEn))} <strong>×${s.count}</strong></span>`;
       })
       .join('');
-    if (runStats.topDamage || spawnChips) {
-      const mvpHtml = runStats.topDamage
-        ? `<div class="epic-mvp-line">${t('epicTopDmg')}: <strong style="color:${ANT_TYPES[runStats.topDamage.type].color}">${escapeHtml(loc(ANT_TYPES[runStats.topDamage.type].name, ANT_TYPES[runStats.topDamage.type].nameEn))}</strong> — <span>${formatNum(runStats.topDamage.damage)} ${t('epicDmgUnit')}</span></div>`
-        : '';
-      const spawnsHtml = spawnChips
-        ? `<div class="epic-spawns-row"><span class="epic-spawns-lbl">${t('epicSpawnedLabel')}:</span> ${spawnChips}</div>`
-        : '';
-      this.epicClearStatsEl.innerHTML = `${mvpHtml}${spawnsHtml}`;
-      this.epicClearStatsEl.classList.remove('hidden');
-    } else {
-      this.epicClearStatsEl.classList.add('hidden');
+    const mvpHtml = runStats.topDamage
+      ? `<div class="epic-mvp-line">${t('epicTopDmg')}: <strong style="color:${ANT_TYPES[runStats.topDamage.type].color}">${escapeHtml(loc(ANT_TYPES[runStats.topDamage.type].name, ANT_TYPES[runStats.topDamage.type].nameEn))}</strong> — <span>${formatNum(runStats.topDamage.damage)} ${t('epicDmgUnit')}</span></div>`
+      : '';
+    const spawnsHtml = spawnChips
+      ? `<div class="epic-spawns-row"><span class="epic-spawns-lbl">${t('epicSpawnedLabel')}:</span> ${spawnChips}</div>`
+      : '';
+    const chronPills: string[] = [];
+    if (runStats.chronicle.sugarFoundSec !== null) {
+      const sTime = formatRecordTime(Math.max(1, runStats.chronicle.sugarFoundSec));
+      chronPills.push(`<span class="epic-chronicle-pill">${en ? 'Sugar found' : 'Сахар найден'}: <strong>${escapeHtml(sTime)}</strong></span>`);
     }
+    if (runStats.chronicle.maxBurstBlocks >= 6) {
+      chronPills.push(`<span class="epic-chronicle-pill">${en ? 'Biggest collapse' : 'Макс. обвал'}: <strong>+${runStats.chronicle.maxBurstBlocks}</strong></span>`);
+    }
+    if (runStats.chronicle.farthestAnt && runStats.chronicle.farthestAnt.dist >= 25) {
+      const faCfg = ANT_TYPES[runStats.chronicle.farthestAnt.type];
+      chronPills.push(`<span class="epic-chronicle-pill">${en ? 'Farthest scout' : 'Дальше всех'}: <strong style="color:${faCfg.color}">${escapeHtml(loc(faCfg.shortName, faCfg.shortNameEn))}</strong> (${runStats.chronicle.farthestAnt.dist}px)</span>`);
+    }
+    const chronHtml = chronPills.length > 0 ? `<div class="epic-chronicle-row">${chronPills.join('')}</div>` : '';
+    this.epicClearStatsEl.innerHTML = `${metaRowHtml}${mvpHtml}${spawnsHtml}${chronHtml}`;
+    this.epicClearStatsEl.classList.remove('hidden');
 
-    if (isDemoCap) {
+    if (this.engine.isProceduralRift) {
+      const nextFloor = this.engine.riftFloor + 1;
+      this.epicBtnNextEl.textContent = en ? `Floor ${nextFloor} →` : `Этаж ${nextFloor} →`;
+      this.epicNextAction = () => {
+        const seed = this.engine.riftSeed || Math.floor(1000 + Math.random() * 8999);
+        this.launchRiftWithDoctrinePrompt(seed, nextFloor);
+      };
+    } else if (isDemoCap) {
       this.epicBtnNextEl.textContent = t('demoUnlockCta');
       this.epicNextAction = () => {
         this.openDemoCompleteModal();
@@ -2938,12 +3095,7 @@ export class HudController {
       const nextLvl = LEVELS[(idx + 1) % LEVELS.length];
       this.epicBtnNextEl.textContent = t('epicNextNamed', { name: loc(nextLvl.name, nextLvl.nameEn) });
       this.epicNextAction = () => {
-        this.engine.loadLevel(nextLvl.id, true);
-        this.engine.paused = true;
-        this.playPreGameIntro(() => {
-          this.enterClassicGame();
-          this.engine.playNestRevealBurst();
-        });
+        this.launchLevelWithDoctrinePrompt(nextLvl.id);
       };
     }
     this.epicClearBannerEl.classList.remove('hidden');
@@ -2953,6 +3105,7 @@ export class HudController {
     this.epicCurrentLevel = this.mp.state.level;
     this.epicClearTitleEl.textContent = loc(this.mp.state.level.name, this.mp.state.level.nameEn);
     this.epicClearStatsEl.classList.add('hidden');
+    this.epicReopenBtnEl?.classList.add('hidden');
     this.epicBtnNextEl.textContent = t('epicNext');
     this.epicNextAction = () => {
       this.mp.advanceToNextCoopLevel();
@@ -3113,6 +3266,17 @@ export class HudController {
         });
 
         actions.appendChild(viewBtn);
+        if (hasSavedTimelapse(lvl.id)) {
+          const tlBtn = document.createElement('button');
+          tlBtn.className = 'action-btn';
+          tlBtn.textContent = '▶';
+          tlBtn.title = t('timelapseTitle');
+          tlBtn.addEventListener('click', () => {
+            const tl = loadSavedTimelapse(lvl.id);
+            if (tl) this.openTimelapseModal(lvl, tl, true);
+          });
+          actions.appendChild(tlBtn);
+        }
         actions.appendChild(pngBtn);
         body.appendChild(actions);
         card.appendChild(body);
@@ -3436,79 +3600,55 @@ export class HudController {
           id: 'worker',
           color: ANT_TYPES.worker.color,
           name: loc(ANT_TYPES.worker.name, ANT_TYPES.worker.nameEn),
-          role: loc(ANT_TYPES.worker.description, ANT_TYPES.worker.descriptionEn),
-          stats: en
-            ? ['DMG: 1', 'SPD: 10.0', 'CAP: 6', 'LIFE: 75s']
-            : ['УРОН: 1', 'СКОР: 10.0', 'ЛИМИТ: 6', 'ЖИЗНЬ: 75с'],
-          evo: en
-            ? 'Choose 1 of 2: Titan Worker (15 SP, after Lvl 1 Sugar: +12% spd, +1 dmg, +1 cap, 15% pulse) OR Ant Rider (50 SP, after Lvl 2 Sugar: halves Worker cap, mounts nearby allied ants to boost ALL their stats & evolution by +25%!).'
-            : 'Выбор 1 из 2: «Титан-труженик» (15 ♦, после сахара на 1-м ур.: +12% скор., +1 урон, +1 лимит, 15% импульс) ИЛИ «Муравей-наездник» (50 ♦, после сахара на 2-м ур.: лимит рабочих ÷2, садится на союзника и усиливает ВСЕ его характеристики и эволюцию на +25%!).'
+          role: en ? 'Steady digger for soil and medium rock.' : 'Выносливый копатель мягких и средних пород.',
+          stats: en ? ['DMG 1', 'SPD 10', 'CAP 6', '75s'] : ['УРОН 1', 'СКОР 10', 'ЛИМИТ 6', '75с'],
+          evo: en ? 'Titan Worker / Ant Rider' : 'Титан-труженик / Муравей-наездник'
         },
         {
           id: 'warrior',
           color: ANT_TYPES.warrior.color,
           name: loc(ANT_TYPES.warrior.name, ANT_TYPES.warrior.nameEn),
-          role: loc(ANT_TYPES.warrior.description, ANT_TYPES.warrior.descriptionEn),
-          stats: en
-            ? ['DMG: 3', 'SPD: 7.4', 'BITE: 0.68s', 'ANTI-PARASITE']
-            : ['УРОН: 3', 'СКОР: 7.4', 'УКУС: 0.68с', 'ПРОТИВ ПАРАЗИТОВ'],
-          evo: en
-            ? 'Choose 1 of 2: Wall-Splitter (20 SP, after Lvl 3 Sugar: first wall hit releases 2 wall-hugging flankers) OR Seismic Hammer (24 SP, after Lvl 6 Sugar: every 3rd strike unleashes a circular seismic shockwave damaging surrounding blocks and parasites!).'
-            : 'Выбор 1 из 2: «Расщепляющий таран» (20 ♦, после сахара на 3-м ур.: первый удар о стену выпускает 2 фланкеров) ИЛИ «Сейсмический молот» (24 ♦, после сахара на 6-м ур.: каждый 3-й удар вызывает округлую сейсмическую волну, бьющую соседние блоки и паразитов!).'
+          role: en ? 'Straight-line heavy ram. Counters parasites.' : 'Таран по прямой. Лучший против паразитов.',
+          stats: en ? ['DMG 3', 'SPD 7.4', 'CLEAVE', 'ANTI-PARASITE'] : ['УРОН 3', 'СКОР 7.4', 'ЗАХВАТ', 'ПРОТИВ ПАРАЗИТОВ'],
+          evo: en ? 'Wall-Splitter / Seismic Hammer' : 'Расщепляющий таран / Сейсмический молот'
         },
         {
           id: 'scout',
           color: ANT_TYPES.scout.color,
           name: loc(ANT_TYPES.scout.name, ANT_TYPES.scout.nameEn),
-          role: loc(ANT_TYPES.scout.description, ANT_TYPES.scout.descriptionEn),
-          stats: en
-            ? ['DMG: 1', 'SPD: 19.4', 'CAP: 4', 'ACID VENOM']
-            : ['УРОН: 1', 'СКОР: 19.4', 'ЛИМИТ: 4', 'КИСЛОТНЫЙ ЯД'],
-          evo: en
-            ? 'Choose 1 of 2: Acid Volley (20 SP, after Lvl 4 Sugar: colliding with any ant fires 3–4 homing Acid Globules) OR Plasma Ricochet (24 SP, after Lvl 7 Sugar: each bounce adds +35% Plasma stack up to 6, and every 3rd bounce fires a piercing 4px Plasma Beam!).'
-            : 'Выбор 1 из 2: «Кислотный залп» (20 ♦, после сахара на 4-м ур.: при встрече с союзником выпускает 3–4 самонаводящихся кислотных брызга) ИЛИ «Плазменный рикошет» (24 ♦, после сахара на 7-м ур.: каждый отскок копит до 6 стаков плазмы по +35% урона, а каждый 3-й отскок пробивает стену плазменным лучом!).'
+          role: en ? 'Fast ricochet explorer with acid venom.' : 'Быстрый рикошетчик с кислотным ядом.',
+          stats: en ? ['DMG 1', 'SPD 19.4', 'CAP 4', 'VENOM'] : ['УРОН 1', 'СКОР 19.4', 'ЛИМИТ 4', 'ЯД'],
+          evo: en ? 'Acid Volley / Plasma Ricochet' : 'Кислотный залп / Плазменный рикошет'
         },
         {
           id: 'queen',
           color: ANT_TYPES.queen.color,
           name: loc(ANT_TYPES.queen.name, ANT_TYPES.queen.nameEn),
-          role: loc(ANT_TYPES.queen.description, ANT_TYPES.queen.descriptionEn),
-          stats: en
-            ? ['AURA: +35% SPD & +1 DMG', 'RADIUS: 13px', 'CAP: 1', 'LIFE: 135s']
-            : ['АУРА: +35% СКОР и +1 УРОН', 'РАДИУС: 13 пикс.', 'ЛИМИТ: 1', 'ЖИЗНЬ: 135с'],
-          evo: en
-            ? 'Choose 1 of 2 (31 SP, after Lvl 5 Sugar, Full Game): Swarm Empress (×2 Scorching Aura slowly burns rock & parasites around her + 10% Exploding Beetle ×1.5) OR Brood Matriarch (×1.65 hatch, +2 allied aura dmg, stronger brood + Royal Decree).'
-            : 'Выбор 1 из 2 (31 ♦, после сахара на 5-м ур., Полная игра): «Императрица роя» (аура ×2 медленно выжигает породу и паразитов вокруг Матки вместо бафа союзников + 10% взрывной жучок ×1.5) ИЛИ «Матриарх-титан» (кладка ×1.65, аура +2 урона союзникам, сильный выводок + Королевский указ).'
+          role: en ? 'Hatches brood and buffs nearby allies.' : 'Рождает выводок и усиливает союзников рядом.',
+          stats: en ? ['AURA +35% / +1', 'CAP 1', '135s'] : ['АУРА +35% / +1', 'ЛИМИТ 1', '135с'],
+          evo: en ? 'Swarm Empress / Brood Matriarch' : 'Императрица роя / Матриарх-титан'
         },
         {
           id: 'compass',
           color: ANT_TYPES.compass.color,
           name: loc(ANT_TYPES.compass.name, ANT_TYPES.compass.nameEn),
-          role: loc(ANT_TYPES.compass.description, ANT_TYPES.compass.descriptionEn),
-          stats: en
-            ? ['DMG: 3', 'SPD: 20.8', 'RUN: 6.5s', 'CD: 2 min']
-            : ['УРОН: 3', 'СКОР: 20.8', 'БЕГ: 6.5с', 'КД: 2 мин']
+          role: en ? 'Follows the Sugar scent and leaves a golden trail.' : 'Бежит по следу Сахара, оставляя золотой след.',
+          stats: en ? ['DMG 3', 'RUN 6.5s', 'CD 2m'] : ['УРОН 3', 'БЕГ 6.5с', 'КД 2м']
         },
         {
           id: 'phantom',
           color: ANT_TYPES.phantom.color,
           name: `${loc(ANT_TYPES.phantom.name, ANT_TYPES.phantom.nameEn)} (🍬 2)`,
-          role: loc(ANT_TYPES.phantom.description, ANT_TYPES.phantom.descriptionEn),
-          stats: en
-            ? ['DMG: 2', 'SPD: 10.6', 'RIFT: +40% SPD & +1 DMG', '4s BUFF']
-            : ['УРОН: 2', 'СКОР: 10.6', 'РАЗЛОМ: +40% СКОР И +1 УРОН', 'БАФ 4С'],
-          evo: en
-            ? 'Choose 1 of 2 (30 SP, ALWAYS unlocked): Quantum Sparks (supercharged +20% sparks hitting rock & parasites + Spark Overload) OR Singularity Rift (+60% blink range, blast at BOTH start & arrival points, and +30% spd / +2 dmg Rift buff + Rift Resonance).'
-            : 'Выбор 1 из 2 (30 ♦, доступна ВСЕГДА): «Квантовые искры» (усиленные на +20% искры по породе и паразитам + Перегрузка искр) ИЛИ «Разлом сингулярности» (скачок +60%, взрыв на СТАРТЕ и ФИНИШЕ скачка и Разлом +30% скор. / +2 урона + Эхо разлома).'
+          role: en ? 'Blinks through rock every 6s and leaves buffing Rifts.' : 'Телепорт сквозь породу раз в 6с + Разлом с бафом.',
+          stats: en ? ['DMG 2', 'CAP 2', 'KEY 6', 'RIFT +40%/+1'] : ['УРОН 2', 'ЛИМИТ 2', 'КЛАВ. 6', 'РАЗЛОМ +40%/+1'],
+          evo: en ? 'Quantum Sparks / Singularity Rift' : 'Квантовые искры / Разлом сингулярности'
         },
         {
           id: 'beetle',
           color: ANT_TYPES.beetle.color,
           name: loc(ANT_TYPES.beetle.name, ANT_TYPES.beetle.nameEn),
-          role: loc(ANT_TYPES.beetle.description, ANT_TYPES.beetle.descriptionEn),
-          stats: en
-            ? ['BLAST DMG: 12+', 'RADIUS: 7.8', 'SPD: 11.5', '10% FROM EVO QUEEN']
-            : ['УРОН ВЗРЫВА: 12+', 'РАДИУС: 7.8', 'СКОР: 11.5', '10% ОТ ЭВО-МАТКИ']
+          role: en ? 'Explodes on rock contact (from Swarm Empress).' : 'Взрывается о породу (от Императрицы роя).',
+          stats: en ? ['BLAST 12+', 'R 7.8', '10% HATCH'] : ['ВЗРЫВ 12+', 'R 7.8', 'ШАНС 10%']
         }
       ];
 
@@ -3531,78 +3671,14 @@ export class HudController {
       }
     } else if (activeTab === 'blocks') {
       const blocks: { kind: 'soil' | 'clay' | 'stone' | 'obsidian' | 'art'; accent: string; name: string; hp: string; desc: string }[] = [
-        {
-          kind: 'soil',
-          accent: '#9a7149',
-          name: en ? 'Soft Soil' : 'Мягкая земля',
-          hp: en ? '3 HP (Lvl 7–8: 5 HP)' : '3 HP (Ур. 7–8: 5 HP)',
-          desc: en
-            ? 'Outer subterranean layer around the Nest. Workers and Brood chew right through it effortlessly.'
-            : 'Рыхлый верхний слой вокруг гнезда. Легко и быстро прогрызается Рабочими и выводком.'
-        },
-        {
-          kind: 'clay',
-          accent: '#c97446',
-          name: en ? 'Dense Clay' : 'Плотная глина',
-          hp: en ? '8 HP (Lvl 7–8: 12 HP)' : '8 HP (Ур. 7–8: 12 HP)',
-          desc: en
-            ? 'Thicker mineral veins mid-map. Upgrade Worker jaws, Stone Eaters, or send Warriors to carve faster.'
-            : 'Плотные пласты в глубине карты. Улучшайте жвалы, «Камнеедов» или запускайте Воинов.'
-        },
-        {
-          kind: 'stone',
-          accent: '#90a4b8',
-          name: en ? 'Ancient Stone' : 'Камень',
-          hp: en ? '18 HP (Lvl 7–8: 27 HP)' : '18 HP (Ур. 7–8: 27 HP)',
-          desc: en
-            ? 'Tough rock formations shielding outer regions. Warriors, Scout Acid Poison, and Queen aura shine here.'
-            : 'Твёрдая горная порода в дальних секторах. Отлично пробивается Воинами, ядом Разведчиков и аурой Матки.'
-        },
-        {
-          kind: 'obsidian',
-          accent: '#b46eff',
-          name: en ? 'Obsidian' : 'Обсидиан',
-          hp: en ? '36 HP (Lvl 7–10: 54–58 HP)' : '36 HP (Ур. 7–10: 54–58 HP)',
-          desc: en
-            ? 'Hard volcanic glass in deep pockets. Use Wide Cleave Warriors, Poison, Phase Ants & Beetles!'
-            : 'Очень прочная порода на сложных картах. Используйте Воинов с захватом, яд, Фазовых муравьёв и жучков!'
-        },
-        {
-          kind: 'art',
-          accent: '#7de8ff',
-          name: en ? 'Quartz Vein (Lvl 3+)' : 'Кварцевая жила (Ур. 3+)',
-          hp: en ? '14 HP • Fog Flash' : '14 HP • Вспышка обзора',
-          desc: en
-            ? 'Luminous crystalline seam. Breaking it triggers a radiant flash that clears a wide fog-of-war radius!'
-            : 'Светящаяся кристаллическая жила. При разрушении даёт яркую вспышку, широко открывающую туман войны!'
-        },
-        {
-          kind: 'stone',
-          accent: '#ff9d42',
-          name: en ? 'Cracked Basalt (Lvl 6+)' : 'Треснувший базальт (Ур. 6+)',
-          hp: en ? '28 HP • Shatter Wave' : '28 HP • Трещина по соседям',
-          desc: en
-            ? 'Tough veined basalt. Shattering a block sends fracture shocks that damage 4 adjacent rock blocks!'
-            : 'Прочный базальт с янтарными трещинами. При поломке раскалывает 4 соседних блока!'
-        },
-        {
-          kind: 'obsidian',
-          accent: '#ff5a36',
-          name: en ? 'Magma Obsidian (Lvl 8+)' : 'Магматический обсидиан (Ур. 8+)',
-          hp: en ? '48 HP • Ember Eruption' : '48 HP • Жар по 8 соседям',
-          desc: en
-            ? 'Molten deep-core obsidian. Breaking it erupts fiery embers searing all 8 surrounding blocks!'
-            : 'Раскалённый глубинный обсидиан. При разрушении обжигает все 8 соседних блоков!'
-        },
-        {
-          kind: 'art',
-          accent: '#6effb8',
-          name: en ? 'Hidden Artwork (Indestructible)' : 'Скрытая картина (Нерушимый блок)',
-          hp: en ? '∞ Indestructible' : '∞ Нерушимый',
-          desc: en
-            ? 'Sculpted pixel-art relief buried inside every map. Deflects ants, seals the boundary, and triggers Evolved Warrior wall-flankers!'
-            : 'Объёмный рельеф тайной картины. Не разрушается, направляет муравьёв и запускает фланкеров Эво-Воина вдоль стен!'
-        }
+        { kind: 'soil', accent: '#9a7149', name: en ? 'Soft Soil' : 'Мягкая земля', hp: '3 HP', desc: en ? 'Light starting layer in the center.' : 'Мягкий стартовый слой породы.' },
+        { kind: 'clay', accent: '#c97446', name: en ? 'Dense Clay' : 'Плотная глина', hp: '8 HP', desc: en ? 'Mid-map rock veins.' : 'Средняя порода в глубине.' },
+        { kind: 'stone', accent: '#90a4b8', name: en ? 'Ancient Stone' : 'Камень', hp: '18 HP', desc: en ? 'Tough rock — Warriors & venom excel.' : 'Твёрдая порода — для Воинов и яда.' },
+        { kind: 'obsidian', accent: '#b46eff', name: en ? 'Obsidian' : 'Обсидиан', hp: '36–58 HP', desc: en ? 'Deep volcanic glass.' : 'Сверхпрочная глубинная порода.' },
+        { kind: 'art', accent: '#7de8ff', name: en ? 'Quartz Vein (Lvl 3+)' : 'Кварцевая жила (Ур. 3+)', hp: en ? '14 HP • Fog Flash' : '14 HP • Вспышка обзора', desc: en ? 'Clears wide fog-of-war on break.' : 'Широко снимает туман при поломке.' },
+        { kind: 'stone', accent: '#ff9d42', name: en ? 'Cracked Basalt (Lvl 6+)' : 'Треснувший базальт (Ур. 6+)', hp: en ? '28 HP • 4-Way Crack' : '28 HP • Скол 4 соседей', desc: en ? 'Damages 4 adjacent blocks on break.' : 'При поломке бьёт 4 соседних блока.' },
+        { kind: 'obsidian', accent: '#ff5a36', name: en ? 'Magma Obsidian (Lvl 8+)' : 'Магматический обсидиан (Ур. 8+)', hp: en ? '48 HP • 8-Way Sear' : '48 HP • Жар по 8 соседям', desc: en ? 'Sears all 8 neighbors on break.' : 'При поломке обжигает 8 соседей.' },
+        { kind: 'art', accent: '#6effb8', name: en ? 'Hidden Artwork' : 'Скрытая картина', hp: en ? '∞ Indestructible' : '∞ Нерушимый', desc: en ? 'Forms the map relief and guides ants.' : 'Нерушимый рельеф тайной картины.' }
       ];
 
       for (const blk of blocks) {
@@ -3622,97 +3698,19 @@ export class HudController {
         content.appendChild(card);
       }
     } else if (activeTab === 'finds') {
-      const finds: { color: string; emoji: string; name: string; badge: string; desc: string }[] = [
-        {
-          color: '#ffe26a',
-          emoji: '🧊',
-          name: en ? 'Sugar Cube (Main Goal)' : 'Кристалл Сахара (Главная цель)',
-          badge: en ? '1 HP • +1 🍬 Currency & 1 Mutation' : '1 HP • +1 🍬 валюта и 1 мутация',
-          desc: en
-            ? 'Hidden in a different distant direction on every map launch! Discovering it unlocks the next map, awards +1 Sugar Currency for the Shop, and grants 1 permanent Mutation per map.'
-            : 'При каждом запуске карты появляется в новом дальнем секторе! Открывает следующий уровень, даёт +1 🍬 валюту для Лавки и 1 постоянную мутацию за уровень.'
-        },
-        {
-          color: '#5ce8ff',
-          emoji: '♦',
-          name: en ? 'Skill Crystal' : 'Кристалл навыков',
-          badge: en ? '10 HP • +1 to +5 SP' : '10 HP • от +1 до +5 ♦',
-          desc: en
-            ? 'Glowing cyan/violet crystals scattered in the rock. Starts at +1 SP with Worker; unlocking Warrior, Scout, Queen on the map and owning Phase Ant each add +1 ♦ to EVERY crystal and 5-minute bonus!'
-            : 'Сияющие кристаллы в толще породы. С Рабочим дают +1 ♦; разблокировка Воина, Разведчика и Матки на карте (а также наличие Фазового муравья) добавляют ещё по +1 ♦ за КАЖДЫЙ кристалл и 5-минутный бонус!'
-        },
-        {
-          color: '#ff7644',
-          emoji: '💥',
-          name: en ? 'Explosive Spore' : 'Взрывная спора',
-          badge: en ? '5 HP • Big Cavern Blast' : '5 HP • Взрыв пещеры',
-          desc: en
-            ? 'Glowing orange underground pod. When cracked, it detonates and instantly clears a huge cavern of surrounding blocks!'
-            : 'Оранжевая подземная спора. При разрушении мощно взрывается, мгновенно расчищая целую пещеру!'
-        },
-        {
-          color: '#ffe25c',
-          emoji: '✨',
-          name: en ? 'Sugar Dust Vein' : 'Сахарная пыль',
-          badge: en ? '6 HP • ×1.6 Speed (15s)' : '6 HP • Скорость ×1.6 (15с)',
-          desc: en
-            ? 'Golden sparkling pocket. Triggers Sugar Rush fever, boosting the movement and digging speed of ALL ants by ×1.6 for 15 seconds!'
-            : 'Золотая жила сладкой пыли. Запускает Сахарную лихорадку — ускоряет всех муравьёв в ×1.6 раза на 15 секунд!'
-        },
-        {
-          color: '#73f5b8',
-          emoji: '🥚',
-          name: en ? 'Ancient Cocoon' : 'Древний кокон',
-          badge: en ? '7 HP • +3 Bonus Ants' : '7 HP • +3 союзных муравья',
-          desc: en
-            ? 'Iridescent emerald-violet pod. Cracking it immediately frees 3 bonus allied ants (Worker, Scout & Warrior) right at that tunnel!'
-            : 'Мерцающий древний кокон. При вскрытии освобождает 3 бесплатных союзных муравьёв (Рабочего, Разведчика и Воина)!'
-        },
-        {
-          color: '#b875ff',
-          emoji: '⚡',
-          name: en ? 'Energy Geode (Lvl 5+)' : 'Энерго-жеода (Ур. 5+)',
-          badge: en ? '7 HP • -50% Cooldowns' : '7 HP • −50% кулдаунов',
-          desc: en
-            ? 'Electric violet geode. Cracking it immediately cuts Bloodhound & Pheromone Beacon cooldowns in half!'
-            : 'Фиолетовая энерго-жеода. При вскрытии мгновенно сокращает оставшийся кулдаун Ищейки и Маяка на 50%!'
-        },
-        {
-          color: '#ffd845',
-          emoji: '🏰',
-          name: en ? 'Subterranean Outpost (Maps 9–10)' : 'Подземный форпост (Карты 9–10)',
-          badge: en ? 'Bonus Auto-Spawns' : 'Доп. авто-спавн отряда',
-          desc: en
-            ? 'Dormant underground hubs hidden across the 5× Mega-Maps. Dig to capture one, then click it to pick BONUS ants (3 Workers or 1 Ant Rider, 2 Scouts, 1 Warrior, or 1 Phase Ant) that respawn 20s after dying beyond your normal cap! Switching types replaces previous outpost ants.'
-            : 'Спящие базы на гигантских картах 9–10. Откопайте форпост и нажмите на него, чтобы выбрать ДОПОЛНИТЕЛЬНЫХ муравьёв (3 Рабочих или 1 Наездник, 2 Разведчика, 1 Воин или 1 Фазовый) — возрождаются через 20с после гибели сверх лимита! Смена типа заменяет старых муравьёв форпоста.'
-        },
-        {
-          color: '#ff4d88',
-          emoji: '👾',
-          name: en ? 'Sleeping Parasites (Lvl 4+)' : 'Подземные паразиты (Ур. 4+)',
-          badge: en ? 'Danger! • +1/+2 SP Reward' : 'Опасность! • Награда +1/+2 ♦',
-          desc: en
-            ? 'Awaken when uncovered: slowly refill tunnels and eat nearby ants (locking their slot briefly!). Avoid early, or eliminate with 2 aimed Warriors, heavy Scout poison, or Evolved Phase Ant sparks. Un-evolved Workers, Queens & Brood are pure food!'
-            : 'Просыпаются при вскрытии: потихоньку засыпают тоннели и поедают муравьёв рядом (слот освобождается не сразу!). Обходите на старте или убейте 2 Воинами, ядом Разведчиков или искрами Эво-Фазового. Обычные Рабочие, Матка и выводок — просто корм!'
-        },
-        {
-          color: '#ff8ea0',
-          emoji: '🏺',
-          name: en ? 'Secret Artifact' : 'Секретная находка (Артефакт)',
-          badge: en ? '6 HP • +1 Start SP & Permanent Ant Buff' : '6 HP • +1 старт. ♦ и постоянный баф',
-          desc: en
-            ? 'One unique relic hidden on each of the 10 maps. Collecting it permanently adds +1 starting Skill Point AND a unique permanent ant buff!'
-            : 'По одному уникальному артефакту на каждой из 10 карт. Навсегда добавляет +1 стартовое очко навыков И небольшой постоянный баф муравьям!'
-        },
-        {
-          color: '#ffe26a',
-          emoji: '✨',
-          name: en ? 'Altar of Blessings (100% Clear)' : 'Алтарь Благословений (за 100% карты)',
-          badge: en ? '+1 ✨ per 100% Map • 10 New Mechanics' : '+1 ✨ за 100% карты • 10 новых механик',
-          desc: en
-            ? 'Clearing any map to 100% awards +1 ✨ Blessing forever (up to 10). Unlock Overdrive Pulse (V), Crystal Magnet, Forward Outposts, Crystal Echo, Chain Spores, Golden Veins, Abyssal Sonar, Ancient Memory, Bountiful Harvest & Diamond Mandibles!'
-            : 'Полная очистка любой карты на 100% даёт +1 ✨ Благословение навсегда (до 10). Открывайте Импульс колонии (V), Магнит кристаллов, Ранние форпосты, Кристальный отголосок, Цепную детонацию, Золотые жилы, Сонар глубин, Древнюю память, Щедрый рой и Алмазные жвалы!'
-        }
+      const finds: { color: string; icon: PixelIconId; name: string; badge: string; desc: string }[] = [
+        { color: '#ffe26a', icon: 'sugar', name: en ? 'Sugar Cube' : 'Кристалл Сахара', badge: '+1 • +1 Mut', desc: en ? 'Main map goal: unlocks next map, currency & mutation.' : 'Главная цель: открывает следующую карту, валюту и мутацию.' },
+        { color: '#5ce8ff', icon: 'crystal', name: en ? 'Skill Crystal' : 'Кристалл навыков', badge: '+1..+5 ♦', desc: en ? 'Each unlocked ant class (+ Phase) adds +1 ♦ per crystal.' : 'Каждый открытый класс муравья (+ Фазовый) даёт +1 ♦.' },
+        { color: '#ffd845', icon: 'golden_vein', name: en ? 'Golden Vein' : 'Золотая жила', badge: '+2 ♦ • Chain', desc: en ? 'Rare nugget: shatters nearby blocks & grants +2 ♦.' : 'Редкий самородок: цепной скол вокруг и +2 ♦.' },
+        { color: '#63f5ea', icon: 'echo_crystal', name: en ? 'Echo Crystal' : 'Эхо-кристалл', badge: 'Sonar • Ping', desc: en ? 'Pulses wide fog-of-war & highlights nearest crystal.' : 'Сонарная волна: снимает туман и подсвечивает кристалл.' },
+        { color: '#ff7644', icon: 'spore', name: en ? 'Explosive Spore' : 'Взрывная спора', badge: 'Cavern Blast', desc: en ? 'Detonates and clears a round cavern.' : 'Взрывается и расчищает пещеру.' },
+        { color: '#ffe25c', icon: 'rush', name: en ? 'Sugar Dust' : 'Сахарная пыль', badge: '×1.6 SPD • 15s', desc: en ? 'Boosts all ant speed ×1.6 for 15s.' : 'Ускоряет всех муравьёв ×1.6 на 15 сек.' },
+        { color: '#73f5b8', icon: 'cocoon', name: en ? 'Ancient Cocoon' : 'Древний кокон', badge: '+3 Ants', desc: en ? 'Frees 3 bonus allied ants.' : 'Освобождает 3 бесплатных союзников.' },
+        { color: '#b875ff', icon: 'geode', name: en ? 'Energy Geode (Lvl 5+)' : 'Энерго-жеода (Ур. 5+)', badge: '−50% CD', desc: en ? 'Halves Bloodhound & Beacon cooldowns.' : 'Вдвое сокращает КД Ищейки и Маяка.' },
+        { color: '#ffd845', icon: 'outpost', name: en ? 'Outpost (Maps 9–10)' : 'Форпост (Карты 9–10)', badge: 'Auto-Spawn', desc: en ? 'Click once captured to assign role (Barracks / Synthesizer / Accelerator).' : 'После захвата кликни, чтобы выбрать роль (Казарма / Синтезатор / Ускоритель).' },
+        { color: '#ff4d88', icon: 'parasite', name: en ? 'Parasites (Lvl 4+)' : 'Паразиты (Ур. 4+)', badge: '+1/+2 ♦', desc: en ? 'Refill tunnels & eat ants. Kill with Warriors or venom.' : 'Засыпают ходы и едят муравьёв. Бей Воинами или ядом.' },
+        { color: '#ff8ea0', icon: 'artifacts', name: en ? 'Secret Artifact' : 'Секретная находка', badge: '+1 ♦ Start', desc: en ? '1 per map: permanent +1 start SP & ant buff.' : '1 на карту: +1 стартовое ♦ и постоянный баф.' },
+        { color: '#ffe26a', icon: 'blessing', name: en ? 'Blessings (100% Clear)' : 'Благословения (100%)', badge: '+1 ✨ / Map', desc: en ? 'Clear any map to 100% to unlock permanent mechanics.' : 'Очистка карты на 100% даёт +1 ✨ в Алтаре.' }
       ];
 
       for (const f of finds) {
@@ -3721,7 +3719,7 @@ export class HudController {
         card.style.setProperty('--g-color', f.color);
         card.innerHTML = `
           <div class="guide-card-head">
-            <div class="guide-icon-box" style="font-size:20px;">${f.emoji}</div>
+            <div class="guide-icon-box">${renderPixelIcon(f.icon)}</div>
             <div class="guide-card-head-info">
               <div class="guide-card-title">${escapeHtml(f.name)}</div>
               <div class="guide-stat-chips"><span class="guide-chip">${escapeHtml(f.badge)}</span></div>
@@ -3732,42 +3730,12 @@ export class HudController {
         content.appendChild(card);
       }
     } else {
-      const tips: { emoji: string; title: string; desc: string }[] = [
-        {
-          emoji: '🎯',
-          title: en ? 'Tap or Drag to Aim (Pan by Default on Mobile)' : 'Тап или протяжка для прицела (на телефоне — камера по умолчанию)',
-          desc: en
-            ? 'On mobile, dragging the map always pans the camera by default. Tap an ant (or beacon) to deploy/aim — it automatically returns to pan when you run out of ants, or tap the ant button again to deselect!'
-            : 'На телефоне проведение пальцем всегда двигает камеру. Нажмите на муравья (или маяк), чтобы выпускать и целиться — когда муравьи кончатся, управление само вернётся к камере, либо нажмите на кнопку муравья ещё раз, чтобы снять выбор!'
-        },
-        {
-          emoji: '📍',
-          title: en ? 'Smart Flow-Field Beacon (Key B)' : 'Умная феромонная метка (клавиша B)',
-          desc: en
-            ? 'Routes free Workers, Phase Ants & Queen Brood AROUND walls toward your chosen spot for 30s (1.5 min CD, upgradeable for longer duration & +8% tunnel speed per rank!).'
-            : 'Ведёт Рабочих, Фазовых и выводок Матки В ОБХОД стен к выбранной точке на 30 сек (кулдаун 1.5 мин, улучшается по длительности и +8% скорости по тоннелям за ранг!).'
-        },
-        {
-          emoji: '💥',
-          title: en ? 'Crush All Ants (Key X)' : 'Раздавить всех муравьёв (клавиша X)',
-          desc: en
-            ? 'Instantly squashes all active ants on the map (1 min cooldown) so you can immediately re-deploy your full swarm to a brand-new sector!'
-            : 'Мгновенно раздавливает всех активных муравьёв на карте (кулдаун 1 мин), чтобы быстро перебросить рой в новый сектор!'
-        },
-        {
-          emoji: '🛍',
-          title: en ? 'Colony Shop & Secret Achievements' : 'Лавка колонии и секретные ачивки',
-          desc: en
-            ? 'Earn up to 12 Sugar Currency (10 from level Sugars + 2 from Telegram & Boosty) to unlock the Secret Phase Ant (2) and Alien / Cosmic skins (4 each)!'
-            : 'Зарабатывайте до 12 сахарной валюты (10 за сахар на картах + 2 за Telegram и Boosty), чтобы открыть Фазового муравья (2) и скины (по 4)!'
-        },
-        {
-          emoji: '✨',
-          title: en ? '100% Clear Blessings, UI Skins & Gallery' : 'Благословения за 100%, скины UI и Галерея',
-          desc: en
-            ? 'Clearing a map to 100% grants +1 ✨ Blessing to unlock 8 permanent mechanics and saves the iridescent artwork to Gallery. Alien & Cosmic skins also dynamically theme the entire UI!'
-            : 'Полная очистка карты на 100% даёт +1 ✨ Благословение для 8 новых механик и сохраняет шедевр в Галерее. А скины «Инопланетный» и «Космический» преображают стиль всего интерфейса!'
-        }
+      const tips: { icon: PixelIconId; title: string; desc: string }[] = [
+        { icon: 'overview', title: en ? 'Quick Map Overview (Space)' : 'Быстрый обзор карты (Space)', desc: en ? 'Hold Space or click the Eye icon top-right to zoom out on the whole map.' : 'Удерживай Space или нажми на глаз сверху справа, чтобы увидеть всю карту.' },
+        { icon: 'respec', title: en ? 'Skill Tree Respec (1× / Map)' : 'Сброс древа (1× на карту)', desc: en ? 'Try alternative Evolutions anytime — refund 100% SP once per map.' : 'Меняй ветку эволюции прямо в игре: 100% возврат ♦ раз за карту.' },
+        { icon: 'beacon', title: en ? 'Flow-Field Beacon (B)' : 'Феромонная метка (B)', desc: en ? 'Routes Workers, Phase Ants & Brood around walls for 30s.' : 'Ведёт Рабочих, Фазовых и выводок в обход стен на 30 сек.' },
+        { icon: 'crush', title: en ? 'Crush All (X)' : 'Раздавить всех (X)', desc: en ? 'Clears active ants (1m CD) to redeploy your swarm elsewhere.' : 'Сбрасывает активных муравьёв (КД 1м) для переброски роя.' },
+        { icon: 'challenges', title: en ? 'Challenges & Colony Shop' : 'Испытания и Лавка', desc: en ? 'Beat Challenges & find Sugars to earn Sugar Currency for skins, trails & Phase Ant.' : 'Проходи Испытания и находи Сахар, чтобы тратить валюту в Лавке.' }
       ];
 
       for (const tip of tips) {
@@ -3775,7 +3743,7 @@ export class HudController {
         card.className = 'guide-card';
         card.innerHTML = `
           <div class="guide-card-head">
-            <div class="guide-icon-box" style="font-size:19px;">${tip.emoji}</div>
+            <div class="guide-icon-box">${renderPixelIcon(tip.icon)}</div>
             <div class="guide-card-head-info">
               <div class="guide-card-title">${escapeHtml(tip.title)}</div>
             </div>
@@ -3809,24 +3777,38 @@ export class HudController {
     const st = skillTree.state;
     const cur = st.sugarCurrency;
     const activeSkin = st.settings.selectedSkin || 'classic';
-    const maxTotal = isDemoVersion ? 6 : LEVELS.length + 2;
+    const activeTrail = st.settings.selectedTrail || 'classic';
+    const unlockedTrails = st.unlockedTrails || ['classic'];
+    const maxTotal = isDemoVersion
+      ? hideExternalLinks
+        ? 4 + CHALLENGES.length
+        : 6 + CHALLENGES.length
+      : hideExternalLinks
+        ? LEVELS.length + CHALLENGES.length
+        : LEVELS.length + 2 + CHALLENGES.length;
 
     this.modalTitleEl.textContent = t('shopTitle');
     this.modalBodyEl.innerHTML = '';
 
-    // Balance Header
+    // Balance Header (crisp Sanctuary emblem instead of raw OS emoji)
+    const sugarIco = `<span class="shop-inline-ico">${renderPixelIcon('sugar')}</span>`;
     const hero = document.createElement('div');
     hero.className = 'shop-balance-bar';
     hero.innerHTML = `
       <div class="shop-balance-top">
-        <strong>🍬 ${t('shopBalance')}</strong>
-        <span class="shop-balance-pill">🍬 ${cur} <small>(${skillTree.getTotalCurrencyEarned()}/${maxTotal})</small></span>
+        <strong style="display:inline-flex;align-items:center;gap:7px;">${sugarIco}${t('shopBalance')}</strong>
+        <span class="shop-balance-pill" style="display:inline-flex;align-items:center;gap:6px;">${sugarIco}${cur} <small>(${skillTree.getTotalCurrencyEarned()}/${maxTotal})</small></span>
       </div>
-      <div class="shop-balance-hint">${t('shopHint')}</div>
+      <div class="shop-balance-hint">${hideExternalLinks ? t('shopHintStore') : t('shopHint')}</div>
     `;
     this.modalBodyEl.appendChild(hero);
 
-    const previewJobs: { canvas: HTMLCanvasElement; skin: AntSkinId; mode: 'trio' | 'phantom' }[] = [];
+    const previewJobs: {
+      canvas: HTMLCanvasElement;
+      skin: AntSkinId;
+      mode: 'trio' | 'phantom' | 'trail';
+      trail?: TrailStyleId;
+    }[] = [];
 
     // Section 1: Secret Ant (2 currency)
     const secAntHead = document.createElement('div');
@@ -3845,7 +3827,7 @@ export class HudController {
     const phaseInfo = document.createElement('div');
     phaseInfo.className = 'shop-item-info';
     phaseInfo.innerHTML = `
-      <div class="shop-item-title">🌀 ${t('shopPhaseName')}</div>
+      <div class="shop-item-title" style="display:inline-flex;align-items:center;gap:6px;"><span class="shop-inline-ico">${renderPixelIcon('rift')}</span>${t('shopPhaseName')}</div>
       <div class="shop-item-desc">${t('shopPhaseDesc')}</div>
     `;
 
@@ -3856,7 +3838,7 @@ export class HudController {
       phaseAct.textContent = t('shopUnlocked');
     } else {
       phaseAct.className = `action-btn${cur >= 2 ? ' primary' : ''}`;
-      phaseAct.textContent = `${t('shopBuy')} • 🍬 2`;
+      phaseAct.textContent = `${t('shopBuy')} • 2`;
       phaseAct.addEventListener('click', () => {
         if (skillTree.buySecretAnt()) {
           this.engine.audio.playShopPurchase();
@@ -3873,17 +3855,57 @@ export class HudController {
     phaseCard.appendChild(phaseAct);
     this.modalBodyEl.appendChild(phaseCard);
 
-    // Section 2: Cosmetic Skins with Live Animated Preview!
+    // Section 2: Cosmetic Skins with Live Side-by-Side Cavern Comparison!
     const secSkinHead = document.createElement('div');
     secSkinHead.className = 'settings-label';
     secSkinHead.textContent = t('shopSectionSkins');
     this.modalBodyEl.appendChild(secSkinHead);
 
-    const skins: { id: 'classic' | 'alien' | 'cosmic'; name: string; desc: string; cost: number; fullOnly?: boolean }[] = [
+    const skins: { id: 'classic' | 'royal' | 'cyber' | 'alien' | 'cosmic'; name: string; desc: string; cost: number; fullOnly?: boolean }[] = [
       { id: 'classic', name: t('shopSkinClassicName'), desc: t('shopSkinClassicDesc'), cost: 0 },
+      { id: 'royal', name: t('shopSkinRoyalName'), desc: t('shopSkinRoyalDesc'), cost: 2 },
+      { id: 'cyber', name: t('shopSkinCyberName'), desc: t('shopSkinCyberDesc'), cost: 2 },
       { id: 'alien', name: t('shopSkinAlienName'), desc: t('shopSkinAlienDesc'), cost: 4 },
       { id: 'cosmic', name: t('shopSkinCosmicName'), desc: t('shopSkinCosmicDesc'), cost: 4, fullOnly: isDemoVersion }
     ];
+
+    const enShop = getLang() === 'en';
+    const compareTarget = this.shopCompareSkin && this.shopCompareSkin !== activeSkin ? this.shopCompareSkin : null;
+    if (compareTarget) {
+      const curName = skins.find((s) => s.id === activeSkin)?.name || activeSkin;
+      const cmpName = skins.find((s) => s.id === compareTarget)?.name || compareTarget;
+      const cmpBar = document.createElement('div');
+      cmpBar.className = 'shop-compare-bar';
+      const c1 = document.createElement('canvas');
+      c1.className = 'shop-compare-canvas';
+      c1.width = 180;
+      c1.height = 62;
+      const c2 = document.createElement('canvas');
+      c2.className = 'shop-compare-canvas';
+      c2.width = 180;
+      c2.height = 62;
+      previewJobs.push({ canvas: c1, skin: activeSkin, mode: 'trio' });
+      previewJobs.push({ canvas: c2, skin: compareTarget, mode: 'trio' });
+
+      const col1 = document.createElement('div');
+      col1.className = 'shop-compare-col';
+      col1.innerHTML = `<div class="shop-compare-lbl">${enShop ? 'Equipped' : 'Текущий'}: ${escapeHtml(curName)}</div>`;
+      col1.appendChild(c1);
+
+      const vs = document.createElement('div');
+      vs.className = 'shop-compare-vs';
+      vs.textContent = 'VS';
+
+      const col2 = document.createElement('div');
+      col2.className = 'shop-compare-col';
+      col2.innerHTML = `<div class="shop-compare-lbl">${enShop ? 'Preview' : 'Примерка'}: ${escapeHtml(cmpName)}</div>`;
+      col2.appendChild(c2);
+
+      cmpBar.appendChild(col1);
+      cmpBar.appendChild(vs);
+      cmpBar.appendChild(col2);
+      this.modalBodyEl.appendChild(cmpBar);
+    }
 
     for (const sk of skins) {
       const owned = st.unlockedSkins.includes(sk.id);
@@ -3904,6 +3926,9 @@ export class HudController {
         <div class="shop-item-desc">${escapeHtml(sk.desc)}</div>
       `;
 
+      const actCol = document.createElement('div');
+      actCol.className = 'shop-item-actions';
+
       const btn = document.createElement('button');
       if (sk.fullOnly && !owned) {
         btn.className = 'action-btn demo-full-btn';
@@ -3918,6 +3943,7 @@ export class HudController {
         btn.textContent = t('shopEquip');
         btn.addEventListener('click', () => {
           if (skillTree.selectSkin(sk.id)) {
+            this.shopCompareSkin = null;
             this.menuBg.setSkin(sk.id);
             this.applySkinTheme(sk.id);
             this.engine.audio.playUiClick();
@@ -3927,9 +3953,10 @@ export class HudController {
         });
       } else {
         btn.className = `action-btn${cur >= sk.cost ? ' primary' : ''}`;
-        btn.textContent = `${t('shopBuy')} • 🍬 ${sk.cost}`;
+        btn.textContent = `${t('shopBuy')} • ${sk.cost}`;
         btn.addEventListener('click', () => {
           if (sk.id !== 'classic' && skillTree.buySkin(sk.id)) {
+            this.shopCompareSkin = null;
             this.menuBg.setSkin(sk.id);
             this.applySkinTheme(sk.id);
             this.engine.audio.playShopPurchase();
@@ -3941,14 +3968,99 @@ export class HudController {
           }
         });
       }
+      actCol.appendChild(btn);
+
+      if (!equipped) {
+        const cmpBtn = document.createElement('button');
+        const isComparing = this.shopCompareSkin === sk.id;
+        cmpBtn.type = 'button';
+        cmpBtn.className = `action-btn shop-preview-btn${isComparing ? ' primary' : ''}`;
+        cmpBtn.textContent = isComparing
+          ? enShop ? 'Previewing ✓' : 'В примерке ✓'
+          : enShop ? 'Compare' : 'Сравнить';
+        cmpBtn.addEventListener('click', () => {
+          this.shopCompareSkin = isComparing ? null : sk.id;
+          this.menuBg.setSkin(this.shopCompareSkin || activeSkin);
+          this.engine.audio.playUiClick();
+          this.renderShopContent();
+        });
+        actCol.appendChild(cmpBtn);
+      }
 
       card.appendChild(cv);
       card.appendChild(info);
-      card.appendChild(btn);
+      card.appendChild(actCol);
       this.modalBodyEl.appendChild(card);
     }
 
-    // Live 30fps animated preview loop for all skin & Phase Ant canvases!
+    // Section 3: Cosmetic Trails & Nest Glow (with live animated trail canvases!)
+    const secTrailHead = document.createElement('div');
+    secTrailHead.className = 'settings-label';
+    secTrailHead.textContent = t('shopSectionTrails');
+    this.modalBodyEl.appendChild(secTrailHead);
+
+    const trailGrid = document.createElement('div');
+    trailGrid.className = 'shop-trail-grid';
+    const trails: { id: TrailStyleId; name: string; desc: string; cost: number }[] = [
+      { id: 'classic', name: t('shopTrailClassicName'), desc: t('shopTrailClassicDesc'), cost: 0 },
+      { id: 'stardust', name: t('shopTrailStardustName'), desc: t('shopTrailStardustDesc'), cost: 1 },
+      { id: 'ember', name: t('shopTrailEmberName'), desc: t('shopTrailEmberDesc'), cost: 1 }
+    ];
+    for (const tr of trails) {
+      const owned = unlockedTrails.includes(tr.id);
+      const equipped = activeTrail === tr.id;
+      const tCard = document.createElement('div');
+      tCard.className = `shop-trail-card${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+
+      const tCv = document.createElement('canvas');
+      tCv.className = 'shop-trail-preview';
+      tCv.width = 160;
+      tCv.height = 58;
+      previewJobs.push({ canvas: tCv, skin: activeSkin, mode: 'trail', trail: tr.id });
+      tCard.appendChild(tCv);
+
+      const tMeta = document.createElement('div');
+      tMeta.innerHTML = `
+        <div class="shop-trail-name">${escapeHtml(tr.name)}</div>
+        <div class="shop-trail-desc">${escapeHtml(tr.desc)}</div>
+      `;
+      tCard.appendChild(tMeta);
+
+      const tBtn = document.createElement('button');
+      if (equipped) {
+        tBtn.className = 'action-btn primary';
+        tBtn.disabled = true;
+        tBtn.textContent = t('shopEquipped');
+      } else if (owned) {
+        tBtn.className = 'action-btn';
+        tBtn.textContent = t('shopEquip');
+        tBtn.addEventListener('click', () => {
+          if (skillTree.selectTrail(tr.id)) {
+            this.engine.audio.playUiClick();
+            this.showToast(t('toastTrailEquipped', { name: tr.name }));
+            this.renderShopContent();
+          }
+        });
+      } else {
+        tBtn.className = `action-btn${cur >= tr.cost ? ' primary' : ''}`;
+        tBtn.textContent = `${t('shopBuy')} • ${tr.cost}`;
+        tBtn.addEventListener('click', () => {
+          if (tr.id !== 'classic' && skillTree.buyTrail(tr.id)) {
+            this.engine.audio.playShopPurchase();
+            this.showToast(t('toastTrailBought', { name: tr.name }));
+            this.syncMenuSummary();
+            this.renderShopContent();
+          } else {
+            this.showToast(t('toastNeedCurrency', { cost: tr.cost }));
+          }
+        });
+      }
+      tCard.appendChild(tBtn);
+      trailGrid.appendChild(tCard);
+    }
+    this.modalBodyEl.appendChild(trailGrid);
+
+    // Live animated preview loop for skins, Phase Ant & Colony Trails!
     let t0 = performance.now();
     const renderPreviews = (now: number) => {
       if (this.modalBackdropEl.classList.contains('hidden')) {
@@ -3961,24 +4073,66 @@ export class HudController {
         if (!g) continue;
         const cw = job.canvas.width;
         const ch = job.canvas.height;
-        g.fillStyle = job.skin === 'cosmic' ? '#090e22' : job.skin === 'alien' ? '#140b18' : '#08170f';
-        g.fillRect(0, 0, cw, ch);
-        if (job.mode === 'phantom') {
-          const blink = (sec * 0.55) % 1;
-          const ax = 42 + blink * 76;
-          g.strokeStyle = 'rgba(130, 235, 255, 0.32)';
-          g.lineWidth = 1.5;
-          g.setLineDash([4, 4]);
-          g.beginPath();
-          g.moveTo(26, ch * 0.5);
-          g.lineTo(134, ch * 0.5);
-          g.stroke();
-          g.setLineDash([]);
-          drawDetailedAnt(g, 'phantom', ax, ch * 0.5 + Math.sin(sec * 3) * 3, 0, sec * 10, 0, 5.4, job.skin);
+        if (job.mode === 'trail') {
+          const trId = job.trail || 'classic';
+          g.fillStyle = trId === 'stardust' ? '#090d20' : trId === 'ember' ? '#1c0c08' : '#091610';
+          g.fillRect(0, 0, cw, ch);
+          const prog = (sec * 0.36) % 1;
+          const ax = 18 + prog * (cw - 34);
+          const ay = ch * 0.52 + Math.sin(sec * 3.2) * 5;
+          for (let i = 1; i <= 14; i++) {
+            const backX = Math.round(ax - i * 6.5);
+            if (backX < 4) continue;
+            const frac = 1 - i / 15;
+            const wobbleY = Math.round(ay + Math.sin(sec * 3.2 - i * 0.45) * 5 + Math.cos(i * 2.1 + sec * 4) * 3.0);
+            const sz = Math.max(2, Math.round(1.4 + frac * 2.2));
+            if (trId === 'stardust') {
+              g.fillStyle = i % 3 === 0
+                ? `rgba(218,248,255,${(frac * 0.9).toFixed(2)})`
+                : i % 3 === 1
+                  ? `rgba(176,162,255,${(frac * 0.85).toFixed(2)})`
+                  : `rgba(255,236,170,${(frac * 0.78).toFixed(2)})`;
+            } else if (trId === 'ember') {
+              g.fillStyle = i % 3 === 0
+                ? `rgba(255,224,132,${(frac * 0.9).toFixed(2)})`
+                : i % 3 === 1
+                  ? `rgba(255,138,52,${(frac * 0.85).toFixed(2)})`
+                  : `rgba(220,74,38,${(frac * 0.72).toFixed(2)})`;
+            } else {
+              g.fillStyle = `rgba(92,232,146,${(frac * 0.34).toFixed(2)})`;
+            }
+            g.fillRect(backX - (sz >> 1), wobbleY - (sz >> 1), sz, sz);
+          }
+          drawDetailedAnt(g, 'worker', ax, ay, 0, sec * 9, 0, 4.4, job.skin);
         } else {
-          drawDetailedAnt(g, 'worker', 36, ch * 0.52, -0.15 + Math.sin(sec * 1.4) * 0.14, sec * 8, 0, 4.8, job.skin);
-          drawDetailedAnt(g, 'warrior', 82, ch * 0.52, 0.08 + Math.cos(sec * 1.2) * 0.12, sec * 7, Math.sin(sec * 4) > 0.7 ? 1 : 0, 4.7, job.skin);
-          drawDetailedAnt(g, 'queen', 128, ch * 0.52, -0.08 + Math.sin(sec * 0.9) * 0.1, sec * 4.5, 0, 4.2, job.skin);
+          g.fillStyle =
+            job.skin === 'cosmic'
+              ? '#090e22'
+              : job.skin === 'alien'
+                ? '#140b18'
+                : job.skin === 'royal'
+                  ? '#191208'
+                  : job.skin === 'cyber'
+                    ? '#071422'
+                    : '#08170f';
+          g.fillRect(0, 0, cw, ch);
+          if (job.mode === 'phantom') {
+            const blink = (sec * 0.55) % 1;
+            const ax = 42 + blink * 76;
+            g.strokeStyle = 'rgba(130, 235, 255, 0.32)';
+            g.lineWidth = 1.5;
+            g.setLineDash([4, 4]);
+            g.beginPath();
+            g.moveTo(26, ch * 0.5);
+            g.lineTo(134, ch * 0.5);
+            g.stroke();
+            g.setLineDash([]);
+            drawDetailedAnt(g, 'phantom', ax, ch * 0.5 + Math.sin(sec * 3) * 3, 0, sec * 10, 0, 5.4, job.skin);
+          } else {
+            drawDetailedAnt(g, 'worker', 36, ch * 0.52, -0.15 + Math.sin(sec * 1.4) * 0.14, sec * 8, 0, 4.8, job.skin);
+            drawDetailedAnt(g, 'warrior', 82, ch * 0.52, 0.08 + Math.cos(sec * 1.2) * 0.12, sec * 7, Math.sin(sec * 4) > 0.7 ? 1 : 0, 4.7, job.skin);
+            drawDetailedAnt(g, 'queen', 128, ch * 0.52, -0.08 + Math.sin(sec * 0.9) * 0.1, sec * 4.5, 0, 4.2, job.skin);
+          }
         }
       }
       this.shopPreviewRafId = requestAnimationFrame(renderPreviews);
@@ -4018,12 +4172,13 @@ export class HudController {
       card.className = `blessing-card${owned ? ' owned' : ''}`;
       card.style.setProperty('--bl-accent', b.accent);
       card.innerHTML = `
-        <div class="blessing-icon-box">${b.icon}</div>
+        <div class="blessing-icon-box">${renderPixelIcon(b.icon as PixelIconId)}</div>
         <div class="card-row-info" style="flex:1;min-width:0;">
           <div class="card-row-title">
             <span style="color:${owned ? b.accent : 'var(--text-main)'}">${escapeHtml(loc(b.name, b.nameEn))}</span>
           </div>
           <div class="card-row-desc">${escapeHtml(loc(b.description, b.descriptionEn))}</div>
+          <div class="blessing-formula">${escapeHtml(loc(b.formulaRu, b.formulaEn))}</div>
         </div>
       `;
 
@@ -4079,6 +4234,7 @@ export class HudController {
 
   /** Full Game Showcase Modal (4 massive levels, more finds, Cosmic skin, one-time purchase forever + Boosty QR!) */
   openFullGameModal() {
+    if (hideExternalLinks) return;
     this.openModal(t('fullGameModalTitle'));
     this.modalBodyEl.innerHTML = `
       <div class="full-game-modal">
@@ -4203,16 +4359,23 @@ export class HudController {
     this.levelNameEl.textContent = loc(world.level.name, world.level.nameEn);
     const pendingMut = skillTree.state.pendingMutationPicks || 0;
     const hasPendingMut = pendingMut > 0 && skillTree.state.mutations.length < MUTATIONS.length;
-    this.statMutCountEl.textContent = hasPendingMut
-      ? `${skillTree.state.mutations.length}+${pendingMut}`
-      : String(skillTree.state.mutations.length);
+    if (this.statMutCountEl) {
+      this.statMutCountEl.textContent = hasPendingMut
+        ? `${skillTree.state.mutations.length}+${pendingMut}`
+        : String(skillTree.state.mutations.length);
+    }
+    this.hudCodexBadgeEl?.classList.toggle('hidden', !hasPendingMut);
     document.getElementById('btn-mutations')?.classList.toggle('mutations-available', hasPendingMut);
     this.statBlessingsCountEl.textContent = String(skillTree.state.blessingPoints);
     const hasBlessingsAvail =
       skillTree.state.blessingPoints > 0 && skillTree.state.unlockedBlessings.length < BLESSINGS.length;
     document.getElementById('btn-blessings')?.classList.toggle('blessings-available', hasBlessingsAvail);
-    this.statArtifactsCountEl.textContent = `${skillTree.state.artifacts.length}/${SECRET_ARTIFACTS.length}`;
-    this.statAchCountEl.textContent = `${skillTree.state.achievements.length}/${ACHIEVEMENTS.length}`;
+    if (this.statArtifactsCountEl) {
+      this.statArtifactsCountEl.textContent = `${skillTree.state.artifacts.length}/${SECRET_ARTIFACTS.length}`;
+    }
+    if (this.statAchCountEl) {
+      this.statAchCountEl.textContent = `${skillTree.state.achievements.length}/${ACHIEVEMENTS.length}`;
+    }
     this.statSpEl.textContent = String(skillTree.state.skillPoints);
     const spSec = Math.max(0, Math.ceil(this.engine.bonusSpTimerSec));
     this.statSpTimerEl.textContent = `${Math.floor(spSec / 60)}:${String(spSec % 60).padStart(2, '0')}`;
@@ -4231,6 +4394,15 @@ export class HudController {
 
     this.statArtEl.textContent = `${artPct}%`;
     this.statDigEl.textContent = digLabel;
+    if (this.digTooltipEl) {
+      const remBlocks = Math.max(0, stats.totalBreakable - stats.dugBreakable);
+      const en = getLang() === 'en';
+      this.digTooltipEl.innerHTML = stats.mapCleared
+        ? `<strong>100%</strong> • ${en ? 'All blocks excavated!' : 'Вся порода выкопана!'}`
+        : `<div>${en ? 'Dug' : 'Выкопано'}: <strong>${formatNum(stats.dugBreakable)}</strong> / ${formatNum(stats.totalBreakable)}</div>
+           <div class="dig-tt-rem">${en ? 'Remaining' : 'Осталось до 100%'}: ${formatNum(remBlocks)} ${en ? 'blocks' : 'бл.'}</div>
+           <div style="opacity:0.8;margin-top:2px;">${en ? 'Artwork revealed' : 'Рисунок открыт'}: ${artPct}%</div>`;
+    }
 
     if (stats.sugarFound) {
       this.sugarChipEl.classList.remove('sugar-searching');
@@ -4242,18 +4414,73 @@ export class HudController {
       this.statSugarEl.textContent = t('sugarSearching');
     }
 
+    const activeCh = skillTree.activeChallenge;
+    this.challengeChipEl?.classList.toggle('hidden', !activeCh);
+    if (activeCh && this.statChallengeTextEl) {
+      if (this.engine.challengeTimeLeft !== null) {
+        const sec = Math.max(0, Math.ceil(this.engine.challengeTimeLeft));
+        const timeStr = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        this.statChallengeTextEl.textContent = `${loc(activeCh.name, activeCh.nameEn)} • ${timeStr}`;
+        this.challengeChipEl.classList.toggle('urgent', sec <= 30);
+      } else {
+        this.statChallengeTextEl.textContent = loc(activeCh.name, activeCh.nameEn);
+        this.challengeChipEl.classList.remove('urgent');
+      }
+    }
+    const activeDoc =
+      !activeCh && skillTree.areDoctrinesUnlocked()
+        ? skillTree.state.settings.selectedDoctrine || 'balanced'
+        : 'balanced';
+    this.doctrineChipEl?.classList.toggle('hidden', activeDoc === 'balanced');
+    if (activeDoc !== 'balanced' && this.statDoctrineTextEl) {
+      const dDef = getDoctrineDef(activeDoc);
+      const docName = loc(dDef.name, dDef.nameEn);
+      this.statDoctrineTextEl.textContent = docName;
+      this.doctrineChipEl.style.setProperty('--doc-accent', dDef.accent);
+      if (this.doctrineTooltipEl) {
+        const prosText = loc(dDef.pros, dDef.prosEn);
+        const consText = loc(dDef.cons, dDef.consEn);
+        const ttKey = `${dDef.id}:${getLang()}`;
+        if (this.doctrineTooltipEl.dataset.key !== ttKey) {
+          this.doctrineTooltipEl.dataset.key = ttKey;
+          this.doctrineTooltipEl.innerHTML = `
+            <div class="doc-tt-head">${escapeHtml(docName)}</div>
+            <div class="doc-tt-pros">▲ ${escapeHtml(prosText)}</div>
+            <div class="doc-tt-cons">▼ ${escapeHtml(consText)}</div>
+          `;
+        }
+      }
+    }
+    this.btnOverviewEl?.classList.toggle('active', this.engine.overviewActive);
+
     const rushSec = Math.ceil(this.engine.sugarRushTimer);
     this.rushChipEl.classList.toggle('hidden', rushSec <= 0);
     if (rushSec > 0) this.statRushEl.textContent = `${rushSec}${t('secShort')}`;
 
-    const autoOn = skillTree.state.settings.autoSummon;
+    const colStats = skillTree.getColonyStats();
+    const toolsLocked = Boolean(activeCh?.modifiers.disableTools);
+    const autoDisabledByDoctrine = Boolean(colStats.doctrineDisableAuto);
+    const beaconDisabledByDoctrine = Boolean(colStats.doctrineDisableBeacon);
+    this.btnAutoSummonEl.parentElement?.classList.toggle('hidden', toolsLocked || autoDisabledByDoctrine);
+    this.btnBeaconEl.classList.toggle('hidden', toolsLocked || beaconDisabledByDoctrine);
+
+    const autoOn = skillTree.state.settings.autoSummon && !autoDisabledByDoctrine;
     const autoMode = skillTree.state.settings.autoSummonMode || 'smart';
-    const modeIcon = autoMode === 'beacon' ? '📍' : autoMode === 'nest' ? '🏠' : '🎯';
+    const modeShort =
+      autoMode === 'cleanup'
+        ? t('autoModeCleanup')
+        : autoMode === 'cursor'
+          ? t('autoModeCursor')
+          : autoMode === 'beacon'
+            ? t('autoModeBeacon')
+            : autoMode === 'nest'
+              ? t('autoModeNest')
+              : t('autoModeSmart');
     this.btnAutoSummonEl.classList.toggle('auto-on', autoOn);
     this.btnAutoConfigEl.classList.toggle('active', this.autoPopoverOpen);
-    this.autoFabStatusEl.textContent = autoOn ? `${modeIcon} ${t('setOn')}` : t('setOff');
+    this.autoFabStatusEl.textContent = autoOn ? modeShort : t('setOff');
 
-    // Left-side Pheromone Beacon button (30s active duration -> 2m cooldown!)
+    // Left-side Pheromone Beacon button (30s active duration -> cooldown!) with vertical charge fill
     const beaconActive = Boolean(this.engine.beacon && this.engine.beacon.timeLeft > 0);
     const beaconCd = !beaconActive && this.engine.beaconCooldown > 0;
     this.btnBeaconEl.classList.toggle('beacon-active', this.engine.beaconMode);
@@ -4261,16 +4488,20 @@ export class HudController {
     this.btnBeaconEl.classList.toggle('beacon-cooldown', beaconCd && !this.engine.beaconMode);
     if (this.engine.beaconMode) {
       this.beaconFabStatusEl.textContent = t('beaconAim');
+      this.btnBeaconEl.style.setProperty('--cd-pct', '1');
     } else if (beaconActive && this.engine.beacon) {
       this.beaconFabStatusEl.textContent = `${Math.ceil(this.engine.beacon.timeLeft)}${t('secShort')}`;
+      this.btnBeaconEl.style.setProperty('--cd-pct', String(Math.max(0.05, this.engine.beacon.timeLeft / Math.max(1, this.engine.beacon.maxDuration))));
     } else if (beaconCd) {
       const sec = Math.ceil(this.engine.beaconCooldown);
       this.beaconFabStatusEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      this.btnBeaconEl.style.setProperty('--cd-pct', String(Math.max(0, Math.min(1, 1 - this.engine.beaconCooldown / Math.max(1, colStats.beaconCooldownSec)))));
     } else {
       this.beaconFabStatusEl.textContent = t('ready');
+      this.btnBeaconEl.style.setProperty('--cd-pct', '1');
     }
 
-    // Left-side Crush All Ants button (1 min cooldown!)
+    // Left-side Crush All Ants button (1 min cooldown!) with vertical charge fill
     const crushCd = this.engine.crushCooldown > 0;
     const hasAnts = this.engine.ants.ants.length > 0;
     this.btnCrushAntsEl.classList.toggle('beacon-cooldown', crushCd);
@@ -4278,11 +4509,13 @@ export class HudController {
     if (crushCd) {
       const sec = Math.ceil(this.engine.crushCooldown);
       this.crushFabStatusEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      this.btnCrushAntsEl.style.setProperty('--cd-pct', String(Math.max(0, Math.min(1, 1 - this.engine.crushCooldown / 60))));
     } else {
       this.crushFabStatusEl.textContent = t('ready');
+      this.btnCrushAntsEl.style.setProperty('--cd-pct', '1');
     }
 
-    // Left-side Colony Overdrive Pulse button (visible when Blessing is unlocked!)
+    // Left-side Colony Overdrive Pulse button (visible when Blessing is unlocked!) with vertical charge fill
     const hasOverdrive = skillTree.hasBlessing('blessing_overdrive_pulse');
     this.btnOverdriveEl.classList.toggle('hidden', !hasOverdrive);
     if (hasOverdrive) {
@@ -4292,11 +4525,14 @@ export class HudController {
       this.btnOverdriveEl.classList.toggle('beacon-cooldown', odCd);
       if (odActive) {
         this.overdriveFabStatusEl.textContent = `${Math.ceil(this.engine.overdriveTimer)}${t('secShort')}`;
+        this.btnOverdriveEl.style.setProperty('--cd-pct', String(Math.max(0.05, this.engine.overdriveTimer / 10)));
       } else if (odCd) {
         const sec = Math.ceil(this.engine.overdriveCooldown);
         this.overdriveFabStatusEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        this.btnOverdriveEl.style.setProperty('--cd-pct', String(Math.max(0, Math.min(1, 1 - this.engine.overdriveCooldown / 90))));
       } else {
         this.overdriveFabStatusEl.textContent = t('ready');
+        this.btnOverdriveEl.style.setProperty('--cd-pct', '1');
       }
     }
 
@@ -4344,9 +4580,11 @@ export class HudController {
         const iconType: SkillIcon = id === 'queen' ? 'queen' : id === 'compass' ? 'compass' : id === 'phantom' ? 'phase' : 'ant';
         btn.innerHTML = `
           <span class="ant-key">${cfg.hotkey}</span>
+          <span class="ant-evo-pip" aria-hidden="true">✦</span>
           <span class="ant-icon-svg" style="color:${cfg.color}">${renderSkillSvg(iconType)}</span>
           <span class="ant-name"></span>
           <span class="ant-count"></span>
+          <div class="ant-build-tooltip" role="tooltip"></div>
         `;
         btn.addEventListener('pointerdown', (ev) => {
           if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
@@ -4365,7 +4603,8 @@ export class HudController {
         this.antBarButtons.set(id, {
           btn,
           nameEl: btn.querySelector('.ant-name') as HTMLElement,
-          countEl: btn.querySelector('.ant-count') as HTMLElement
+          countEl: btn.querySelector('.ant-count') as HTMLElement,
+          tooltipEl: btn.querySelector('.ant-build-tooltip') as HTMLElement
         });
       }
     }
@@ -4394,14 +4633,186 @@ export class HudController {
         }
       }
 
-      const nextClass = `ant-btn${selectedAnt === id ? ' active' : ''}${!unlocked || onCooldown ? ' locked' : ''}`;
+      const hasEvo =
+        (id === 'worker' && (colStats.worker.evolved || Boolean(colStats.worker.riderEvolved))) ||
+        (id === 'warrior' && (colStats.warrior.evolved || Boolean(colStats.warrior.seismicEvolved))) ||
+        (id === 'scout' && (colStats.scout.evolved || Boolean(colStats.scout.plasmaEvolved))) ||
+        (id === 'queen' && (colStats.queen.evolved || Boolean(colStats.queen.matriarchEvolved))) ||
+        (id === 'phantom' && Boolean(colStats.phantom?.evolved || colStats.phantom?.riftEvolved));
+      const nextClass = `ant-btn${selectedAnt === id ? ' active' : ''}${hasEvo ? ' has-evo' : ''}${!unlocked || onCooldown ? ' locked' : ''}`;
       if (entry.btn.className !== nextClass) entry.btn.className = nextClass;
 
       const shortNm = loc(cfg.shortName, cfg.shortNameEn);
       const nextName = unlocked ? shortNm : `🔒 ${shortNm}`;
       if (entry.nameEl.textContent !== nextName) entry.nameEl.textContent = nextName;
       if (entry.countEl.textContent !== subText) entry.countEl.textContent = subText;
+
+      // One-click / hover Quick Build Inspector right above the ant slot!
+      const enTt = getLang() === 'en';
+      let evoName = '';
+      let dmgVal = Math.max(1, Math.round(cfg.baseDamage * colStats.globalDmgMult));
+      let spdMult = colStats.globalSpeedMult;
+      let lifeVal = Math.round(cfg.baseLifespan * colStats.globalLifeMult);
+      if (id === 'worker') {
+        dmgVal = Math.max(1, Math.round((cfg.baseDamage + colStats.worker.dmgBonus) * (colStats.worker.dmgMult || 1) * colStats.globalDmgMult));
+        spdMult = colStats.worker.speedMult;
+        lifeVal = Math.round(cfg.baseLifespan * colStats.worker.lifeMult * colStats.globalLifeMult);
+        if (colStats.worker.riderEvolved) evoName = enTt ? 'Ant Rider' : 'Муравей-наездник';
+        else if (colStats.worker.evolved) evoName = enTt ? 'Titan Worker' : 'Титан-труженик';
+      } else if (id === 'warrior') {
+        dmgVal = Math.max(1, Math.round((cfg.baseDamage + colStats.warrior.dmgBonus) * (colStats.warrior.dmgMult || 1) * colStats.globalDmgMult));
+        spdMult = colStats.warrior.speedMult;
+        lifeVal = Math.round(cfg.baseLifespan * colStats.globalLifeMult);
+        if (colStats.warrior.seismicEvolved) evoName = enTt ? 'Seismic Hammer' : 'Сейсмический молот';
+        else if (colStats.warrior.evolved) evoName = enTt ? 'Wall-Splitter' : 'Расщепляющий таран';
+      } else if (id === 'scout') {
+        dmgVal = Math.max(1, Math.round((cfg.baseDamage + colStats.scout.dmgBonus) * (colStats.scout.dmgMult || 1) * colStats.globalDmgMult));
+        spdMult = colStats.scout.speedMult;
+        lifeVal = Math.round(cfg.baseLifespan * colStats.scout.lifeMult * colStats.globalLifeMult);
+        if (colStats.scout.plasmaEvolved) evoName = enTt ? 'Plasma Ricochet' : 'Плазменный рикошет';
+        else if (colStats.scout.evolved) evoName = enTt ? 'Acid Volley' : 'Кислотный залп';
+      } else if (id === 'queen') {
+        dmgVal = Math.max(1, Math.round((cfg.baseDamage + colStats.queen.broodDmgBonus) * colStats.globalDmgMult));
+        lifeVal = Math.round(cfg.baseLifespan * colStats.queen.broodLifeMult * colStats.globalLifeMult);
+        if (colStats.queen.matriarchEvolved) evoName = enTt ? 'Brood Matriarch' : 'Матриарх-титан';
+        else if (colStats.queen.evolved) evoName = enTt ? 'Swarm Empress' : 'Императрица роя';
+      } else if (id === 'phantom') {
+        dmgVal = Math.max(1, Math.round((cfg.baseDamage + (colStats.phantom?.dmgBonus || 0)) * (colStats.phantom?.dmgMult || 1) * colStats.globalDmgMult));
+        spdMult = colStats.phantom?.speedMult || colStats.globalSpeedMult;
+        lifeVal = Math.round(cfg.baseLifespan * colStats.globalLifeMult);
+        if (colStats.phantom?.riftEvolved) evoName = enTt ? 'Singularity Rift' : 'Разлом сингулярности';
+        else if (colStats.phantom?.evolved) evoName = enTt ? 'Quantum Sparks' : 'Квантовые искры';
+      }
+      const activeMuts = skillTree.state.mutations.length;
+      const ttKey = `${id}:${unlocked}:${dmgVal}:${Math.round(spdMult * 100)}:${lifeVal}:${evoName}:${activeMuts}:${getLang()}`;
+      if (entry.tooltipEl.dataset.key !== ttKey) {
+        entry.tooltipEl.dataset.key = ttKey;
+        const fullNm = loc(cfg.name, cfg.nameEn);
+        if (!unlocked) {
+          entry.tooltipEl.innerHTML = `<div class="abt-title">${escapeHtml(fullNm)}</div><div class="abt-stats">${enTt ? 'Unlock in Skill Tree (Tab)' : 'Откройте в Древе навыков (Tab)'}</div>`;
+        } else {
+          entry.tooltipEl.innerHTML = `
+            <div class="abt-title">${escapeHtml(fullNm)}</div>
+            <div class="abt-stats">
+              <span>⚔ ${dmgVal}</span>
+              <span>⚡ ×${spdMult.toFixed(2)}</span>
+              <span>⏳ ${lifeVal}${t('secShort')}</span>
+            </div>
+            ${evoName ? `<div class="abt-evo">✦ ${escapeHtml(evoName)}</div>` : ''}
+            ${activeMuts > 0 ? `<div class="abt-mut">${enTt ? `Mutations active: ${activeMuts}` : `Мутаций колонии: ${activeMuts}`}</div>` : ''}
+          `;
+        }
+      }
     }
+  }
+
+  /** Live Hovered Rock Strength Inspector: updates cleanly on mouse move, hidden over fog of war! */
+  private bindRockInspector() {
+    this.gameCanvasEl.addEventListener('pointermove', (e) => {
+      if (this.mode !== 'classic' || !this.rockInspectorEl) return;
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') {
+        this.rockInspectorEl.classList.add('hidden');
+        return;
+      }
+      const now = performance.now();
+      if (now - this.rockInspLastMs < 65) return;
+      this.rockInspLastMs = now;
+      this.updateRockInspector();
+    });
+    this.gameCanvasEl.addEventListener('pointerleave', () => {
+      this.rockInspectorEl?.classList.add('hidden');
+    });
+  }
+
+  private updateRockInspector() {
+    if (!this.rockInspectorEl || !this.rockInspDotEl || !this.rockInspNameEl || !this.rockInspHpEl || !this.rockInspFillEl) {
+      return;
+    }
+    const info = this.engine.getHoveredRockInfo();
+    if (!info) {
+      this.rockInspectorEl.classList.add('hidden');
+      return;
+    }
+    const en = getLang() === 'en';
+    const pal = this.engine.world.level.palette;
+    const toCss = (rgb: [number, number, number]) => `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    let name = en ? 'Soil' : 'Почва';
+    let color = toCss(pal.softRgb);
+    let indestructible = false;
+    switch (info.cell) {
+      case CellType.SoftSoil:
+        name = en ? 'Soft Soil' : 'Мягкая почва';
+        color = toCss(pal.softRgb);
+        break;
+      case CellType.Clay:
+        name = en ? 'Clay' : 'Глина';
+        color = toCss(pal.clayRgb);
+        break;
+      case CellType.Stone:
+        name = en ? 'Granite' : 'Гранит';
+        color = toCss(pal.stoneRgb);
+        break;
+      case CellType.Obsidian:
+        name = en ? 'Obsidian' : 'Обсидиан';
+        color = toCss(pal.obsidianRgb);
+        break;
+      case CellType.QuartzVein:
+        name = en ? 'Quartz Vein' : 'Кварцевая жила';
+        color = '#9ef2ff';
+        break;
+      case CellType.CrackedBasalt:
+        name = en ? 'Cracked Basalt' : 'Треснувший базальт';
+        color = '#8a94a8';
+        break;
+      case CellType.MagmaObsidian:
+        name = en ? 'Magma Obsidian' : 'Магматический обсидиан';
+        color = '#ff7b3b';
+        break;
+      case CellType.SkillCrystal:
+        name = en ? 'Skill Crystal' : 'Кристалл навыков';
+        color = '#5ce8ff';
+        break;
+      case CellType.ExplosiveSpore:
+        name = en ? 'Explosive Spore' : 'Взрывная спора';
+        color = '#ff8642';
+        break;
+      case CellType.SugarDust:
+        name = en ? 'Sugar Dust' : 'Сахарная пыль';
+        color = '#ffe066';
+        break;
+      case CellType.AncientCocoon:
+        name = en ? 'Ancient Cocoon' : 'Древний кокон';
+        color = '#c7a4ff';
+        break;
+      case CellType.EnergyGeode:
+        name = en ? 'Energy Geode' : 'Энерго-жеода';
+        color = '#c580ff';
+        break;
+      case CellType.GoldenVein:
+        name = en ? 'Golden Vein' : 'Золотая жила';
+        color = '#ffd54a';
+        break;
+      case CellType.EchoCrystal:
+        name = en ? 'Echo Crystal' : 'Эхо-кристалл';
+        color = '#52f2dc';
+        break;
+      case CellType.HiddenArt:
+        name = en ? 'Artwork Relief' : 'Рельеф картины';
+        color = toCss(pal.artGlowRgb);
+        indestructible = true;
+        break;
+    }
+    this.rockInspDotEl.style.background = color;
+    this.rockInspNameEl.textContent = name;
+    if (indestructible) {
+      this.rockInspHpEl.textContent = en ? 'Solid' : 'Неразрушим';
+      this.rockInspFillEl.style.width = '100%';
+    } else {
+      this.rockInspHpEl.textContent = `${info.hp}/${info.maxHp} HP`;
+      const pct = Math.max(0, Math.min(100, (info.hp / Math.max(1, info.maxHp)) * 100));
+      this.rockInspFillEl.style.width = `${pct.toFixed(0)}%`;
+    }
+    this.rockInspectorEl.classList.remove('hidden');
   }
 
   /* =========================================================
@@ -4428,10 +4839,12 @@ export class HudController {
     const s = skillTree.state.settings;
     const curMode: AutoSummonMode = s.autoSummonMode || 'smart';
 
-    const modes: { id: AutoSummonMode; label: string; hint: string }[] = [
-      { id: 'smart', label: t('autoModeSmart'), hint: t('autoModeSmartHint') },
-      { id: 'beacon', label: t('autoModeBeacon'), hint: t('autoModeBeaconHint') },
-      { id: 'nest', label: t('autoModeNest'), hint: t('autoModeNestHint') }
+    const modes: { id: AutoSummonMode; icon: PixelIconId; label: string; hint: string }[] = [
+      { id: 'smart', icon: 'auto', label: t('autoModeSmart'), hint: t('autoModeSmartHint') },
+      { id: 'cleanup', icon: 'cleanup', label: t('autoModeCleanup'), hint: t('autoModeCleanupHint') },
+      { id: 'cursor', icon: 'cursor_tap', label: t('autoModeCursor'), hint: t('autoModeCursorHint') },
+      { id: 'beacon', icon: 'beacon', label: t('autoModeBeacon'), hint: t('autoModeBeaconHint') },
+      { id: 'nest', icon: 'center', label: t('autoModeNest'), hint: t('autoModeNestHint') }
     ];
 
     this.autoPopModesEl.innerHTML = '';
@@ -4439,7 +4852,7 @@ export class HudController {
       const btn = document.createElement('button');
       btn.className = `auto-mode-chip${curMode === m.id ? ' active' : ''}`;
       btn.dataset.mode = m.id;
-      btn.textContent = m.label;
+      btn.innerHTML = `${renderPixelIcon(m.icon)}<span>${escapeHtml(m.label)}</span>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         skillTree.updateSettings({ autoSummonMode: m.id, autoSummon: true });
@@ -4673,6 +5086,17 @@ export class HudController {
     this.lastRenderedSp = adapter.sp;
     this.stPointsNumEl.textContent = String(adapter.sp);
     this.renderSpDigits(adapter.sp);
+    if (this.stBtnRespecEl) {
+      const isClassic = this.mode === 'classic';
+      this.stBtnRespecEl.classList.toggle('hidden', !isClassic);
+      if (isClassic) {
+        const used = this.engine.respecUsedThisMap;
+        const spent = this.engine.skillTree.getSpentSpThisRun();
+        this.stBtnRespecEl.disabled = used || spent <= 0;
+        this.stBtnRespecEl.classList.toggle('used', used);
+        this.stRespecLabelEl.textContent = used ? t('respecUsed') : t('respecBtn');
+      }
+    }
 
     const visibleNodes = SKILL_NODES.filter((n) => n.panel !== 'side' && adapter.isVisible(n));
     const sideNodes = SKILL_NODES.filter((n) => n.panel === 'side');
@@ -4687,7 +5111,7 @@ export class HudController {
       const rank = adapter.getRank(node.id);
       const isMaxed = rank >= node.maxRank;
       const secretLocked = isSide ? false : adapter.isSecretLocked(node);
-      const levelUnlocked = isSide ? true : adapter.isLevelUnlocked(node);
+      const levelUnlocked = adapter.isLevelUnlocked(node);
       const excluded = isSide ? false : adapter.isExcluded(node);
       const canBuy = adapter.canBuy(node);
       let stateClass = 'state-locked';
@@ -4699,7 +5123,7 @@ export class HudController {
 
       const basePrefix = isSide ? `st-node st-general-node shape-${node.shape}` : `st-node shape-${node.shape}`;
       const className = `${basePrefix} ${stateClass}${this.selectedNodeId === node.id ? ' selected' : ''}${this.lastBoughtNodeId === node.id ? ' just-bought' : ''}`;
-      const lockedBadge = !isSide && (secretLocked || !levelUnlocked) && rank === 0;
+      const lockedBadge = (secretLocked || !levelUnlocked) && rank === 0;
       return { rank, secretLocked, lockedBadge, className };
     };
 
@@ -4742,11 +5166,15 @@ export class HudController {
           entry.btn.className = v.className;
           entry.className = v.className;
         }
-        if (entry.rank !== v.rank) {
+        if (entry.lockedBadge !== v.lockedBadge) {
+          entry.lockedBadge = v.lockedBadge;
+          entry.rank = v.rank;
+          entry.btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, v.lockedBadge);
+        } else if (entry.rank !== v.rank) {
           entry.rank = v.rank;
           const badge = entry.btn.querySelector('.st-node-rank');
           if (badge) badge.textContent = `${v.rank}/${node.maxRank}`;
-          else entry.btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, false);
+          else entry.btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, v.lockedBadge);
         }
       }
       for (const node of visibleNodes) {
@@ -4848,9 +5276,9 @@ export class HudController {
       btn.style.setProperty('--enter-delay', `${Math.min(200, idx * 28)}ms`);
       btn.dataset.nodeId = node.id;
       btn.title = loc(node.title, node.titleEn);
-      btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, false);
+      btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, v.lockedBadge);
       bindNodeHandlers(btn, node);
-      this.stNodeMap.set(node.id, { btn, secretLocked: false, lockedBadge: false, rank: v.rank, className: v.className });
+      this.stNodeMap.set(node.id, { btn, secretLocked: false, lockedBadge: v.lockedBadge, rank: v.rank, className: v.className });
       genFrag.appendChild(btn);
     });
     this.stGeneralNodesEl.appendChild(genFrag);
@@ -4937,6 +5365,7 @@ export class HudController {
       this.stTtCatEl.textContent = t('stSecretCat');
       this.stTtTitleEl.textContent = t('stSecretTitle');
       this.stTtDescEl.textContent = t('stSecretDesc', { n: node.requiredClearLevelIndex + 1, name: reqName });
+      if (this.stTtTagsEl) this.stTtTagsEl.innerHTML = '';
       this.stTtCostEl.textContent = '🔒 ???';
       this.stTtCostEl.className = 'st-tt-cost locked-lvl';
       this.stTtBuyEl.classList.remove('hidden');
@@ -4949,6 +5378,19 @@ export class HudController {
     this.stTtCatEl.textContent = loc(node.category, node.categoryEn);
     this.stTtTitleEl.textContent = node.maxRank > 1 ? `${title} (${rank}/${node.maxRank})` : title;
     this.stTtDescEl.textContent = loc(node.description, node.descriptionEn);
+    if (this.stTtTagsEl) {
+      const tags: string[] = [];
+      if (node.requiredLevelIndex !== undefined) {
+        tags.push(`<span class="st-tag${levelUnlocked ? ' ok' : ' lock'}">${escapeHtml(t('stNeedLevel', { n: node.requiredLevelIndex + 1 }))}</span>`);
+      }
+      if (node.exclusiveWith) {
+        const sib = SKILL_NODES.find((s) => s.id === node.exclusiveWith);
+        if (sib) {
+          tags.push(`<span class="st-tag alt">${escapeHtml(t('stExcludesTag', { name: loc(sib.title, sib.titleEn) }))}</span>`);
+        }
+      }
+      this.stTtTagsEl.innerHTML = tags.join('');
+    }
 
     if (isMaxed) {
       this.stTtCostEl.textContent = t('stMaxed');
@@ -4984,9 +5426,53 @@ export class HudController {
   /* =========================================================
      MODALS: LEVELS / SUGAR + MUTATIONS / MUTATIONS / SETTINGS
      ========================================================= */
+  /** Opens the unified Sanctuary Codex modal with top navigation tabs across Guide, Finds, Mutations, Badges, Gallery, Stats & Credits! */
+  openCodexModal(tab: 'guide' | 'artifacts' | 'mutations' | 'achievements' | 'gallery' | 'stats' | 'credits' = 'guide') {
+    if (tab === 'guide') this.openGuideModal('ants');
+    else if (tab === 'artifacts') this.openArtifactsModal();
+    else if (tab === 'mutations') this.openMutationsModal();
+    else if (tab === 'achievements') this.openAchievementsModal();
+    else if (tab === 'gallery') this.openGalleryModal();
+    else if (tab === 'stats') this.openStatsModal();
+    else this.openCreditsModal();
+    this.renderCodexNavBar(tab);
+  }
+
+  private renderCodexNavBar(active: 'guide' | 'artifacts' | 'mutations' | 'achievements' | 'gallery' | 'stats' | 'credits') {
+    if (!this.codexNavBarEl) {
+      this.codexNavBarEl = document.createElement('nav');
+      this.codexNavBarEl.className = 'codex-nav-bar';
+      this.modalCardEl.insertBefore(this.codexNavBarEl, this.modalBodyEl);
+    }
+    const en = getLang() === 'en';
+    const { skillTree } = this.engine;
+    const pendingMut = skillTree.state.pendingMutationPicks || 0;
+    const hasPendingMut = pendingMut > 0 && skillTree.state.mutations.length < MUTATIONS.length;
+    const tabs: { id: typeof active; label: string; icon: 'guide' | 'artifacts' | 'mutations' | 'achievements' | 'gallery' | 'stats' | 'credits'; badge?: string }[] = [
+      { id: 'guide', label: en ? 'Guide' : 'Гайд', icon: 'guide' },
+      { id: 'artifacts', label: en ? 'Finds' : 'Находки', icon: 'artifacts', badge: `${skillTree.state.artifacts.length}/${SECRET_ARTIFACTS.length}` },
+      { id: 'mutations', label: en ? 'Mutations' : 'Мутации', icon: 'mutations', badge: hasPendingMut ? `+${pendingMut}` : String(skillTree.state.mutations.length) },
+      { id: 'achievements', label: en ? 'Badges' : 'Ачивки', icon: 'achievements', badge: `${skillTree.state.achievements.length}/${ACHIEVEMENTS.length}` },
+      { id: 'gallery', label: en ? 'Gallery' : 'Галерея', icon: 'gallery', badge: `${skillTree.getDiscoveredGalleryCount()}/${LEVELS.length}` },
+      { id: 'stats', label: en ? 'Stats' : 'Статы', icon: 'stats' },
+      { id: 'credits', label: en ? 'Credits' : 'Авторы', icon: 'credits' }
+    ];
+    this.codexNavBarEl.innerHTML = '';
+    for (const tb of tabs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `codex-tab${active === tb.id ? ' active' : ''}`;
+      btn.innerHTML = `${renderPixelIcon(tb.icon)}<span>${tb.label}</span>${tb.badge ? `<span style="opacity:.72;font-size:10px;">${tb.badge}</span>` : ''}`;
+      btn.addEventListener('click', () => this.openCodexModal(tb.id));
+      this.codexNavBarEl.appendChild(btn);
+    }
+    this.codexNavBarEl.classList.remove('hidden');
+  }
+
   private openModal(title: string, scene: SanctuarySceneId = 'default', metaCount = 0) {
     this.closeAutoPopover();
     if (this.mode === 'menu') this.menuBg.stop();
+    this.codexNavBarEl?.classList.add('hidden');
     this.modalTitleEl.textContent = title;
     this.modalCardEl.dataset.scene = scene;
     this.modalSceneWrapEl.classList.remove('hidden');
@@ -4995,11 +5481,33 @@ export class HudController {
   }
 
   closeModal() {
+    this.codexNavBarEl?.classList.add('hidden');
     this.stopShopPreviewLoop();
+    if (this.shopCompareSkin) {
+      this.shopCompareSkin = null;
+      this.menuBg.setSkin(this.engine.skillTree.state.settings.selectedSkin || 'classic');
+    }
+    if (this.timelapseCtrl) {
+      this.timelapseCtrl.stop();
+      this.timelapseCtrl = null;
+    }
     this.modalSceneBanner.stop();
     this.lobbyBrowserOpen = false;
     this.stopLobbyBrowserRefresh();
     this.modalBackdropEl.classList.add('hidden');
+    // Never leave the player stranded on a frozen ended Challenge screen or without the 100% reopen pill!
+    if (this.mode === 'classic') {
+      if (this.engine.skillTree.activeChallenge && this.engine.challengeEnded) {
+        this.showMainMenu(true);
+        return;
+      }
+      if (
+        this.engine.world.stats.mapCleared &&
+        this.epicClearBannerEl.classList.contains('hidden')
+      ) {
+        this.epicReopenBtnEl?.classList.remove('hidden');
+      }
+    }
     if (
       this.mode === 'menu' &&
       !this.mainMenuEl.classList.contains('hidden') &&
@@ -5010,10 +5518,431 @@ export class HudController {
     }
   }
 
+  openTimelapseModal(level: LevelDefinition, data: SavedTimelapse, returnToGallery = false) {
+    const en = getLang() === 'en';
+    this.openModal(`${t('timelapseTitle')} — ${loc(level.name, level.nameEn)}`, 'gallery');
+    this.modalBodyEl.innerHTML = '';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'timelapse-wrap';
+
+    const cv = document.createElement('canvas');
+    cv.className = 'timelapse-canvas';
+    cv.width = 720;
+    cv.height = 480;
+
+    const controls = document.createElement('div');
+    controls.className = 'timelapse-controls';
+
+    const scrubber = document.createElement('input');
+    scrubber.type = 'range';
+    scrubber.min = '0';
+    scrubber.max = '1000';
+    scrubber.value = '0';
+    scrubber.className = 'timelapse-scrubber';
+
+    const status = document.createElement('div');
+    status.className = 'timelapse-status';
+    status.textContent = '0%';
+
+    controls.appendChild(scrubber);
+    controls.appendChild(status);
+
+    const actions = document.createElement('div');
+    actions.className = 'timelapse-actions';
+
+    if (this.timelapseCtrl) this.timelapseCtrl.stop();
+    let dragging = false;
+    const ctrl = createTimelapsePlayer(cv, data, level, (tNorm, pct) => {
+      if (!dragging) scrubber.value = String(Math.round(tNorm * 1000));
+      status.textContent = `${pct}%`;
+    });
+    this.timelapseCtrl = ctrl;
+
+    scrubber.addEventListener('pointerdown', () => { dragging = true; });
+    scrubber.addEventListener('pointerup', () => { dragging = false; });
+    scrubber.addEventListener('input', () => {
+      ctrl.setProgress(Number(scrubber.value) / 1000);
+    });
+
+    const replayBtn = document.createElement('button');
+    replayBtn.className = 'action-btn primary';
+    replayBtn.textContent = t('timelapseReplay');
+    replayBtn.addEventListener('click', () => ctrl.replay());
+    actions.appendChild(replayBtn);
+
+    let speed2x = false;
+    const speedBtn = document.createElement('button');
+    speedBtn.className = 'action-btn';
+    speedBtn.textContent = '1×';
+    speedBtn.addEventListener('click', () => {
+      speed2x = !speed2x;
+      ctrl.setSpeed(speed2x ? 2 : 1);
+      speedBtn.textContent = speed2x ? '2×' : '1×';
+    });
+    actions.appendChild(speedBtn);
+
+    const webmBtn = document.createElement('button');
+    webmBtn.className = 'action-btn';
+    webmBtn.textContent = en ? '⬇ Video (WebM)' : '⬇ Видео (WebM)';
+    webmBtn.addEventListener('click', async () => {
+      webmBtn.disabled = true;
+      webmBtn.textContent = en ? 'Recording…' : 'Запись…';
+      const ok = await ctrl.exportWebm(`sugar-ants-${level.id}-timelapse.webm`);
+      webmBtn.disabled = false;
+      webmBtn.textContent = en ? '⬇ Video (WebM)' : '⬇ Видео (WebM)';
+      if (ok) {
+        this.showToast(en ? 'Timelapse video saved!' : 'Видео таймлапса сохранено!');
+      } else {
+        this.showToast(en ? 'WebM export unavailable here' : 'Экспорт WebM недоступен');
+      }
+    });
+    actions.appendChild(webmBtn);
+
+    if (returnToGallery) {
+      const backBtn = document.createElement('button');
+      backBtn.className = 'action-btn';
+      backBtn.textContent = t('galleryBack');
+      backBtn.addEventListener('click', () => this.openGalleryModal());
+      actions.appendChild(backBtn);
+    }
+
+    wrap.appendChild(cv);
+    wrap.appendChild(controls);
+    wrap.appendChild(actions);
+    this.modalBodyEl.appendChild(wrap);
+  }
+
+  openChallengesModal() {
+    const { skillTree } = this.engine;
+    const done = skillTree.state.completedChallenges || [];
+    this.openModal(`${t('challengesTitle')} (${done.length}/${CHALLENGES.length})`, 'levels');
+    this.modalBodyEl.innerHTML = '';
+
+    const list = document.createElement('div');
+    list.className = 'challenges-list';
+
+    for (const ch of CHALLENGES) {
+      const cleared = done.includes(ch.id);
+      const lvl = LEVELS.find((l) => l.id === ch.levelId) || LEVELS[0];
+      const card = document.createElement('div');
+      card.className = `challenge-card${cleared ? ' cleared' : ''}`;
+      card.style.setProperty('--ch-accent', ch.accent);
+      card.innerHTML = `
+        <div class="challenge-icon">${renderPixelIcon(ch.icon as PixelIconId)}</div>
+        <div class="challenge-info">
+          <div class="challenge-head">
+            <span class="challenge-name">${escapeHtml(loc(ch.name, ch.nameEn))}</span>
+            <span class="challenge-map-tag">${escapeHtml(loc(lvl.name, lvl.nameEn))}</span>
+          </div>
+          <div class="challenge-rule">${escapeHtml(loc(ch.rule, ch.ruleEn))}</div>
+        </div>
+        <div class="challenge-right">
+          <span class="challenge-reward${cleared ? ' done' : ''}">${cleared ? t('challengeDone') : `+${ch.reward} ${renderPixelIcon('sugar')}`}</span>
+          <button class="action-btn primary">${t('btnPlay')}</button>
+        </div>
+      `;
+      card.querySelector('button')!.addEventListener('click', () => {
+        this.engine.audio.ensureStarted();
+        this.engine.audio.playUiClick();
+        this.closeModal();
+        this.engine.startChallenge(ch);
+        this.enterClassicGame();
+        this.engine.playNestRevealBurst();
+      });
+      list.appendChild(card);
+    }
+
+    this.modalBodyEl.appendChild(list);
+  }
+
+  openChallengeResultModal(ch: ChallengeDef, won: boolean, firstTime: boolean, reward: number) {
+    this.openModal(won ? t('challengeWinTitle') : t('challengeFailTitle'), won ? 'blessings' : 'default');
+    this.modalBodyEl.innerHTML = '';
+
+    const box = document.createElement('div');
+    box.className = 'challenge-result-box';
+    box.innerHTML = `
+      <div class="challenge-result-icon" style="color:${ch.accent}">${renderPixelIcon(ch.icon as PixelIconId)}</div>
+      <div class="challenge-result-title">${escapeHtml(loc(ch.name, ch.nameEn))}</div>
+      <div class="challenge-result-meta">${won ? (firstTime ? `+${reward} ${t('shopBalance')}` : t('challengeDone')) : escapeHtml(loc(ch.rule, ch.ruleEn))}</div>
+    `;
+
+    const actions = document.createElement('div');
+    actions.className = 'challenge-result-actions';
+
+    const retryBtn = document.createElement('button');
+    retryBtn.className = 'action-btn';
+    retryBtn.textContent = t('challengeRetry');
+    retryBtn.addEventListener('click', () => {
+      this.closeModal();
+      this.engine.startChallenge(ch);
+      this.enterClassicGame();
+    });
+
+    const listBtn = document.createElement('button');
+    listBtn.className = 'action-btn primary';
+    listBtn.textContent = t('challengeListBtn');
+    listBtn.addEventListener('click', () => {
+      this.engine.exitChallengeAndRestore();
+      this.showMainMenu(true);
+      this.openChallengesModal();
+    });
+
+    const menuBtn = document.createElement('button');
+    menuBtn.className = 'action-btn';
+    menuBtn.textContent = t('demoToMenu');
+    menuBtn.addEventListener('click', () => {
+      this.closeModal();
+      this.showMainMenu(true);
+    });
+
+    actions.appendChild(retryBtn);
+    actions.appendChild(listBtn);
+    actions.appendChild(menuBtn);
+    box.appendChild(actions);
+    this.modalBodyEl.appendChild(box);
+    this.syncMenuSummary();
+  }
+
+  private launchLevelWithDoctrinePrompt(levelId: string) {
+    const startMap = () => {
+      this.engine.audio.ensureStarted();
+      this.closeModal();
+      this.engine.loadLevel(levelId, true);
+      this.engine.paused = true;
+      this.menuBg.stop();
+      this.mainMenuEl.classList.add('hidden');
+      this.playPreGameIntro(() => {
+        this.enterClassicGame();
+        this.engine.playNestRevealBurst();
+      });
+    };
+    if (!this.engine.skillTree.areDoctrinesUnlocked()) {
+      startMap();
+      return;
+    }
+    const lvl = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+    this.openPreMapDoctrineModal(loc(lvl.name, lvl.nameEn), startMap);
+  }
+
+  private launchRiftWithDoctrinePrompt(seed: number, floor: number) {
+    const startRift = () => {
+      this.engine.audio.ensureStarted();
+      this.closeModal();
+      this.engine.startProceduralRift(seed, floor);
+      this.enterClassicGame();
+      this.engine.playNestRevealBurst();
+    };
+    if (!this.engine.skillTree.areDoctrinesUnlocked()) {
+      startRift();
+      return;
+    }
+    const en = getLang() === 'en';
+    const label = en ? `Abyssal Rift • Floor ${floor}` : `Разлом • Этаж ${floor}`;
+    this.openPreMapDoctrineModal(label, startRift);
+  }
+
+  /** Pre-map Doctrine picker shown before every excavation once Doctrines unlock (after 3 completed maps). */
+  private openPreMapDoctrineModal(mapLabel: string, onLaunch: () => void) {
+    const en = getLang() === 'en';
+    this.openModal(en ? `Doctrine — ${mapLabel}` : `Доктрина — ${mapLabel}`, 'levels');
+    const renderPicker = () => {
+      this.modalBodyEl.innerHTML = '';
+      const curDoc = this.engine.skillTree.state.settings.selectedDoctrine || 'balanced';
+
+      const lead = document.createElement('div');
+      lead.className = 'card-row-desc';
+      lead.style.marginBottom = '8px';
+      lead.textContent = en
+        ? 'Choose your colony doctrine for this run, or keep Balanced Standard:'
+        : 'Выбери доктрину колонии на этот забег или оставь классический баланс:';
+      this.modalBodyEl.appendChild(lead);
+
+      const balBtn = document.createElement('button');
+      balBtn.type = 'button';
+      balBtn.className = `doctrine-balanced-btn${curDoc === 'balanced' ? ' selected' : ''}`;
+      balBtn.innerHTML = `
+        <strong>${escapeHtml(loc(BALANCED_DOCTRINE.name, BALANCED_DOCTRINE.nameEn))}${curDoc === 'balanced' ? ' ✓' : ''}</strong>
+        <span>${escapeHtml(loc(BALANCED_DOCTRINE.pros, BALANCED_DOCTRINE.prosEn))}</span>
+      `;
+      balBtn.addEventListener('click', () => {
+        this.engine.skillTree.updateSettings({ selectedDoctrine: 'balanced' });
+        this.engine.audio.playUiClick();
+        renderPicker();
+      });
+      this.modalBodyEl.appendChild(balBtn);
+
+      const docGrid = document.createElement('div');
+      docGrid.className = 'doctrine-grid';
+      docGrid.style.margin = '10px 0 12px';
+      for (const d of DOCTRINES) {
+        const selected = curDoc === d.id;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `doctrine-card${selected ? ' selected' : ''}`;
+        card.style.setProperty('--doc-accent', d.accent);
+        const artCv = createDoctrineArtCanvas(d.id);
+        artCv.className = 'doctrine-art-canvas';
+        card.appendChild(artCv);
+        const meta = document.createElement('div');
+        meta.innerHTML = `
+          <div class="doctrine-name">${escapeHtml(loc(d.name, d.nameEn))}${selected ? ' ✓' : ''}</div>
+          <div class="doctrine-pros">${escapeHtml(loc(d.pros, d.prosEn))}</div>
+          <div class="doctrine-cons">${escapeHtml(loc(d.cons, d.consEn))}</div>
+        `;
+        card.appendChild(meta);
+        card.addEventListener('click', () => {
+          this.engine.skillTree.updateSettings({ selectedDoctrine: selected ? 'balanced' : d.id });
+          this.engine.audio.playUiClick();
+          renderPicker();
+        });
+        docGrid.appendChild(card);
+      }
+      this.modalBodyEl.appendChild(docGrid);
+
+      const actions = document.createElement('div');
+      actions.style.display = 'flex';
+      actions.style.justifyContent = 'flex-end';
+      actions.style.gap = '10px';
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'action-btn';
+      backBtn.textContent = en ? 'Cancel' : 'Отмена';
+      backBtn.addEventListener('click', () => this.closeModal());
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'action-btn primary';
+      goBtn.textContent = en ? 'Start Excavation →' : 'Начать раскопки →';
+      goBtn.addEventListener('click', () => onLaunch());
+      actions.appendChild(backBtn);
+      actions.appendChild(goBtn);
+      this.modalBodyEl.appendChild(actions);
+    };
+    renderPicker();
+  }
+
   openLevelsModal() {
+    const en = getLang() === 'en';
     this.openModal(t('mapsTitle'), 'levels');
     this.modalBodyEl.innerHTML = '';
     const savedRun = this.engine.getSavedRunSummary();
+    const completedCount = this.engine.skillTree.state.completedLevels.length;
+    const doctrinesUnlocked = this.engine.skillTree.areDoctrinesUnlocked();
+
+    // Handcrafted Pixel-Art Tarot Colony Doctrines (unlocked after completing 3 maps!)
+    if (doctrinesUnlocked) {
+      const curDoc = this.engine.skillTree.state.settings.selectedDoctrine || 'balanced';
+      const docLabel = document.createElement('div');
+      docLabel.className = 'settings-label';
+      docLabel.style.marginTop = '0';
+      docLabel.textContent = en
+        ? 'Colony Doctrine — choose a playstyle before any map (click active to reset)'
+        : 'Доктрина колонии — стиль игры перед картой (повторный клик сбрасывает)';
+      this.modalBodyEl.appendChild(docLabel);
+
+      const docGrid = document.createElement('div');
+      docGrid.className = 'doctrine-grid';
+      docGrid.style.marginBottom = '10px';
+      for (const d of DOCTRINES) {
+        const selected = curDoc === d.id;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `doctrine-card${selected ? ' selected' : ''}`;
+        card.style.setProperty('--doc-accent', d.accent);
+        const artCv = createDoctrineArtCanvas(d.id);
+        artCv.className = 'doctrine-art-canvas';
+        card.appendChild(artCv);
+        const meta = document.createElement('div');
+        meta.innerHTML = `
+          <div class="doctrine-name">${escapeHtml(loc(d.name, d.nameEn))}${selected ? ' ✓' : ''}</div>
+          <div class="doctrine-pros">${escapeHtml(loc(d.pros, d.prosEn))}</div>
+          <div class="doctrine-cons">${escapeHtml(loc(d.cons, d.consEn))}</div>
+        `;
+        card.appendChild(meta);
+        card.addEventListener('click', () => {
+          const nextDoc: DoctrineId = selected ? 'balanced' : d.id;
+          this.engine.skillTree.updateSettings({ selectedDoctrine: nextDoc });
+          this.engine.audio.playUiClick();
+          this.openLevelsModal();
+        });
+        docGrid.appendChild(card);
+      }
+      this.modalBodyEl.appendChild(docGrid);
+    } else {
+      const lockNote = document.createElement('div');
+      lockNote.className = 'doctrine-locked-note';
+      lockNote.innerHTML = `
+        <span class="mbtn-ico-socket">${renderPixelIcon('blessing')}</span>
+        <div>
+          <strong>${en ? 'Colony Doctrines' : 'Доктрины колонии'} (${completedCount}/3)</strong>
+          <span>${en ? 'Complete 3 campaign maps to unlock radical colony playstyles before each expedition.' : 'Пройдите 3 карты кампании, чтобы открыть особые стили игры перед каждой картой.'}</span>
+        </div>
+      `;
+      this.modalBodyEl.appendChild(lockNote);
+    }
+
+    // Endless Procedural Rift Mode Banner (unlocks after completing Map 1 so new players focus on the campaign first!)
+    if (!isDemoVersion) {
+      const riftUnlocked = completedCount >= 1;
+      const bestFloor = this.engine.skillTree.state.bestRiftFloor || 0;
+      const floorBadge = bestFloor > 0
+        ? `<span class="badge-done badge-gold" style="margin-left:6px;">${en ? `Best: Floor ${bestFloor}` : `Рекорд: Этаж ${bestFloor}`}</span>`
+        : '';
+      const riftCard = document.createElement('div');
+      riftCard.className = `rift-banner-card${riftUnlocked ? '' : ' locked-row'}`;
+      riftCard.innerHTML = `
+        <div class="rift-banner-left">
+          <span class="mbtn-ico-socket">${renderPixelIcon('rift')}</span>
+          <div>
+            <div class="rift-banner-title">${riftUnlocked ? '' : '🔒 '}${en ? 'Abyssal Rift — Endless Sculptural Mode' : 'Заброшенный Разлом — Бесконечный режим'}${floorBadge}</div>
+            <div class="rift-banner-desc">${
+              riftUnlocked
+                ? en
+                  ? '8 carved pixel monuments, hidden corner mini-relics (+2 ♦) & infinite depth floors'
+                  : '8 монументов, тайные мини-реликвии по углам (+2 ♦) и бесконечные этажи'
+                : en
+                  ? 'Complete Map 1 (Find the Sugar) to unlock the Endless Rift.'
+                  : 'Найдите Сахар на 1-й карте, чтобы открыть Бесконечный Разлом.'
+            }</div>
+          </div>
+        </div>
+        <button class="action-btn${riftUnlocked ? ' primary' : ''}" type="button"${riftUnlocked ? '' : ' disabled'}>${riftUnlocked ? t('btnPlay') : t('btnLocked')}</button>
+      `;
+      if (riftUnlocked) {
+        riftCard.querySelector('button')!.addEventListener('click', () => {
+          this.engine.audio.ensureStarted();
+          this.engine.audio.playUiClick();
+          this.launchRiftWithDoctrinePrompt(Math.floor(1000 + Math.random() * 8999), 1);
+        });
+      }
+      this.modalBodyEl.appendChild(riftCard);
+    }
+
+    const MAP_TEASERS_RU = [
+      '✦ Старт: Тайники кристаллов и взрывные споры • За сахар: Титан-труженик, Лавка и Разлом',
+      '✦ Увеличенная карта и звёздная палитра • За сахар: Муравей-наездник',
+      '✦ Новая порода «Кварцевая жила» • За сахар: Расщепляющий таран Воина и Доктрины',
+      '✦ Спящие подземные паразиты (3) • За сахар: Кислотный залп Разведчика',
+      '✦ Больше паразитов (4) и находки на сокращение КД • За сахар: Эволюции Матки',
+      '✦ Новая порода «Треснувший базальт» и паразиты (5) • За сахар: Сейсмический молот Воина',
+      '✦ Усиленная порода (×1.5 HP) и паразиты (6) • За сахар: Плазменный рикошет Разведчика',
+      '✦ Новая порода «Магматический обсидиан» (×1.5 HP) • За сахар: Мега-карта ×5 и Форпосты',
+      '✦ ×5 Мега-карта • 4 Подземных форпоста (Казарма / Синтезатор / Ускоритель)',
+      '✦ Финальная ×5 Мега-карта (×1.6 HP) • Бонус мастера колонии (+10% к урону)'
+    ];
+    const MAP_TEASERS_EN = [
+      '✦ Start: Crystal Vaults & Spores • Sugar unlocks: Titan Worker, Shop & Endless Rift',
+      '✦ Larger map & cosmic strata • Sugar unlocks: Ant Rider',
+      '✦ New rock: Quartz Vein • Sugar unlocks: Warrior Wall-Splitter & Colony Doctrines',
+      '✦ Sleeping Subterranean Parasites (3) • Sugar unlocks: Scout Acid Volley',
+      '✦ Tougher depths & CD-halving finds • Sugar unlocks: Queen Evolutions',
+      '✦ New rock: Cracked Basalt & Parasites (5) • Sugar unlocks: Warrior Seismic Hammer',
+      '✦ Reinforced rock (×1.5 HP) & Parasites (6) • Sugar unlocks: Scout Plasma Ricochet',
+      '✦ New rock: Magma Obsidian (×1.5 HP) • Sugar unlocks: 5× Mega-Map & Outposts',
+      '✦ 5× Mega-Map • 4 Subterranean Outposts (Barracks / Synthesizer / Accelerator)',
+      '✦ Final 5× Mega-Map (×1.6 HP) • Colony Master bonus (+10% all damage)'
+    ];
 
     for (let i = 0; i < LEVELS.length; i++) {
       const lvl = LEVELS[i];
@@ -5045,6 +5974,7 @@ export class HudController {
       biomeWrap.appendChild(idxBadge);
       row.appendChild(biomeWrap);
 
+      const teaser = en ? MAP_TEASERS_EN[i] || '' : MAP_TEASERS_RU[i] || '';
       const info = document.createElement('div');
       info.className = 'card-row-info';
       info.innerHTML = `
@@ -5056,6 +5986,7 @@ export class HudController {
           ${isSavedRun && savedRun ? `<span class="badge-done badge-save">💾 ${savedRun.digPct}%</span>` : ''}
         </div>
         <div class="card-row-desc">${unlocked ? escapeHtml(lvlSub) : demoLocked ? t('demoMapLockedDesc') : t('mapLockedDesc')}</div>
+        ${teaser ? `<div class="map-teaser-pill">${escapeHtml(teaser)}</div>` : ''}
       `;
       row.appendChild(info);
 
@@ -5090,16 +6021,7 @@ export class HudController {
         btn.disabled = !unlocked;
         btn.textContent = !unlocked ? t('btnLocked') : isSavedRun ? t('btnRestart') : t('btnPlay');
         btn.addEventListener('click', () => {
-          this.engine.audio.ensureStarted();
-          this.closeModal();
-          this.engine.loadLevel(lvl.id, true);
-          this.engine.paused = true;
-          this.menuBg.stop();
-          this.mainMenuEl.classList.add('hidden');
-          this.playPreGameIntro(() => {
-            this.enterClassicGame();
-            this.engine.playNestRevealBurst();
-          });
+          this.launchLevelWithDoctrinePrompt(lvl.id);
         });
         actionsWrap.appendChild(btn);
       }
@@ -5255,31 +6177,40 @@ export class HudController {
     const box = document.createElement('div');
     box.className = 'story-preview-box';
     const unlockNotesRu = [
-      'Открыта Карта 2, Эволюция Рабочего «Титан-труженик» (15 ♦) и Магазин Колонии (за первую сахарную валюту 🍬)!',
+      'Открыта Карта 2, Бесконечный Разлом, Эволюция Рабочего «Титан-труженик» (15 ♦) и Лавка колонии!',
       'Открыта альт-эволюция Рабочего «Муравей-наездник» (50 ♦) + новая порода «Кварцевая жила» на Карте 3!',
-      'Открыта Эволюция Воина «Расщепляющий таран» (20 ♦) + Спящие подземные паразиты на Карте 4!',
-      'Открыта Эволюция Разведчика «Кислотный залп» (20 ♦) + находка «Энерго-жеода» на Карте 5!',
-      'Открыта Эволюция Матки «Императрица роя» (25 ♦) + порода «Треснувший базальт» на Карте 6!',
-      'Открыта альт-эволюция Воина «Сейсмический молот» (24 ♦), общий навык «Синергия роя» + усиленные Кристальные паразиты!',
-      'Открыта альт-эволюция Разведчика «Плазменный рикошет» (24 ♦) + порода «Магматический обсидиан» на Карте 8!',
-      'Открыта МЕГА-КАРТА 9 «Эпоха Гигантов» (×5 масштаб!), Подземные Форпосты и навык «Экспресс-тоннели»!',
-      'Открыта финальная МЕГА-КАРТА 10 «Ковчег Пришельцев» (×5 масштаб!) и «Квантовый усилитель»!',
-      'Вы покорили ВСЕ 10 карт! Получен вечный бонус мастера колонии: +10% к скорости всех муравьёв!'
+      'Открыты Доктрины колонии, Эволюция Воина «Расщепляющий таран» (20 ♦) + Спящие паразиты на Карте 4!',
+      'Открыта Эволюция Разведчика «Кислотный залп» (20 ♦) и более глубокие породы на Карте 5!',
+      'Открыты Эволюции Матки «Императрица роя» и «Матриарх-титан» (31 ♦) + «Треснувший базальт» на Карте 6!',
+      'Открыта альт-эволюция Воина «Сейсмический молот» (24 ♦), навык «Синергия роя» + усиленная порода на Карте 7!',
+      'Открыта альт-эволюция Разведчика «Плазменный рикошет» (24 ♦) + «Магматический обсидиан» на Карте 8!',
+      'Открыта МЕГА-КАРТА 9 «Эпоха Гигантов» (×5 масштаб!), 4 Подземных форпоста и навык «Экспресс-тоннели»!',
+      'Открыта финальная МЕГА-КАРТА 10 «Ковчег Пришельцев» (×5 масштаб!) и навык «Квантовый усилитель»!',
+      'Вы покорили ВСЕ 10 карт! Получен вечный бонус мастера колонии: +10% к урону всех муравьёв!'
     ];
     const unlockNotesEn = [
-      'Unlocked Map 2, Worker Evolution "Titan Worker" (15 SP), and the Colony Shop (spend your first 🍬 Sugar Currency)!',
+      'Unlocked Map 2, Endless Rift, Worker Evolution "Titan Worker" (15 SP), and the Colony Shop!',
       'Unlocked Worker Alt-Evolution "Ant Rider" (50 SP) + Quartz Vein rock starting on Map 3!',
-      'Unlocked Warrior Evolution: Wall-Splitter (20 SP) + Sleeping Subterranean Parasites on Map 4!',
-      'Unlocked Scout Evolution: Acid Volley (20 SP) + Energy Geode finds on Map 5!',
-      'Unlocked Queen Evolution: Swarm Empress (25 SP) + Cracked Basalt rock on Map 6!',
-      'Unlocked Warrior Alt-Evolution "Seismic Hammer" (24 SP), "Swarm Synergy" + tougher Crystal Parasites!',
+      'Unlocked Colony Doctrines, Warrior Evolution "Wall-Splitter" (20 SP) + Sleeping Parasites on Map 4!',
+      'Unlocked Scout Evolution "Acid Volley" (20 SP) and deeper strata on Map 5!',
+      'Unlocked Queen Evolutions "Swarm Empress" & "Brood Matriarch" (31 SP) + Cracked Basalt on Map 6!',
+      'Unlocked Warrior Alt-Evolution "Seismic Hammer" (24 SP), "Swarm Synergy" + tougher rock on Map 7!',
       'Unlocked Scout Alt-Evolution "Plasma Ricochet" (24 SP) + Magma Obsidian rock on Map 8!',
-      'Unlocked 5× MEGA-MAP 9 "Age of Giants", Subterranean Outposts & "Tunnel Express" skill!',
+      'Unlocked 5× MEGA-MAP 9 "Age of Giants", 4 Subterranean Outposts & "Tunnel Express" skill!',
       'Unlocked final 5× MEGA-MAP 10 "Alien Ark" & "Quantum Amplifier" cap boost skill!',
-      'You conquered ALL 10 maps! Earned permanent Colony Master bonus: +10% speed for all ants!'
+      'You conquered ALL 10 maps! Earned permanent Colony Master bonus: +10% damage for all ants!'
     ];
-    const unlockNote = idx >= 0 && idx < unlockNotesRu.length ? (getLang() === 'en' ? unlockNotesEn[idx] : unlockNotesRu[idx]) : '';
-    box.innerHTML = `<p>${t('postSugarText', { name: escapeHtml(loc(level.name, level.nameEn)) })}</p>${
+    const en = getLang() === 'en';
+    const already100 = this.engine.skillTree.state.blessingClaimedLevels.includes(level.id);
+    const blessingCallout = !this.engine.isProceduralRift && !already100
+      ? `<div class="sugar-blessing-callout">
+          <strong>${en ? 'Stay for 100% Clear → +1 Altar Blessing ✨' : 'Можно остаться до 100% → +1 Благословение Алтаря ✨'}</strong>
+          <div>${en ? 'You do not have to leave right now! Clearing 100% of this map unveils the full hidden artwork and awards a permanent Blessing point.' : 'Переходить на следующую карту сразу не обязательно! Если докопать карту до 100%, откроется полный рисунок, а колония получит очко Благословения для Алтаря.'}</div>
+        </div>`
+      : '';
+
+    const unlockNote = idx >= 0 && idx < unlockNotesRu.length ? (en ? unlockNotesEn[idx] : unlockNotesRu[idx]) : '';
+    box.innerHTML = `<p>${t('postSugarText', { name: escapeHtml(loc(level.name, level.nameEn)) })}</p>${blessingCallout}${
       unlockNote
         ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(60,232,122,0.12);border:1px solid rgba(60,232,122,0.34);font-size:12.5px;"><strong style="color:#7dffb2;">${t('newUnlockHeading')}</strong><div style="margin-top:4px;color:var(--text-main);">${escapeHtml(unlockNote)}</div></div>`
         : ''
@@ -5290,20 +6221,31 @@ export class HudController {
     actions.style.display = 'flex';
     actions.style.gap = '10px';
     actions.style.justifyContent = 'flex-end';
+    actions.style.flexWrap = 'wrap';
 
     const stayBtn = document.createElement('button');
-    stayBtn.className = 'action-btn';
-    stayBtn.textContent = t('stayAndDig');
+    stayBtn.className = 'action-btn primary';
+    stayBtn.textContent = !this.engine.isProceduralRift && !already100
+      ? en ? 'Stay for 100% (+1 ✨)' : 'Остаться до 100% (+1 ✨)'
+      : t('stayAndDig');
     stayBtn.addEventListener('click', () => this.closeModal());
     actions.appendChild(stayBtn);
 
-    if (nextLevel) {
+    if (this.engine.isProceduralRift) {
+      const nextFloor = this.engine.riftFloor + 1;
+      const diveBtn = document.createElement('button');
+      diveBtn.className = 'action-btn primary';
+      diveBtn.textContent = en ? `Dive Deeper (Floor ${nextFloor}) →` : `Нырнуть глубже (Этаж ${nextFloor}) →`;
+      diveBtn.addEventListener('click', () => {
+        this.launchRiftWithDoctrinePrompt(this.engine.riftSeed || Math.floor(1000 + Math.random() * 8999), nextFloor);
+      });
+      actions.appendChild(diveBtn);
+    } else if (nextLevel) {
       const nextBtn = document.createElement('button');
-      nextBtn.className = 'action-btn primary';
+      nextBtn.className = 'action-btn';
       nextBtn.textContent = t('epicNextNamed', { name: loc(nextLevel.name, nextLevel.nameEn) });
       nextBtn.addEventListener('click', () => {
-        this.engine.loadLevel(nextLevel.id, true);
-        this.closeModal();
+        this.launchLevelWithDoctrinePrompt(nextLevel.id);
       });
       actions.appendChild(nextBtn);
     }
@@ -5312,6 +6254,7 @@ export class HudController {
 
   /** Demo completion showcase: 2 scannable QR codes (Boosty & Telegram) + clickable links! */
   openDemoCompleteModal() {
+    if (hideExternalLinks) return;
     this.openModal(t('demoCompleteTitle'));
     this.modalBodyEl.innerHTML = `
       <div class="demo-complete-wrap">
@@ -5628,11 +6571,56 @@ export class HudController {
     }
   }
 
-  /** Interactive picker modal for captured Subterranean Outposts on 5× Mega-Maps (9 & 10)! */
+  /** Interactive picker modal for captured Subterranean Outposts (3 Roles: Barracks / Synthesizer / Accelerator)! */
   openOutpostModal(outpost: SubterraneanOutpost) {
     const en = getLang() === 'en';
     this.openModal(`${t('outpostTitle')} #${outpost.id}`, 'outpost');
     this.modalBodyEl.innerHTML = '';
+
+    const curRole: OutpostRole = outpost.role || 'barracks';
+    const roleGrid = document.createElement('div');
+    roleGrid.className = 'outpost-role-grid';
+    const roles: { id: OutpostRole; title: string; desc: string }[] = [
+      {
+        id: 'barracks',
+        title: en ? 'Barracks' : 'Казарма',
+        desc: en ? 'Auto-spawns bonus ants beyond cap' : 'Авто-спавн доп. муравьёв сверх лимита'
+      },
+      {
+        id: 'synthesizer',
+        title: en ? 'Synthesizer' : 'Синтезатор',
+        desc: en ? '+1 ♦ every 90s automatically' : '+1 ♦ каждые 90 сек автоматически'
+      },
+      {
+        id: 'accelerator',
+        title: en ? 'Accelerator' : 'Ускоритель',
+        desc: en ? '+45% spd & +1 dmg aura (34 px)' : 'Аура +45% скор. и +1 урон (34 пикс.)'
+      }
+    ];
+    for (const r of roles) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `outpost-role-btn${curRole === r.id ? ' active' : ''}`;
+      btn.innerHTML = `
+        <div class="outpost-role-title">${escapeHtml(r.title)}${curRole === r.id ? ' ✓' : ''}</div>
+        <div class="outpost-role-desc">${escapeHtml(r.desc)}</div>
+      `;
+      btn.addEventListener('click', () => {
+        if (r.id === 'barracks') {
+          this.engine.assignOutpostRole(outpost.id, 'barracks', outpost.assignedAnt || 'worker');
+          this.openOutpostModal(outpost);
+        } else {
+          this.engine.assignOutpostRole(outpost.id, r.id);
+          this.engine.audio.playUpgrade();
+          this.showToast(`${r.title} ✓`);
+          this.closeModal();
+        }
+      });
+      roleGrid.appendChild(btn);
+    }
+    this.modalBodyEl.appendChild(roleGrid);
+
+    if (curRole !== 'barracks') return;
 
     const desc = document.createElement('div');
     desc.className = 'card-row-desc';
@@ -5698,10 +6686,10 @@ export class HudController {
     this.modalTitleEl.textContent = t('settingsTitle');
     this.modalBodyEl.innerHTML = '';
 
-    // 1. Language Switcher (RU / EN) right at the top of Settings!
+    // 1. Language Switcher (RU / EN)
     const langRow = document.createElement('div');
     langRow.className = 'card-row';
-    langRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setLangTitle')}</div><div class="card-row-desc">${t('setLangDesc')}</div></div>`;
+    langRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setLangTitle')}</div></div>`;
     const langWrap = document.createElement('div');
     langWrap.className = 'lang-seg-wrap';
     for (const opt of [
@@ -5741,7 +6729,7 @@ export class HudController {
       const activeMode: DisplayMode = getCurrentDisplayMode(s.displayMode || 'fullscreen');
       const dispRow = document.createElement('div');
       dispRow.className = 'card-row';
-      dispRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setDisplayModeTitle')}</div><div class="card-row-desc">${t('setDisplayModeDesc')}</div></div>`;
+      dispRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setDisplayModeTitle')}</div></div>`;
       const dispWrap = document.createElement('div');
       dispWrap.className = 'lang-seg-wrap';
       for (const opt of [
@@ -5765,7 +6753,7 @@ export class HudController {
 
       const resRow = document.createElement('div');
       resRow.className = 'card-row';
-      resRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setResolutionTitle')}</div><div class="card-row-desc">${t('setResolutionDesc')}</div></div>`;
+      resRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setResolutionTitle')}</div></div>`;
       const resSel = document.createElement('select');
       resSel.className = 'settings-select';
       resSel.id = 'settings-resolution-select';
@@ -5788,11 +6776,11 @@ export class HudController {
       this.modalBodyEl.appendChild(resRow);
     }
 
-    // 1c. UI Scale Slider (85%–120% — scales HUD, menus & modals cleanly without blurring the game canvas!)
+    // 1c. UI Scale Slider (85%–120%)
     const uiScale = typeof s.uiScale === 'number' ? s.uiScale : 1;
     const scaleRow = document.createElement('div');
     scaleRow.className = 'card-row ui-scale-row';
-    scaleRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setUiScaleTitle')}</div><div class="card-row-desc">${Math.round(uiScale * 100)}% • ${t('setUiScaleDesc')}</div></div>`;
+    scaleRow.innerHTML = `<div class="card-row-info"><div class="card-row-title">${t('setUiScaleTitle')}</div><div class="card-row-desc">${Math.round(uiScale * 100)}%</div></div>`;
     const scaleSlider = document.createElement('input');
     scaleSlider.type = 'range';
     scaleSlider.min = '85';
@@ -5804,7 +6792,7 @@ export class HudController {
       const next = Number(scaleSlider.value) / 100;
       skillTree.updateSettings({ uiScale: next });
       this.applyUiScale(next);
-      scaleRow.querySelector('.card-row-desc')!.textContent = `${Math.round(next * 100)}% • ${t('setUiScaleDesc')}`;
+      scaleRow.querySelector('.card-row-desc')!.textContent = `${Math.round(next * 100)}%`;
     });
     scaleRow.appendChild(scaleSlider);
     this.modalBodyEl.appendChild(scaleRow);
@@ -5860,8 +6848,8 @@ export class HudController {
       this.modalBodyEl.appendChild(row);
     };
 
-    const musicVol = typeof s.musicVolume === 'number' ? s.musicVolume : (s.volume ?? 0.65);
-    const sfxVol = typeof s.sfxVolume === 'number' ? s.sfxVolume : (s.volume ?? 0.75);
+    const musicVol = typeof s.musicVolume === 'number' ? s.musicVolume : (s.volume ?? 0.42);
+    const sfxVol = typeof s.sfxVolume === 'number' ? s.sfxVolume : (s.volume ?? 0.9);
 
     addVolumeRow(
       t('setMusicVol'),
@@ -5874,7 +6862,9 @@ export class HudController {
         audio.applySettings(skillTree.state.settings);
       },
       () => {
-        skillTree.updateSettings({ musicEnabled: !s.musicEnabled });
+        const nextOn = !s.musicEnabled;
+        const nextVol = nextOn && musicVol <= 0.01 ? 0.42 : musicVol;
+        skillTree.updateSettings({ musicEnabled: nextOn, musicVolume: nextVol });
         audio.ensureStarted();
         audio.applySettings(skillTree.state.settings);
         this.renderSettingsContent();
@@ -5892,7 +6882,9 @@ export class HudController {
         audio.applySettings(skillTree.state.settings);
       },
       () => {
-        skillTree.updateSettings({ sfxEnabled: !s.sfxEnabled });
+        const nextOn = !s.sfxEnabled;
+        const nextVol = nextOn && sfxVol <= 0.01 ? 0.9 : sfxVol;
+        skillTree.updateSettings({ sfxEnabled: nextOn, sfxVolume: nextVol });
         audio.ensureStarted();
         audio.applySettings(skillTree.state.settings);
         this.renderSettingsContent();
@@ -5957,13 +6949,15 @@ export class HudController {
     const modesRow = document.createElement('div');
     modesRow.className = 'auto-pop-modes';
     for (const m of [
-      { id: 'smart' as AutoSummonMode, label: t('autoModeSmart') },
-      { id: 'beacon' as AutoSummonMode, label: t('autoModeBeacon') },
-      { id: 'nest' as AutoSummonMode, label: t('autoModeNest') }
+      { id: 'smart' as AutoSummonMode, icon: 'auto' as PixelIconId, label: t('autoModeSmart') },
+      { id: 'cleanup' as AutoSummonMode, icon: 'cleanup' as PixelIconId, label: t('autoModeCleanup') },
+      { id: 'cursor' as AutoSummonMode, icon: 'cursor_tap' as PixelIconId, label: t('autoModeCursor') },
+      { id: 'beacon' as AutoSummonMode, icon: 'beacon' as PixelIconId, label: t('autoModeBeacon') },
+      { id: 'nest' as AutoSummonMode, icon: 'center' as PixelIconId, label: t('autoModeNest') }
     ]) {
       const mBtn = document.createElement('button');
       mBtn.className = `auto-mode-chip${curMode === m.id ? ' active' : ''}`;
-      mBtn.textContent = m.label;
+      mBtn.innerHTML = `${renderPixelIcon(m.icon)}<span>${escapeHtml(m.label)}</span>`;
       mBtn.addEventListener('click', () => {
         skillTree.updateSettings({ autoSummonMode: m.id });
         this.renderSettingsContent();
@@ -6113,12 +7107,15 @@ export class HudController {
     resetBtn.addEventListener('click', () => {
       skillTree.resetAllProgress();
       this.engine.clearSavedRun();
+      this.menuBg.setSkin('classic');
+      this.applySkinTheme('classic');
       this.tutorialStep = 'launch';
       try {
         localStorage.removeItem(HINTS_DONE_KEY);
         localStorage.removeItem(HINT_FIRST_CRYSTAL_KEY);
         localStorage.removeItem(HINT_WARRIOR_DRAG_KEY);
         localStorage.removeItem(HINT_BEACON_KEY);
+        localStorage.removeItem('sugar_ants_parasite_tip_v1');
       } catch {
         // Ignore
       }
@@ -6126,6 +7123,7 @@ export class HudController {
       this.engine.loadLevel(LEVELS[0].id, true);
       this.engine.clearSavedRun();
       this.showToast(t('setResetToast'));
+      this.syncMenuSummary();
       this.sync();
       this.closeModal();
     });

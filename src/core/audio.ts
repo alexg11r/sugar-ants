@@ -135,7 +135,12 @@ export class MeditativeAudio {
 
   private settings: GameSettings;
   private initialized = false;
+  private focusMuted = false;
+  private adMuted = false;
   private lastDigSound = 0;
+  private nextDigAllowedMs = 0;
+  private digStreakCount = 0;
+  private lastHeavyChipMs = 0;
   private lastArtSound = 0;
   private lastExpireSound = 0;
   onTrackAutoSwitch?: (track: SoundtrackDef) => void;
@@ -198,16 +203,16 @@ export class MeditativeAudio {
     if (!this.settings.musicEnabled) return 0;
     const v = typeof this.settings.musicVolume === 'number'
       ? this.settings.musicVolume
-      : (this.settings.volume ?? 0.65);
-    return Math.max(0, Math.min(1, v)) * 0.58;
+      : (this.settings.volume ?? 0.42);
+    return Math.max(0, Math.min(1, v)) * 0.4;
   }
 
   private getSfxGainValue(): number {
     if (!this.settings.sfxEnabled) return 0;
     const v = typeof this.settings.sfxVolume === 'number'
       ? this.settings.sfxVolume
-      : (this.settings.volume ?? 0.75);
-    return Math.max(0, Math.min(1, v)) * 0.64;
+      : (this.settings.volume ?? 0.9);
+    return Math.max(0, Math.min(1, v)) * 0.92;
   }
 
   private init() {
@@ -255,11 +260,23 @@ export class MeditativeAudio {
       }
       this.noiseBuffer = buf;
 
-      // Auto-resume cleanly whenever mobile WebView/browser returns to foreground
+      // Portal/Y8 requirement: immediately mute & suspend audio when tab is hidden or window loses focus,
+      // and restore respecting player's audio settings when focus returns.
+      const syncFocusAudio = () => {
+        const lost = document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus());
+        this.setFocusMuted(lost);
+      };
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.ctx && this.isAnyAudioEnabled() && this.ctx.state === 'suspended') {
-          this.ctx.resume().catch(() => {});
-        }
+        if (document.hidden) this.setFocusMuted(true);
+        else syncFocusAudio();
+      });
+      window.addEventListener('blur', () => this.setFocusMuted(true));
+      window.addEventListener('pagehide', () => this.setFocusMuted(true));
+      window.addEventListener('focus', () => {
+        if (!document.hidden) this.setFocusMuted(false);
+      });
+      window.addEventListener('pageshow', () => {
+        if (!document.hidden) this.setFocusMuted(false);
       });
 
       this.initialized = true;
@@ -843,14 +860,35 @@ export class MeditativeAudio {
     mod.stop(now + dur + 0.03);
   }
 
+  setFocusMuted(muted: boolean) {
+    if (this.focusMuted === muted) return;
+    this.focusMuted = muted;
+    this.syncGains();
+  }
+
+  setAdMuted(muted: boolean) {
+    if (this.adMuted === muted) return;
+    this.adMuted = muted;
+    this.syncGains();
+  }
+
   private syncGains() {
     if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const forceSilence = this.focusMuted || this.adMuted;
+    if (forceSilence) {
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(0, now);
+      if (this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+      return;
+    }
     if (this.isAnyAudioEnabled() && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(1.0, now, 0.1);
+    this.masterGain.gain.setTargetAtTime(1.0, now, 0.08);
 
     if (this.musicBus) {
       this.musicBus.gain.cancelScheduledValues(now);
@@ -956,47 +994,175 @@ export class MeditativeAudio {
   }
 
   /**
-   * Gentle, pleasant organic nibble sound ONLY played when the camera is zoomed in
-   * close and near the chewing ant (intensity in 0..1)!
+   * Soft, organic ASMR granular nibble sound — ONLY audible when zoomed in close!
+   * Anti-machine-gun organic spacing (175-310ms + gentle swarm attenuation) prevents repetitive knocking
+   * even when 25+ ants dig simultaneously, while keeping subtle material distinction per rock type.
    */
-  playDigTick(intensity = 0.7) {
-    if (intensity <= 0.05) return;
+  playDigTick(intensity = 0.7, material: 'soft' | 'clay' | 'stone' | 'quartz' | 'obsidian' = 'soft') {
+    if (intensity <= 0.06) return;
     const now = performance.now();
-    if (now - this.lastDigSound < 125) return;
-    this.lastDigSound = now;
+    if (now < this.nextDigAllowedMs) return;
     if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
 
-    const clamped = Math.max(0.05, Math.min(1, intensity));
+    // Track continuous digging streaks so large swarms sound like a calm organic rustle instead of a jackhammer!
+    if (now - this.lastDigSound < 480) {
+      this.digStreakCount = Math.min(12, this.digStreakCount + 1);
+    } else {
+      this.digStreakCount = 0;
+    }
+    this.lastDigSound = now;
+
+    // Irregular human/organic spacing + occasional micro-pause ("breath") during sustained swarm digging
+    const baseGap = 170 + Math.random() * 115;
+    const streakSpread = this.digStreakCount > 4 ? 35 + Math.random() * 85 : 0;
+    const microPause = this.digStreakCount >= 7 && Math.random() < 0.28 ? 170 + Math.random() * 140 : 0;
+    this.nextDigAllowedMs = now + baseGap + streakSpread + microPause;
+
+    // Smoothly calm volume slightly during sustained swarms so it stays cozy and never fatiguing
+    const swarmCalm = this.digStreakCount > 2 ? Math.max(0.62, 1 - (this.digStreakCount - 2) * 0.045) : 1;
+    const dynVar = 0.78 + Math.random() * 0.34;
+    const clamped = Math.max(0.05, Math.min(1, intensity)) * swarmCalm * dynVar;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const lp = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    // Deeper tactile subterranean stone/wood marimba nibble with gentle sub-thump
     const scale = this.getCurrentTrack().scale;
-    const base = (scale[Math.floor(Math.random() * 5)] || 290) * (0.76 + Math.random() * 0.08);
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(base * 1.08, t);
-    osc.frequency.exponentialRampToValueAtTime(base * 0.68, t + 0.055);
 
-    lp.type = 'lowpass';
-    lp.frequency.value = 680 + clamped * 680;
-    lp.Q.value = 1.2;
+    // 1. Primary layer: silky granular crunch/rustle from noiseBuffer (soft 11-16ms attack => ZERO percussive knocking!)
+    if (this.noiseBuffer) {
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuffer;
+      const nFilt = this.ctx.createBiquadFilter();
+      const nGain = this.ctx.createGain();
+      const offset = Math.random() * 0.75;
+      let attackSec = 0.013;
+      let crunchDur = 0.062;
+      let crunchVol = 0.058 * clamped;
 
-    const vol = 0.052 * clamped;
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(vol, t + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.072);
+      if (material === 'quartz') {
+        nFilt.type = 'bandpass';
+        nFilt.frequency.value = 3000 + Math.random() * 850;
+        nFilt.Q.value = 1.4;
+        attackSec = 0.011;
+        crunchDur = 0.068;
+        crunchVol = 0.048 * clamped;
+      } else if (material === 'obsidian') {
+        nFilt.type = 'bandpass';
+        nFilt.frequency.value = 2150 + Math.random() * 650;
+        nFilt.Q.value = 1.9;
+        attackSec = 0.012;
+        crunchDur = 0.072;
+        crunchVol = 0.066 * clamped;
+      } else if (material === 'stone') {
+        nFilt.type = 'bandpass';
+        nFilt.frequency.value = 1520 + Math.random() * 480;
+        nFilt.Q.value = 1.3;
+        attackSec = 0.012;
+        crunchDur = 0.068;
+        crunchVol = 0.064 * clamped;
+      } else if (material === 'clay') {
+        nFilt.type = 'bandpass';
+        nFilt.frequency.value = 1020 + Math.random() * 340;
+        nFilt.Q.value = 1.05;
+        attackSec = 0.014;
+        crunchDur = 0.064;
+        crunchVol = 0.058 * clamped;
+      } else {
+        nFilt.type = 'bandpass';
+        nFilt.frequency.value = 780 + Math.random() * 280;
+        nFilt.Q.value = 0.85;
+        attackSec = 0.015;
+        crunchDur = 0.058;
+        crunchVol = 0.052 * clamped;
+      }
 
-    osc.connect(lp);
-    lp.connect(gain);
-    gain.connect(this.sfxBus);
-    osc.onended = () => {
-      try { osc.disconnect(); lp.disconnect(); gain.disconnect(); } catch {}
-    };
-    osc.start(t);
-    osc.stop(t + 0.08);
-    this.playSubImpact(95, 48, 0.07, 0.036 * clamped);
+      nGain.gain.setValueAtTime(0.0001, t);
+      nGain.gain.linearRampToValueAtTime(crunchVol, t + attackSec);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, t + crunchDur);
+
+      nSrc.connect(nFilt);
+      nFilt.connect(nGain);
+      nGain.connect(this.sfxBus);
+      nSrc.onended = () => {
+        try { nSrc.disconnect(); nFilt.disconnect(); nGain.disconnect(); } catch {}
+      };
+      nSrc.start(t, offset, crunchDur + 0.015);
+    }
+
+    // 2. Subtle melodic/textural whisper (NO kick-drum sub-impact, NO sawtooth, NO sharp pitch-drop thump!)
+    // Plays on ~55% of nibbles for soft/clay/stone, and gently shimmers on quartz/obsidian.
+    const wantTone = material === 'quartz' || material === 'obsidian' || Math.random() < 0.52;
+    if (wantTone) {
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      if (material === 'quartz') {
+        const base = (scale[Math.floor(Math.random() * Math.min(5, scale.length))] || 520) * (1.5 + Math.random() * 0.14);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(base, t);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.96, t + 0.14);
+        lp.type = 'lowpass';
+        lp.frequency.value = 3400;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.042 * clamped, t + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.145);
+      } else if (material === 'obsidian') {
+        const base = (scale[Math.floor(Math.random() * 4)] || 320) * (1.05 + Math.random() * 0.1);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(base, t);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.86, t + 0.095);
+        lp.type = 'bandpass';
+        lp.frequency.value = 1180 + clamped * 420;
+        lp.Q.value = 1.4;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.036 * clamped, t + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.105);
+      } else if (material === 'stone') {
+        const base = (scale[Math.floor(Math.random() * 4)] || 260) * (0.85 + Math.random() * 0.1);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(base, t);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.88, t + 0.082);
+        lp.type = 'lowpass';
+        lp.frequency.value = 640 + clamped * 260;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.036 * clamped, t + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      } else {
+        const base = (scale[Math.floor(Math.random() * 5)] || 300) * (0.9 + Math.random() * 0.12);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(base, t);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.92, t + 0.075);
+        lp.type = 'lowpass';
+        lp.frequency.value = 560 + clamped * 240;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.028 * clamped, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.082);
+      }
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.sfxBus);
+      osc.onended = () => {
+        try { osc.disconnect(); lp.disconnect(); gain.disconnect(); } catch {}
+      };
+      osc.start(t);
+      osc.stop(t + (material === 'quartz' ? 0.155 : 0.115));
+    }
+
+    // 3. Occasional very soft low pebble crumb ONLY on hard stone/obsidian (max once per 0.85s, never knocking!)
+    if ((material === 'stone' || material === 'obsidian') && now - this.lastHeavyChipMs >= 850 && intensity > 0.45) {
+      this.lastHeavyChipMs = now;
+      this.playWarmResonantTone(material === 'obsidian' ? 148 : 176, 0.09, 0.028 * clamped, 'sine', 0.006, 360);
+    }
+  }
+
+  /** Soft dreamy harmonic chord when ants uncover a fresh contour segment of the hidden artwork! */
+  playArtLineResonance(step = 0) {
+    if (!this.ctx || !this.sfxBus || !this.settings.sfxEnabled) return;
+    const scale = this.getCurrentTrack().scale;
+    const baseIdx = step % Math.max(1, scale.length - 2);
+    const f1 = (scale[baseIdx] || 392) * 1.5;
+    const f2 = (scale[(baseIdx + 2) % scale.length] || 523.25) * 1.5;
+    this.playToneInternal(f1, 0.62, 0.062, 'sine', 0);
+    this.playToneInternal(f2, 0.78, 0.054, 'triangle', 0.055);
   }
 
   /** Crisp subtle UI hover blip */
@@ -1226,14 +1392,30 @@ export class MeditativeAudio {
     this.playToneInternal(note * 2, 0.5, 0.036 * clamped, 'sine', 0.015);
   }
 
-  playCrystal() {
+  playCrystal(comboStep = 0) {
     const scale = this.getCurrentTrack().scale;
-    const idx = Math.floor(Math.random() * (scale.length - 2));
+    const pitchMult = Math.pow(2, Math.min(8, Math.max(0, comboStep)) / 12);
+    const idx = Math.min(scale.length - 3, Math.floor(Math.random() * Math.max(1, scale.length - 2)));
     this.playSubImpact(135, 58, 0.22, 0.13);
-    this.playWarmResonantTone(scale[idx] * 0.5, 0.5, 0.08, 'triangle', 0, 1100);
-    this.playToneInternal(scale[idx], 0.55, 0.11, 'sine', 0);
-    this.playToneInternal(scale[idx + 2], 0.68, 0.095, 'sine', 0.075);
-    this.playToneInternal(scale[idx + 2] * 2, 0.42, 0.038, 'sine', 0.11);
+    this.playWarmResonantTone(scale[idx] * 0.5 * pitchMult, 0.5, 0.08, 'triangle', 0, 1200);
+    this.playToneInternal(scale[idx] * pitchMult, 0.55, 0.11, 'sine', 0);
+    this.playToneInternal(scale[idx + 2] * pitchMult, 0.68, 0.095, 'sine', 0.07);
+    this.playToneInternal(scale[idx + 2] * 2 * pitchMult, 0.42, 0.042, 'sine', 0.105);
+  }
+
+  /** Soft harmonic chime when breaking through a wall into a big artwork reveal or biome milestone */
+  playBreakthroughChime() {
+    const scale = this.getCurrentTrack().scale;
+    this.playToneInternal(scale[0], 0.65, 0.06, 'sine', 0);
+    this.playToneInternal(scale[2], 0.72, 0.055, 'triangle', 0.06);
+    this.playToneInternal(scale[4] || scale[scale.length - 1], 0.85, 0.05, 'sine', 0.12);
+  }
+
+  /** Gentle wooden-glass "tap the glass" ping when nudging free ants in an empty tunnel */
+  playTapGlass() {
+    const scale = this.getCurrentTrack().scale;
+    const f = scale[Math.floor(Math.random() * Math.min(4, scale.length))] * 1.5;
+    this.playToneInternal(f, 0.18, 0.045, 'sine', 0);
   }
 
   /** Grand Cinematic "Found a Diamond!" Sugar discovery fanfare: crystal glint + seismic drop + harp sweep + grand chord swell! */

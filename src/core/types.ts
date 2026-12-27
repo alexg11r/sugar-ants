@@ -14,7 +14,9 @@ export const enum CellType {
   QuartzVein = 12,    // HP 14 (Lvl 3+) - luminous quartz that flashes open wide fog-of-war!
   CrackedBasalt = 13, // HP 28 (Lvl 6+) - fractured basalt that cracks adjacent blocks when broken!
   MagmaObsidian = 14, // HP 48 (Lvl 8+) - molten obsidian that sears neighboring blocks when broken!
-  EnergyGeode = 15    // HP 7  (Lvl 5+) - cuts Bloodhound & Beacon cooldowns by 50%!
+  EnergyGeode = 15,   // HP 7  (Lvl 5+) - cuts Bloodhound & Beacon cooldowns by 50%!
+  GoldenVein = 16,    // HP 6  - rare golden nugget vein: chain-breaks nearby blocks & grants +2 SP!
+  EchoCrystal = 17    // HP 5  - rare sonar crystal: pulses wide fog-of-war & highlights nearest crystal/find!
 }
 
 export type Language = 'ru' | 'en';
@@ -22,6 +24,7 @@ export type Language = 'ru' | 'en';
 export type PlayableAntId = 'worker' | 'warrior' | 'scout' | 'queen' | 'compass' | 'phantom';
 export type AntTypeId = PlayableAntId | 'brood' | 'beetle';
 export type AntSkinId = 'classic' | 'cyber' | 'royal' | 'alien' | 'cosmic';
+export type TrailStyleId = 'classic' | 'stardust' | 'ember';
 
 export interface PlayerColorDef {
   id: string;
@@ -118,6 +121,16 @@ export interface Ant {
   plasmaTimer?: number;
   /** Burn aura tick timer for Empress Queen (scorches rock blocks & parasites around her) */
   burnAuraTimer?: number;
+  /** Warrior Quantum Rift synergy: next heavy strike pierces 3px deeper straight ahead! */
+  quantumPierce?: boolean;
+  /** Brief wake/speed boost from tapping empty tunnel ("Tap the Glass") or Starlight Currents */
+  tapBoostTimer?: number;
+  /** True while passing through an Accelerator Outpost aura (+45% speed, +1 dmg) */
+  outpostAccel?: boolean;
+  /** Short cooldown preventing instant back-and-forth Abyssal Wormhole re-entry */
+  wormholeCd?: number;
+  /** Rider-mounted Queen hatch counter (every 5th hatch releases a bonus mini-ember beetle!) */
+  riderHatchCount?: number;
 }
 
 export interface SubterraneanParasite {
@@ -138,15 +151,70 @@ export interface SubterraneanParasite {
 }
 
 export type OutpostAntChoice = 'worker' | 'warrior' | 'scout' | 'phantom';
+export type OutpostRole = 'barracks' | 'synthesizer' | 'accelerator';
 
 export interface SubterraneanOutpost {
   id: number;
   x: number;
   y: number;
   captured: boolean;
+  role?: OutpostRole;
   assignedAnt: OutpostAntChoice | null;
   spawnTimer: number;
+  synthTimer?: number;
   pulsePhase: number;
+}
+
+export type BiomeFeatureKind =
+  | 'starlight_current'
+  | 'lunar_seal'
+  | 'living_root'
+  | 'frost_lens'
+  | 'volcanic_vent'
+  | 'wormhole'
+  | 'relay_pylon';
+
+export interface BiomeFeature {
+  id: number;
+  kind: BiomeFeatureKind;
+  x: number;
+  y: number;
+  /** Secondary endpoint (for currents, roots, wormhole partner, or relay highway) */
+  x2?: number;
+  y2?: number;
+  radius: number;
+  /** True once activated/broken (for seals, roots, pylons) */
+  activated?: boolean;
+  /** Timer for periodic pulses (e.g. volcanic vent heat wave) */
+  timer?: number;
+  /** Visual pulse/phase */
+  phase?: number;
+}
+
+export type DoctrineId = 'balanced' | 'swarm' | 'drill' | 'alchemy';
+
+export interface TapRipple {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface SeismicWave {
+  x: number;
+  y: number;
+  angle: number;
+  reach: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface RiftEasterEgg {
+  x: number;
+  y: number;
+  kind: 'cat' | 'ufo' | 'mushroom' | 'crown' | 'heart' | 'shrimp';
+  found: boolean;
 }
 
 export interface AcidGlobule {
@@ -167,6 +235,7 @@ export interface QuantumRift {
   y: number;
   life: number;
   maxLife: number;
+  radius?: number;
 }
 
 export interface ScentPoint {
@@ -195,6 +264,76 @@ export interface Particle {
   life: number;
   maxLife: number;
   size: number;
+  /** True for angular rock chip shards with tumble & gravity-like settle */
+  shard?: boolean;
+  rot?: number;
+  vrot?: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  vy: number;
+  scale?: number;
+}
+
+export interface SonarPulse {
+  x: number;
+  y: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  highlightX?: number;
+  highlightY?: number;
+}
+
+export type ChallengeId =
+  | 'warriors_only'
+  | 'speed_sugar'
+  | 'no_beacon_auto'
+  | 'hard_rock_rich'
+  | 'queen_rush'
+  | 'scout_blitz';
+
+export interface ChallengeModifiers {
+  /** Only these playable ant classes may be unlocked/deployed (others locked) */
+  allowedAnts?: PlayableAntId[];
+  /** Auto-unlocked skill nodes at challenge start */
+  startNodes?: string[];
+  /** Extra starting Skill Points */
+  bonusStartSp?: number;
+  /** Time limit in seconds to find the Sugar (optional) */
+  timeLimitSec?: number;
+  /** Disables Beacon, Bloodhound & Auto-Summon */
+  disableTools?: boolean;
+  /** Multiplier to rock block HP */
+  rockHpMult?: number;
+  /** Multiplier to Skill Points from crystals */
+  crystalSpMult?: number;
+  /** Multiplier to all ant speeds */
+  speedMult?: number;
+  /** Multiplier to all ant lifespans */
+  lifeMult?: number;
+  /** Hard override for max active Workers */
+  workerCapOverride?: number;
+}
+
+export interface ChallengeDef {
+  id: ChallengeId;
+  levelId: string;
+  icon: string;
+  accent: string;
+  name: string;
+  nameEn: string;
+  rule: string;
+  ruleEn: string;
+  reward: number;
+  modifiers: ChallengeModifiers;
 }
 
 export type SkillBranch = 'worker' | 'warrior' | 'scout' | 'queen' | 'colony' | 'phantom';
@@ -293,7 +432,18 @@ export type SoundtrackId =
   | 'deep_nest'
   | 'starlight';
 
-export type AutoSummonMode = 'smart' | 'beacon' | 'nest';
+export type DigMaterial = 'soft' | 'clay' | 'stone' | 'quartz' | 'obsidian';
+
+export interface ArtResonanceWave {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  maxRadius: number;
+  rgb: [number, number, number];
+}
+
+export type AutoSummonMode = 'smart' | 'beacon' | 'nest' | 'cleanup' | 'cursor';
 export type DisplayMode = 'fullscreen' | 'windowed';
 export type ResolutionId = 'auto' | '1280x720' | '1366x768' | '1600x900' | '1920x1080' | '2560x1440';
 
@@ -313,6 +463,10 @@ export interface GameSettings {
   displayMode: DisplayMode;
   resolution: ResolutionId;
   selectedSkin: AntSkinId;
+  /** Selected cosmetic ant trail / Nest glow effect (unlocked in Colony Shop) */
+  selectedTrail?: TrailStyleId;
+  /** Selected Colony Doctrine for fresh classic runs */
+  selectedDoctrine?: DoctrineId;
   /** Enables sleeping subterranean parasites on Level 4+ (default true; can be toggled for pure zen mode) */
   parasitesEnabled?: boolean;
   /** UI scale multiplier (0.85 to 1.20, default 1.0) */
@@ -393,6 +547,9 @@ export interface SaveState {
   blessingClaimedLevels: string[];
   unlockedBlessings: BlessingId[];
   unlockedSkins: AntSkinId[];
+  unlockedTrails?: TrailStyleId[];
+  completedChallenges?: ChallengeId[];
+  bestRiftFloor?: number;
   secretAntUnlocked: boolean;
   career: CareerStats;
   records: Record<string, LevelRecord>;
@@ -432,6 +589,10 @@ export interface LevelDefinition {
   parasiteCount?: number;
   /** Minimum level index (0-based) helper metadata */
   levelIndex?: number;
+  /** Depth floor number when playing Endless Procedural Rift (1, 2, 3...) */
+  riftFloor?: number;
+  /** Stamped mini pixel-art Easter egg coordinates inside Endless Rift */
+  riftEasterEggs?: { x: number; y: number; kind: RiftEasterEgg['kind'] }[];
   palette: LevelPalette;
   generateArt: (w: number, h: number) => Uint8Array;
 }

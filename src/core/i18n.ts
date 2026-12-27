@@ -93,22 +93,32 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   tipAuto: { ru: 'Умный авто-призыв: нажми, чтобы вкл/выкл', en: 'Smart Auto-Summon: click to toggle on/off' },
   tipAutoConfig: { ru: 'Настроить умный авто-призыв (режим и муравьи)', en: 'Configure Smart Auto-Summon (mode & ants)' },
   autoFabLabel: { ru: 'Авто', en: 'Auto' },
-  autoPopoverTitle: { ru: '🤖 Умный авто-призыв', en: '🤖 Smart Auto-Summon' },
+  autoPopoverTitle: { ru: 'Умный авто-призыв', en: 'Smart Auto-Summon' },
   autoModeLabel: { ru: 'Стратегия', en: 'Strategy' },
-  autoModeSmart: { ru: '🎯 Умный', en: '🎯 Smart' },
-  autoModeBeacon: { ru: '📍 Метка', en: '📍 Beacon' },
-  autoModeNest: { ru: '🏠 Гнездо', en: '🏠 Nest' },
+  autoModeSmart: { ru: 'Умный', en: 'Smart' },
+  autoModeCleanup: { ru: 'Дочистка', en: 'Cleanup' },
+  autoModeCursor: { ru: 'Клик', en: 'Last Click' },
+  autoModeBeacon: { ru: 'Метка', en: 'Beacon' },
+  autoModeNest: { ru: 'Центр', en: 'Center' },
   autoModeSmartHint: {
     ru: 'Ищет кристаллы и находки, Воинов шлёт в твёрдую породу, Разведчиков — в туман, Маток — в разные крылья.',
     en: 'Hunts crystals & finds, aims Warriors at hard rock, Scouts into dark fog, and spreads Queens across tunnels.'
+  },
+  autoModeCleanupHint: {
+    ru: 'Фронт работ: выпускает муравьёв прямо у самых мелких недокопанных островков по краям карты (идеально для 100%).',
+    en: 'Edge cleanup: deploys ants right beside the smallest remaining un-dug pockets for fast 100% clears.'
+  },
+  autoModeCursorHint: {
+    ru: 'Точка клика: автоматически продолжает выпускать муравьёв в последнюю точку, куда вы нажали мышкой.',
+    en: 'Last Click: keeps deploying new ants right at the last spot where you manually clicked.'
   },
   autoModeBeaconHint: {
     ru: 'Выпускает муравьёв прямо у края тоннеля рядом с активной феромонной меткой.',
     en: 'Deploys ants right at the tunnel frontier closest to your active Pheromone Beacon.'
   },
   autoModeNestHint: {
-    ru: 'Спокойно выпускает муравьёв из центрального гнезда в сторону ближайшей породы.',
-    en: 'Calmly deploys ants from the central Nest toward nearby rock.'
+    ru: 'Спокойно выпускает муравьёв из стартового центра карты в сторону ближайшей породы.',
+    en: 'Calmly deploys ants from the starting clearing toward nearby rock.'
   },
   autoAntsLabel: { ru: 'Кого призывать', en: 'Ants to summon' },
   tipBeacon: {
@@ -135,8 +145,44 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   tipZoomIn: { ru: 'Приблизить', en: 'Zoom In' },
   tipZoomOut: { ru: 'Отдалить', en: 'Zoom Out' },
   autoShort: { ru: '🤖 Авто', en: '🤖 Auto' },
-  sugarSearching: { ru: 'Поиск сахара', en: 'Seeking Sugar' },
-  sugarFoundShort: { ru: 'Сахар найден!', en: 'Sugar Found!' },
+  sugarSearching: { ru: '', en: '' },
+  sugarFoundShort: { ru: '✓', en: '✓' },
+  tipOverview: { ru: 'Обзор всей карты (Space)', en: 'Map Overview (Space)' },
+  challengesBtn: { ru: 'Испытания', en: 'Challenges' },
+  challengesTitle: { ru: '⚔ Испытания колонии', en: '⚔ Colony Challenges' },
+  challengeDone: { ru: '✓ Пройдено', en: '✓ Cleared' },
+  challengeWinTitle: { ru: '🏆 Испытание пройдено!', en: '🏆 Challenge Complete!' },
+  challengeFailTitle: { ru: '⏱ Время вышло!', en: '⏱ Time Up!' },
+  challengeRetry: { ru: 'Повторить', en: 'Retry' },
+  challengeListBtn: { ru: 'К испытаниям', en: 'Challenges' },
+  challengeToolsLocked: { ru: 'Инструменты отключены в этом испытании', en: 'Tools disabled in this challenge' },
+  respecBtn: { ru: 'Сброс древа (1×)', en: 'Respec Tree (1×)' },
+  respecUsed: { ru: 'Сброс использован', en: 'Respec Used' },
+  respecToast: { ru: '↺ Возвращено ♦ +{sp}', en: '↺ Refunded ♦ +{sp}' },
+  respecNothing: { ru: 'Нечего сбрасывать', en: 'Nothing to refund' },
+  timelapseBtn: { ru: '▶ Таймлапс', en: '▶ Timelapse' },
+  timelapseTitle: { ru: '▶ Таймлапс раскопок', en: '▶ Excavation Timelapse' },
+  timelapseReplay: { ru: '↻ Ещё раз', en: '↻ Replay' },
+  stDefaultDesc: {
+    ru: 'Наведите на узел, чтобы увидеть эффект.',
+    en: 'Hover a node to inspect its effect.'
+  },
+  stDefaultDescTouch: {
+    ru: 'Нажмите на узел, затем «Изучить».',
+    en: 'Tap a node, then tap Unlock.'
+  },
+  stNeedLevel: {
+    ru: '🔒 Сахар на ур. {n}',
+    en: '🔒 Lvl {n} Sugar'
+  },
+  stExcludesTag: {
+    ru: '⇄ Вместо: {name}',
+    en: '⇄ Replaces: {name}'
+  },
+  stSecretDesc: {
+    ru: '🔒 Очистите карту {n} («{name}») на 100%.',
+    en: '🔒 Clear Map {n} ("{name}") to 100%.'
+  },
   ready: { ru: 'Готов', en: 'Ready' },
   secShort: { ru: 'с', en: 's' },
 
@@ -188,24 +234,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   stTitle: { ru: 'Дерево навыков', en: 'Skill Tree' },
   stGeneralTitle: { ru: 'Общие', en: 'General' },
   stSelectNode: { ru: 'Выберите узел', en: 'Select a node' },
-  stDefaultDesc: {
-    ru: 'Наведите на любой узел, чтобы увидеть описание. Нажмите на доступный узел, чтобы изучить его.',
-    en: 'Hover any node to inspect details. Click an available node to unlock or upgrade it.'
-  },
-  stDefaultDescTouch: {
-    ru: 'Нажмите на любой узел, чтобы прочитать описание, а затем нажмите кнопку «Изучить» ниже.',
-    en: 'Tap any node to read its description, then tap the Unlock / Upgrade button below.'
-  },
-  stNeedLevel: {
-    ru: '🔒 Найдите сахар на {n}-м уровне («{name}»)',
-    en: '🔒 Find Sugar on Level {n} ("{name}")'
-  },
-  stSecretCat: { ru: 'Тайный навык мастерства', en: 'Hidden Mastery Skill' },
-  stSecretTitle: { ru: '??? (Засекреченный навык)', en: '??? (Sealed Mastery Skill)' },
-  stSecretDesc: {
-    ru: '🔒 Заблокировано. Полностью очистите {n}-ю карту («{name}») на 100%, чтобы раскрыть этот навык и его эффект!',
-    en: '🔒 Sealed. Clear Map {n} ("{name}") to 100% to reveal this hidden skill and its effect!'
-  },
+  stSecretCat: { ru: 'Тайный навык', en: 'Hidden Mastery' },
+  stSecretTitle: { ru: '???', en: '???' },
   stAvailableSp: { ru: 'Доступно очков', en: 'Available SP' },
   stLearn: { ru: 'Изучить', en: 'Unlock' },
   stUpgrade: { ru: 'Улучшить', en: 'Upgrade' },
@@ -226,8 +256,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   // Modal: Gallery
   galleryTitle: { ru: '🖼 Галерея картин ({n}/{total})', en: '🖼 Artwork Gallery ({n}/{total})' },
   gallerySummary: {
-    ru: 'Очищайте карты на 100%, чтобы открывать картины в коллекции и сохранять их в высоком качестве PNG!',
-    en: 'Clear maps to 100% to unlock artworks in your collection and export them as crisp high-res PNGs!'
+    ru: 'Очищайте карты на 100% — открывайте картины, таймлапсы и экспорт PNG.',
+    en: 'Clear maps to 100% to unlock artworks, timelapses & PNG export.'
   },
   galleryClearedBadge: { ru: '✨ Переливающийся шедевр (100%)', en: '✨ Iridescent Masterpiece (100%)' },
   galleryDiscoveredBadge: { ru: '🧊 Картина открыта', en: '🧊 Artwork Discovered' },
@@ -269,12 +299,12 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   artifactCollectBtn: { ru: 'Забрать в коллекцию', en: 'Add to Collection' },
   artifactsTitle: { ru: '🏺 Секретные находки ({n}/{total})', en: '🏺 Secret Finds ({n}/{total})' },
   artifactsSummaryTitle: {
-    ru: 'Постоянный бонус коллекции: ♦ +{n} к стартовым очкам навыков',
-    en: 'Permanent Collection Bonus: ♦ +{n} starting Skill Points'
+    ru: 'Бонус коллекции: ♦ +{n} на старте',
+    en: 'Collection Bonus: ♦ +{n} start SP'
   },
   artifactsSummaryDesc: {
-    ru: 'На каждой из {total} карт спрятан уникальный коллекционный артефакт. Найдите его муравьями, чтобы навсегда получать +1 очко навыков!',
-    en: 'Each of the {total} maps hides a unique collectible artifact. Excavate it with your ants to permanently gain +1 Skill Point!'
+    ru: '1 находка на карту = +1 ♦ на старте + постоянный баф.',
+    en: '1 artifact per map = +1 start ♦ & permanent buff.'
   },
   artifactLockedName: { ru: '??? (Секретная находка)', en: '??? (Secret Artifact)' },
   artifactForeverBadge: { ru: '+1 ♦ навсегда', en: '+1 ♦ forever' },
@@ -284,8 +314,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   achSpeedTitle: { ru: 'Бонус скорости и урона муравьёв', en: 'All-Ant Speed & Damage Bonus' },
   achSpeedPill: { ru: '⚡⚔ +{n}% к скор. и урону', en: '⚡⚔ +{n}% Spd & Dmg' },
   achSummaryDesc: {
-    ru: 'Каждая открытая ачивка навсегда добавляет <strong>+1% к скорости и +1% к урону всех муравьёв</strong> (в Классике и Коопе).',
-    en: 'Every unlocked achievement permanently grants <strong>+1% speed & +1% damage to all ants</strong> (in Classic & Co-op).'
+    ru: 'Каждая ачивка даёт <strong>+1% к скорости и урону</strong> всех муравьёв.',
+    en: 'Each achievement grants <strong>+1% speed & damage</strong> to all ants.'
   },
   achUnlockedToast: { ru: '🏆 Ачивка: {name} (+1% к скорости и урону!)', en: '🏆 Achievement: {name} (+1% Speed & Damage!)' },
 
@@ -358,8 +388,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   },
   fullGameModalTitle: { ru: '✦ Полная игра — Sugar Ants', en: '✦ Full Game — Sugar Ants' },
   fullGameLead: {
-    ru: 'Разовая покупка навсегда на Boosty — без подписок, все обновления (включая v1.6.0) уже внутри!',
-    en: 'One-time purchase forever on Boosty — no subscription, all updates (including v1.6.0) included!'
+    ru: 'Разовая покупка навсегда на Boosty — без подписок, все обновления (включая v1.7.0) уже внутри!',
+    en: 'One-time purchase forever on Boosty — no subscription, all updates (including v1.7.0) included!'
   },
   fullGameFeat1: {
     ru: '🗺 6 новых масштабных и мега-карт (Древо Жизни, Хрустальная Гидра, Пепельный Феникс, Бездна Левиафана, Эпоха Динозавров и Ковчег Пришельцев) с Подземными форпостами и паразитами',
@@ -383,21 +413,38 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
   shopTitle: { ru: '🛍 Лавка колонии', en: '🛍 Colony Shop' },
   shopBalance: { ru: 'Сахарная валюта', en: 'Sugar Currency' },
   shopHint: {
-    ru: 'Получайте +1 🍬 за первый найденный сахар на каждой карте (до 10) и +2 🍬 за переход в Telegram и Boosty (всего до 12).',
-    en: 'Earn +1 🍬 per unique map Sugar found (up to 10) plus +2 🍬 from Telegram & Boosty achievements (12 max).'
+    ru: '+1 🍬 за сахар на карте, +1 🍬 за испытание, +2 🍬 за TG/Boosty.',
+    en: '+1 🍬 per map Sugar, +1 🍬 per Challenge, +2 🍬 from TG/Boosty.'
   },
-  shopSectionSkins: { ru: '🎨 Скины муравьёв (косметика с предпросмотром)', en: '🎨 Ant Skins (Cosmetic with Live Preview)' },
-  shopSectionAnts: { ru: '🌀 Секретный муравей', en: '🌀 Secret Ant' },
+  shopHintStore: {
+    ru: '+1 🍬 за сахар на каждой карте и +1 🍬 за каждое испытание.',
+    en: '+1 🍬 per map Sugar and +1 🍬 per Challenge.'
+  },
+  shopSectionSkins: { ru: 'Скины муравьёв', en: 'Ant Skins' },
+  shopSectionTrails: { ru: 'След муравьёв', en: 'Ant Trails' },
+  shopSectionAnts: { ru: 'Секретный муравей', en: 'Secret Ant' },
   shopSkinClassicName: { ru: 'Классический рой', en: 'Classic Colony' },
-  shopSkinClassicDesc: { ru: 'Оригинальный биолюминесцентный облик муравьёв.', en: 'Original bioluminescent subterranean ant look.' },
+  shopSkinClassicDesc: { ru: 'Оригинальный биолюминесцентный облик.', en: 'Original bioluminescent look.' },
+  shopSkinRoyalName: { ru: 'Королевский янтарь', en: 'Royal Amber' },
+  shopSkinRoyalDesc: { ru: 'Золотой панцирь, короны и медовый отлив.', en: 'Golden carapace, crowns & honey sheen.' },
+  shopSkinCyberName: { ru: 'Призрачный неон', en: 'Spectral Neon' },
+  shopSkinCyberDesc: { ru: 'Эфирный неоновый силуэт и циановый визор.', en: 'Ethereal neon silhouette & cyan optics.' },
   shopSkinAlienName: { ru: 'Инопланетный рой', en: 'Alien Swarm' },
-  shopSkinAlienDesc: { ru: 'Жутковатые ксено-чудища: шипы на панцире, зазубренные жвалы и 4 горящих глаза.', en: 'Eerie xenomorph monstrosities with barbed spines, jagged fangs & 4 glowing eyes.' },
+  shopSkinAlienDesc: { ru: 'Ксено-шипы, зазубренные жвалы и 4 глаза.', en: 'Xeno spines, jagged fangs & 4 glowing eyes.' },
   shopSkinCosmicName: { ru: 'Космический флот', en: 'Cosmic Fleet' },
-  shopSkinCosmicDesc: { ru: 'Футуристичный звёздный корпус, неоновый визор, энергетические крылья и плазменный след.', en: 'Futuristic starship carapace, neon optic visor, holographic fins & plasma thrusters.' },
+  shopSkinCosmicDesc: { ru: 'Звёздный корпус, крылья и плазменный след.', en: 'Starship hull, holo fins & plasma thrusters.' },
+  shopTrailClassicName: { ru: 'Обычный', en: 'Classic' },
+  shopTrailClassicDesc: { ru: 'Чистый классический ход без искр.', en: 'Clean classic movement with no trail.' },
+  shopTrailStardustName: { ru: 'Звёздная пыль', en: 'Stardust' },
+  shopTrailStardustDesc: { ru: 'Тонкие пиксельные звёздные искры за муравьями.', en: 'Delicate pixel starlight motes behind ants.' },
+  shopTrailEmberName: { ru: 'Пламя очага', en: 'Hearth Embers' },
+  shopTrailEmberDesc: { ru: 'Тёплые пиксельные угольки за муравьями.', en: 'Warm pixel ember sparks behind ants.' },
+  toastTrailBought: { ru: '✨ Куплен эффект «{name}»!', en: '✨ Unlocked "{name}" effect!' },
+  toastTrailEquipped: { ru: '✨ Эффект: «{name}»', en: '✨ Effect: "{name}"' },
   shopPhaseName: { ru: 'Фазовый муравей', en: 'Phase Ant' },
   shopPhaseDesc: {
-    ru: 'Секретный квантовый муравей (лимит 2, клавиша 6): раз в 6с телепортируется сквозь породу и оставляет на 5с Квантовый Разлом (+40% скорости и +1 урона на 4с для пролетающих Разведчиков и Рабочих!).',
-    en: 'Secret quantum ant (cap 2, key 6): blinks through rock every 6s and leaves a 5s Quantum Rift (+40% speed & +1 damage for 4s to passing Scouts & Workers!).'
+    ru: 'Клавиша 6, лимит 2. Скачок сквозь породу раз в 6с + Разлом (+40% скор., +1 урон союзникам).',
+    en: 'Key 6, cap 2. Blinks through rock every 6s + Rift (+40% spd, +1 dmg to allies).'
   },
   shopEquipped: { ru: '✓ Выбран', en: '✓ Equipped' },
   shopEquip: { ru: 'Надеть', en: 'Equip' },
@@ -508,10 +555,10 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
     ru: 'Алтарь Благословений (+1 ✨ за каждую карту на 100%)',
     en: 'Altar of Blessings (+1 ✨ per 100% cleared map)'
   },
-  blessingsSummaryTitle: { ru: 'Доступно благословений: ✨ {n}', en: 'Available Blessings: ✨ {n}' },
+  blessingsSummaryTitle: { ru: 'Доступно: ✨ {n}', en: 'Available: ✨ {n}' },
   blessingsSummaryDesc: {
-    ru: 'Полная очистка любой карты на 100% навсегда даёт +1 ✨ Благословение. Тратьте их, чтобы открыть новые полезные механики колонии!',
-    en: 'Clearing any map to 100% permanently awards +1 ✨ Blessing. Spend them to unlock powerful new colony mechanics!'
+    ru: '+1 ✨ за каждую карту на 100% — постоянные механики колонии.',
+    en: '+1 ✨ per 100% map clear — permanent colony mechanics.'
   },
   blessingUnlock: { ru: 'Открыть • ✨ {cost}', en: 'Unlock • ✨ {cost}' },
   blessingOwned: { ru: '✓ Активно навсегда', en: '✓ Active Forever' },
@@ -621,8 +668,8 @@ export const STRINGS: Record<string, { ru: string; en: string }> = {
     en: '💾 Save Transfer (Player Code)'
   },
   saveTransferDesc: {
-    ru: 'Скопируйте свой код и вставьте его в новую версию игры (или на другое устройство), чтобы перенести все ачивки, карты, мутации, артефакты, благословения и скины.',
-    en: 'Copy your Player Code and paste it into a new version (or another device) to transfer all achievements, maps, mutations, artifacts, blessings & skins.'
+    ru: 'Код переносит весь прогресс на новую версию или другое устройство.',
+    en: 'Transfers all progress to a new version or another device.'
   },
   saveCodePlaceholder: {
     ru: 'Вставьте код игрока (SA1-...) или нажмите «Скопировать код»',

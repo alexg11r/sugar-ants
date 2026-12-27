@@ -7,7 +7,10 @@ import {
   AutoSummonMode,
   BlessingId,
   CareerStats,
+  ChallengeDef,
+  ChallengeId,
   DisplayMode,
+  DoctrineId,
   GameSettings,
   LevelRecord,
   MutationId,
@@ -15,10 +18,13 @@ import {
   ResolutionId,
   SaveState,
   SkillBranch,
-  SkillNodeDef
+  SkillNodeDef,
+  TrailStyleId
 } from '../core/types';
 import { findNewlyEarnedAchievements, getAchievementById } from './achievements';
 import { getBlessingById } from './blessings';
+import { getChallengeById } from './challenges';
+import { getDoctrineDef } from './doctrines';
 
 const STORAGE_KEY = isDemoVersion ? 'sugar_ants_save_demo_v3' : 'sugar_ants_save_v3';
 
@@ -83,8 +89,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Base Ant',
     title: 'Рабочий',
     titleEn: 'Worker',
-    description: 'Живёт долго, неспешно ползёт и методично выгрызает мягкую и среднюю породу.',
-    descriptionEn: 'Lives long, crawls calmly, and methodically carves through soil and medium rock.',
+    description: 'Выносливый копатель мягких и средних пород.',
+    descriptionEn: 'Enduring digger for soil and medium rock.',
     cost: 0,
     maxRank: 1,
     requires: []
@@ -151,8 +157,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Worker',
     title: 'Больше рабочих',
     titleEn: 'Expanded Workforce',
-    description: '+3 к максимуму одновременно активных Рабочих.',
-    descriptionEn: '+3 maximum active Workers.',
+    description: '+2 к максимуму одновременно активных Рабочих.',
+    descriptionEn: '+2 maximum active Workers.',
     cost: 2,
     maxRank: 4,
     requires: ['worker_spd', 'worker_life']
@@ -164,12 +170,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'worker',
     shape: 'square',
     icon: 'evo',
-    category: 'Эволюция Рабочего (Выбор 1 из 2)',
-    categoryEn: 'Worker Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Титан-труженик',
-    titleEn: 'Evolution: Titan Worker',
-    description: 'Эволюция Рабочих: +12% к скорости, +1 к урону, +1 к лимиту, чуть шире проход и 15% шанс изумрудного микро-импульса по соседним блокам. Блокирует «Муравья-наездника». (После сахара на 1-м ур.)',
-    descriptionEn: 'Worker evolution: +12% speed, +1 damage, +1 cap, slightly wider tunnel, and 15% emerald micro-pulse on nearby blocks. Locks Ant Rider. (After Level 1 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Титан-труженик',
+    titleEn: 'Titan Worker',
+    description: '+12% скорость, +1 урон, +1 лимит, шире ход и 15% шанс импульса по соседям.',
+    descriptionEn: '+12% speed, +1 dmg, +1 cap, wider tunnel & 15% AoE pulse.',
     cost: 15,
     maxRank: 1,
     requires: ['worker_cap'],
@@ -183,12 +189,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'worker',
     shape: 'square',
     icon: 'swarm',
-    category: 'Эволюция Рабочего (Выбор 1 из 2)',
-    categoryEn: 'Worker Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Муравей-наездник',
-    titleEn: 'Evolution: Ant Rider',
-    description: 'Уменьшает максимум Рабочих вдвое (÷2). Каждый Рабочий становится Наездником: находит ближайшего союзного муравья (Воина, Разведчика, Матку, Фазового или Ищейку), садится на него и усиливает ВСЕ его атрибуты и эволюцию на +25%! Блокирует «Титана-труженика». (После сахара на 2-м ур.)',
-    descriptionEn: 'Halves max Workers (÷2). Each Worker becomes a Rider that mounts a nearby allied ant (Warrior, Scout, Queen, Phase Ant, or Bloodhound), boosting ALL of its attributes AND evolution power by +25%! Locks Titan Worker. (After Level 2 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Муравей-наездник',
+    titleEn: 'Ant Rider',
+    description: 'Лимит Рабочих ÷2. Садится на союзника и усиливает все его статы и эволюцию на +25%.',
+    descriptionEn: 'Worker cap ÷2. Mounts an allied ant, boosting all its stats & evolution by +25%.',
     cost: 50,
     maxRank: 1,
     requires: ['worker_cap'],
@@ -206,8 +212,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Worker Mastery',
     title: 'Алмазные мандибулы',
     titleEn: 'Diamond Mandibles',
-    description: '+1 к урону Рабочих по твёрдым породам (глина, камень, обсидиан) и 20% шанс критического укуса ×2!',
-    descriptionEn: '+1 Worker damage vs dense rock (Clay, Stone, Obsidian) and a 20% chance for a ×2 critical bite!',
+    description: '+1 урон по твёрдой породе и 20% шанс крита ×2.',
+    descriptionEn: '+1 dmg vs dense rock & 20% chance for ×2 crit.',
     cost: 24,
     maxRank: 1,
     requires: ['worker_cap'],
@@ -226,8 +232,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'New Ant',
     title: 'Муравей-воин',
     titleEn: 'Warrior Ant',
-    description: 'Тяжёлый таран: идёт строго в выбранном направлении и крушит несколько блоков сразу. Разблокировка даёт +1 ♦ за каждый кристалл и 5-мин. бонус!',
-    descriptionEn: 'Heavy battering ram: marches straight along your aimed line and smashes multiple blocks at once. Unlocking grants +1 ♦ per crystal & 5-min bonus!',
+    description: 'Тяжёлый таран по прямой, бьёт по площади. +1 ♦ к кристаллам.',
+    descriptionEn: 'Heavy directional ram with AoE cleave. +1 ♦ per crystal.',
     cost: 3,
     maxRank: 1,
     requires: ['worker_root']
@@ -260,8 +266,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Warrior',
     title: 'Широкий захват',
     titleEn: 'Wide Cleave',
-    description: 'Заметно расширяет зону удара Воина (+0.85 радиуса за ранг), пробивая широкие коридоры.',
-    descriptionEn: 'Significantly expands Warrior strike radius (+0.85 radius per rank) to carve wide corridors.',
+    description: '+0.85 радиуса удара Воина за ранг.',
+    descriptionEn: '+0.85 Warrior strike radius per rank.',
     cost: 4,
     maxRank: 3,
     requires: ['warrior_dmg']
@@ -273,12 +279,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'warrior',
     shape: 'square',
     icon: 'evo',
-    category: 'Эволюция Воина (Выбор 1 из 2)',
-    categoryEn: 'Warrior Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Расщепляющий таран',
-    titleEn: 'Evolution: Wall-Splitter',
-    description: 'При первом столкновении с нерушимой стеной Воин выпускает в обе стороны вдоль неё 2 фланкеров (в 2 раза слабее Воина), огибающих и выгрызающих контур. Блокирует «Сейсмический молот». (После сахара на 3-м ур.)',
-    descriptionEn: 'On first collision with an indestructible wall, Warriors split off 2 opposite-direction flankers (2× weaker than a Warrior) that hug and carve the contour. Locks Seismic Hammer. (After Level 3 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Расщепляющий таран',
+    titleEn: 'Wall-Splitter',
+    description: 'Первый удар о нерушимую стену выпускает 2 фланкеров вдоль контура (×0.5 силы).',
+    descriptionEn: 'First wall hit splits off 2 wall-hugging flankers (0.5× strength).',
     cost: 20,
     maxRank: 1,
     requires: ['warrior_cleave'],
@@ -292,12 +298,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'warrior',
     shape: 'square',
     icon: 'cleave',
-    category: 'Эволюция Воина (Выбор 1 из 2)',
-    categoryEn: 'Warrior Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Сейсмический молот',
-    titleEn: 'Evolution: Seismic Hammer',
-    description: 'Каждый 3-й удар Воина вызывает округлую сейсмическую ударную волну вокруг точки удара, нанося умеренный урон всем соседним блокам и паразитам в радиусе. Блокирует «Расщепляющий таран». (После сахара на 6-м ур.)',
-    descriptionEn: 'Every 3rd Warrior strike unleashes a circular seismic shockwave around the impact point, dealing moderate AoE damage to surrounding blocks and parasites. Locks Wall-Splitter. (After Level 6 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Сейсмический молот',
+    titleEn: 'Seismic Hammer',
+    description: 'Каждый 2-й удар бьёт боковыми сейсмическими волнами (4–5 пикс.) влево и вправо по породе.',
+    descriptionEn: 'Every 2nd strike blasts sideways seismic shockwaves (4–5px) left & right into rock.',
     cost: 24,
     maxRank: 1,
     requires: ['warrior_spd'],
@@ -349,8 +355,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Warrior Mastery',
     title: 'Сейсмический пролом',
     titleEn: 'Seismic Shatter',
-    description: '+2 к урону Воина и +30% к урону по Обсидиану, Потрескавшемуся базальту, Магме и Подземным паразитам!',
-    descriptionEn: '+2 Warrior damage and +30% damage against Obsidian, Cracked Basalt, Magma Obsidian, and Subterranean Parasites!',
+    description: '+2 урона Воина и +30% по обсидиану, базальту, магме и паразитам.',
+    descriptionEn: '+2 Warrior dmg & +30% vs Obsidian, Basalt, Magma & parasites.',
     cost: 36,
     maxRank: 1,
     requires: ['warrior_spd'],
@@ -369,8 +375,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'New Ant',
     title: 'Муравей-разведчик',
     titleEn: 'Scout Ant',
-    description: 'Стремительный рикошетчик! Быстро разведывает карту и наносит серии укусов при отскоках. Разблокировка даёт +1 ♦ за каждый кристалл и 5-мин. бонус!',
-    descriptionEn: 'Lightning ricochet explorer! Rapidly maps tunnels and chips rock on every bounce. Unlocking grants +1 ♦ per crystal & 5-min bonus!',
+    description: 'Быстрый рикошетчик для разведки. +1 ♦ к кристаллам.',
+    descriptionEn: 'Fast ricochet explorer. +1 ♦ per crystal.',
     cost: 2,
     maxRank: 1,
     requires: ['worker_spd', 'worker_dmg']
@@ -403,8 +409,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Scout',
     title: 'Ядовитый рикошет',
     titleEn: 'Venomous Ricochet',
-    description: 'При отскоке Разведчик отравляет задетые блоки кислотой — они разъедаются ещё 4.5 сек (до 3.5 урона/сек).',
-    descriptionEn: 'On bounce, Scouts coat blocks in acid venom that corrodes rock for 4.5s (up to 3.5 DPS).',
+    description: 'Отравляет блоки при отскоке на 4.5с (до 3.5 урона/сек).',
+    descriptionEn: 'Coats bounced blocks in acid for 4.5s (up to 3.5 DPS).',
     cost: 3,
     maxRank: 3,
     requires: ['scout_spd']
@@ -416,12 +422,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'scout',
     shape: 'square',
     icon: 'evo',
-    category: 'Эволюция Разведчика (Выбор 1 из 2)',
-    categoryEn: 'Scout Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Кислотный залп',
-    titleEn: 'Evolution: Acid Volley',
-    description: 'При столкновении с любым союзным муравьём (включая выводок Матки!) Разведчик выпускает 3–4 самонаводящихся кислотных брызга до ближайших стен породы или паразитов. Блокирует «Плазменный рикошет». (После сахара на 4-м ур.)',
-    descriptionEn: 'When colliding with any allied ant (including Queen brood!), Evolved Scouts fire 3–4 homing Acid Globules across open space onto nearby rock or parasites. Locks Plasma Ricochet. (After Level 4 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Кислотный залп',
+    titleEn: 'Acid Volley',
+    description: 'Касание союзника выпускает 3–4 самонаводящихся кислотных брызга.',
+    descriptionEn: 'Touching any ally fires 3–4 homing Acid Globules.',
     cost: 20,
     maxRank: 1,
     requires: ['scout_poison'],
@@ -435,12 +441,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'scout',
     shape: 'square',
     icon: 'bounce',
-    category: 'Эволюция Разведчика (Выбор 1 из 2)',
-    categoryEn: 'Scout Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Плазменный рикошет',
-    titleEn: 'Evolution: Plasma Ricochet',
-    description: 'Каждый отскок от стены даёт заряд плазмы (до 6 стаков на 3.5 сек): +35% к урону за заряд! Каждый 3-й отскок подряд пробивает стену насквозь плазменным лучом (4 пикс.) с ожогом породы и паразитов. Блокирует «Кислотный залп». (После сахара на 7-м ур.)',
-    descriptionEn: 'Each wall bounce grants a Plasma stack (up to 6 stacks for 3.5s): +35% damage per stack! Every 3rd consecutive bounce fires a piercing 4 px Plasma Beam straight into the wall, scorching rock and parasites. Locks Acid Volley. (After Level 7 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Плазменный рикошет',
+    titleEn: 'Plasma Ricochet',
+    description: 'Отскоки копят до 6 стаков (+35% урона); каждый 3-й пробивает стену лучом (4 пикс.).',
+    descriptionEn: 'Bounces stack +35% dmg (max 6); every 3rd fires a piercing 4px beam.',
     cost: 24,
     maxRank: 1,
     requires: ['scout_cap'],
@@ -475,8 +481,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Scout',
     title: 'Стая разведчиков',
     titleEn: 'Scout Pack',
-    description: '+3 к максимуму активных Разведчиков.',
-    descriptionEn: '+3 maximum active Scouts.',
+    description: '+2 к максимуму активных Разведчиков.',
+    descriptionEn: '+2 maximum active Scouts.',
     cost: 3,
     maxRank: 3,
     requires: ['scout_spd', 'scout_dmg']
@@ -492,8 +498,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Scout Mastery',
     title: 'Едкая кислота',
     titleEn: 'Corrosive Venom',
-    description: '+45% к урону кислотного яда Разведчиков и +2 сек к длительности разъедания блоков и паразитов!',
-    descriptionEn: '+45% Scout acid venom DPS and +2s corrosion duration on rock and parasites!',
+    description: '+45% к урону яда и +2с длительности разъедания.',
+    descriptionEn: '+45% venom DPS & +2s acid duration.',
     cost: 36,
     maxRank: 1,
     requires: ['scout_cap'],
@@ -529,8 +535,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'New Ant',
     title: 'Матка',
     titleEn: 'Queen Ant',
-    description: 'Неспешно ползёт, выпускает выводок и усиливает всех союзных муравьёв в малом радиусе вокруг себя (+35% скорости, +1 урон). Разблокировка даёт +1 ♦ за каждый кристалл и 5-мин. бонус!',
-    descriptionEn: 'Slowly marches, spawns brood, and buffs all nearby allied ants in a small aura (+35% speed, +1 damage). Unlocking grants +1 ♦ per crystal & 5-min bonus!',
+    description: 'Рождает выводок и бафает союзников (+35% скор., +1 урон). +1 ♦ к кристаллам.',
+    descriptionEn: 'Hatches brood & buffs nearby ants (+35% spd, +1 dmg). +1 ♦ per crystal.',
     cost: 7,
     maxRank: 1,
     requires: ['worker_dmg', 'scout_unlock']
@@ -563,8 +569,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Queen Mastery',
     title: 'Королевская мощь',
     titleEn: 'Royal Might',
-    description: 'Аура Матки даёт ещё +1 к урону всем союзникам вокруг, выводок получает +2 к урону, а взрывные жучки +6 к урону взрыва!',
-    descriptionEn: 'Queen aura grants an extra +1 damage to nearby allies, brood gains +2 damage, and Exploding Beetles deal +6 blast damage!',
+    description: '+1 урон ауры, +2 урона выводку, +6 урона взрывным жучкам.',
+    descriptionEn: '+1 aura dmg, +2 brood dmg & +6 beetle blast dmg.',
     cost: 45,
     maxRank: 1,
     requires: ['queen_rate'],
@@ -611,12 +617,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'queen',
     shape: 'square',
     icon: 'evo',
-    category: 'Эволюция Матки (Выбор 1 из 2)',
-    categoryEn: 'Queen Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Императрица роя',
-    titleEn: 'Evolution: Swarm Empress',
-    description: 'Удваивает радиус ауры Матки (×2) и превращает её в обжигающую ауру, которая медленно выжигает породу и паразитов вокруг Матки (вместо усиления союзников), а также даёт 10% шанс породить взрывного жучка (радиус взрыва ×1.5!). Блокирует «Матриарха-титана». (После сахара на 5-м ур.)',
-    descriptionEn: 'Doubles Queen aura radius (×2) and turns it into a Scorching Aura that slowly burns rock blocks and parasites around the Queen (instead of buffing allies), plus grants a 10% chance to hatch an Exploding Beetle (1.5× blast radius!). Locks Brood Matriarch. (After Level 5 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Императрица роя',
+    titleEn: 'Swarm Empress',
+    description: 'Аура ×2 выжигает породу и паразитов вокруг Матки + 10% взрывной жучок (×1.5 радиус).',
+    descriptionEn: '×2 aura burns nearby rock & parasites + 10% Exploding Beetle (1.5× radius).',
     cost: 31,
     maxRank: 1,
     requires: ['queen_brood_life'],
@@ -634,8 +640,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Queen • Empress Upgrade',
     title: 'Взрывная кладка',
     titleEn: 'Volatile Hatchery',
-    description: '+3% к шансу появления взрывного жучка, +0.9 пикс. к радиусу и +4 к урону взрыва за ранг.',
-    descriptionEn: '+3% Exploding Beetle hatch chance, +0.9 px blast radius, and +4 blast damage per rank.',
+    description: '+3% шанс жучка, +0.9 радиуса и +4 урона взрыва за ранг.',
+    descriptionEn: '+3% beetle chance, +0.9 radius & +4 blast dmg per rank.',
     cost: 15,
     maxRank: 3,
     requires: ['queen_evo']
@@ -647,12 +653,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'queen',
     shape: 'square',
     icon: 'queen',
-    category: 'Эволюция Матки (Выбор 1 из 2)',
-    categoryEn: 'Queen Evolution (Choose 1 of 2)',
-    title: 'Эволюция: Матриарх-титан',
-    titleEn: 'Evolution: Brood Matriarch',
-    description: 'Ускоряет кладку Матки ×1.65, аура даёт +2 урона (вместо +1), а выводок получает +2 урона и +50% жизни! Блокирует «Императрицу роя». (После сахара на 5-м ур.)',
-    descriptionEn: 'Boosts Queen hatch rate ×1.65, aura grants +2 damage (instead of +1), and brood gains +2 damage & +50% lifespan! Locks Swarm Empress. (After Level 5 Sugar)',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Матриарх-титан',
+    titleEn: 'Brood Matriarch',
+    description: 'Кладка ×1.65, аура +2 урона союзникам, выводок +2 урона и +50% жизни.',
+    descriptionEn: 'Hatch rate ×1.65, aura +2 dmg, brood +2 dmg & +50% lifespan.',
     cost: 31,
     maxRank: 1,
     requires: ['queen_brood_life'],
@@ -670,8 +676,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Queen • Matriarch Upgrade',
     title: 'Королевский указ',
     titleEn: 'Royal Decree',
-    description: '+12% к бонусу скорости от ауры Матки за ранг и +1 к лимиту Маток на 3-м ранге!',
-    descriptionEn: '+12% Queen aura speed buff per rank and +1 max active Queen at Rank 3!',
+    description: '+12% к скорости ауры за ранг, +1 лимит Маток на 3-м ранге.',
+    descriptionEn: '+12% aura speed per rank, +1 max Queen at Rank 3.',
     cost: 15,
     maxRank: 3,
     requires: ['queen_evo_matriarch']
@@ -689,8 +695,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Phase Ant',
     title: 'Фазовый импульс',
     titleEn: 'Phase Pulse',
-    description: '+1 к урону Фазового и +15% скорости. (Напоминание: каждый скачок Фазового оставляет на 5с Квантовый Разлом — пролетающие через него Разведчики и Рабочие получают +20% скорости и +1 урона на 4с!)',
-    descriptionEn: '+1 Phase Ant damage & +15% speed. (Each Phase blink leaves a 5s Quantum Rift: passing Scouts & Workers gain +20% speed and +1 damage for 4s!)',
+    description: '+1 урон и +15% скорость Фазового (Разлом: +20% скор., +1 урон союзникам).',
+    descriptionEn: '+1 dmg & +15% speed (Rift buffs allies: +20% spd, +1 dmg).',
     cost: 6,
     maxRank: 2,
     requires: ['worker_root']
@@ -706,8 +712,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Phase Ant',
     title: 'Квантовый рой',
     titleEn: 'Quantum Swarm',
-    description: '+1 к лимиту Фазовых муравьёв и -0.8 сек к перезарядке фазового скачка (и созданию Квантовых Разломов).',
-    descriptionEn: '+1 max active Phase Ants and -0.8s quantum blink & Quantum Rift cooldown.',
+    description: '+1 лимит Фазовых и −0.8с к перезарядке скачка.',
+    descriptionEn: '+1 max Phase Ants & -0.8s blink cooldown.',
     cost: 5,
     maxRank: 2,
     requires: ['phantom_dmg']
@@ -723,8 +729,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Phase Mastery',
     title: 'Квантовый резонанс',
     titleEn: 'Quantum Resonance',
-    description: '+2 к урону Фазового, +25% к урону Квантовых искр и Разлома сингулярности и +1.2 пикс. к радиусу квантового импульса!',
-    descriptionEn: '+2 Phase Ant damage, +25% Quantum Sparks & Singularity blast damage, and +1.2 px quantum pulse radius!',
+    description: '+2 урона Фазового, +25% урона эволюции и +1.2 пикс. радиуса.',
+    descriptionEn: '+2 Phase dmg, +25% evo damage & +1.2 px pulse radius.',
     cost: 45,
     maxRank: 1,
     requires: ['phantom_cap'],
@@ -737,12 +743,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'phantom',
     shape: 'square',
     icon: 'evo',
-    category: 'Мутация Фазового (Выбор 1 из 2)',
-    categoryEn: 'Phase Mutation (Choose 1 of 2)',
-    title: 'Мутация: Квантовые искры',
-    titleEn: 'Mutation: Quantum Sparks',
-    description: 'Вокруг Фазового постоянно бьют усиленные квантовые искры (+20% мощи!), повреждая ближайшие блоки и паразитов. Блокирует «Разлом сингулярности».',
-    descriptionEn: 'Continuous supercharged quantum sparks (+20% power!) arc around Phase Ants, damaging nearby rock and parasites. Locks Singularity Rift.',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Квантовые искры',
+    titleEn: 'Quantum Sparks',
+    description: 'Постоянные искры (+20% силы) вокруг Фазового бьют породу и паразитов.',
+    descriptionEn: 'Continuous sparks (+20% power) arc into nearby rock & parasites.',
     cost: 30,
     maxRank: 1,
     requires: ['phantom_cap'],
@@ -759,8 +765,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Phase • Sparks Upgrade',
     title: 'Перегрузка искр',
     titleEn: 'Spark Overload',
-    description: 'Увеличивает урон квантовых искр (+2 за ранг) и расширяет их радиус (+1.4 пикс. за ранг).',
-    descriptionEn: 'Increases Quantum Sparks damage (+2 per rank) and expands spark field radius (+1.4 px per rank).',
+    description: '+2 урона и +1.4 пикс. радиуса искр за ранг.',
+    descriptionEn: '+2 spark dmg & +1.4 px radius per rank.',
     cost: 12,
     maxRank: 3,
     requires: ['phantom_evo']
@@ -772,12 +778,12 @@ export const SKILL_NODES: SkillNodeDef[] = [
     branch: 'phantom',
     shape: 'square',
     icon: 'phase',
-    category: 'Мутация Фазового (Выбор 1 из 2)',
-    categoryEn: 'Phase Mutation (Choose 1 of 2)',
-    title: 'Мутация: Разлом сингулярности',
-    titleEn: 'Mutation: Singularity Rift',
-    description: 'Дальность скачка +60%, КД −1.2с, мощный взрыв сингулярности срабатывает В ОБЕИХ ТОЧКАХ — на старте и при приземлении (бьёт породу и паразитов!), а Квантовый Разлом усиливает пролетающих Разведчиков и Рабочих (+30% скор., +2 урона на 4с)! Блокирует «Квантовые искры».',
-    descriptionEn: '+60% blink range, -1.2s cooldown, a powerful Singularity blast detonates at BOTH departure AND arrival points (hitting rock & parasites!), and Quantum Rifts supercharge passing Scouts & Workers (+30% speed & +2 dmg for 4s)! Locks Quantum Sparks.',
+    category: 'Эволюция • 1 из 2',
+    categoryEn: 'Evolution • 1 of 2',
+    title: 'Разлом сингулярности',
+    titleEn: 'Singularity Rift',
+    description: 'Скачок +60%, КД −1.2с, взрыв на старте и финише, Разлом +30% скор. / +2 урона.',
+    descriptionEn: '+60% blink range, -1.2s CD, blast on both ends, Rift +30% spd / +2 dmg.',
     cost: 30,
     maxRank: 1,
     requires: ['phantom_cap'],
@@ -794,8 +800,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'Phase • Rift Upgrade',
     title: 'Эхо разлома',
     titleEn: 'Rift Resonance',
-    description: 'Расширяет взрыв сингулярности (+0.7 пикс. радиуса, +3 урона) и продлевает жизнь Квантового Разлома (+2 сек за ранг).',
-    descriptionEn: 'Expands Singularity blast (+0.7 px radius, +3 damage) and extends Quantum Rift lifetime (+2s per rank).',
+    description: '+0.7 радиуса, +3 урона взрыва и +2с жизни Разлома за ранг.',
+    descriptionEn: '+0.7 radius, +3 blast dmg & +2s Rift duration per rank.',
     cost: 12,
     maxRank: 3,
     requires: ['phantom_evo_rift']
@@ -850,8 +856,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'General Upgrades',
     title: 'Чутьё колонии',
     titleEn: 'Colony Sense',
-    description: 'Увеличивает радиус обнаружения кристаллов и подземных находок вокруг тоннелей (+5 пикс. за ранг).',
-    descriptionEn: 'Expands crystal & underground find vision radius around tunnels (+5 px per rank).',
+    description: '+5 пикс. к обзору кристаллов и находок за ранг.',
+    descriptionEn: '+5 px crystal & find vision radius per rank.',
     cost: 3,
     maxRank: 3,
     requires: []
@@ -868,8 +874,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'General Upgrades',
     title: 'Мощные феромоны',
     titleEn: 'Potent Pheromones',
-    description: '+10 сек к длительности Маяка (база 30 сек), -15 сек к кулдауну и +8% скорости по тоннелям к Маяку за ранг.',
-    descriptionEn: '+10s Beacon duration (30s base), -15s cooldown & +8% tunnel speed toward Beacon per rank.',
+    description: 'Маяк: +10с длительность, −15с КД, +8% скорость к нему за ранг.',
+    descriptionEn: 'Beacon: +10s duration, -15s CD & +8% speed toward it per rank.',
     cost: 3,
     maxRank: 4,
     requires: []
@@ -886,8 +892,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'General Upgrades',
     title: 'Синергия роя',
     titleEn: 'Swarm Synergy',
-    description: '+1 к урону каждого муравья, когда рядом копает муравей другого класса. (Открывается после сахара на 6-м уровне)',
-    descriptionEn: '+1 bonus damage whenever an ant digs near another ant of a different class. (Unlocks after Sugar on Level 6)',
+    description: '+1 урон муравьям, если рядом копает другой класс.',
+    descriptionEn: '+1 dmg when digging near another ant class.',
     cost: 6,
     maxRank: 2,
     requires: [],
@@ -905,8 +911,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'General Upgrades',
     title: 'Экспресс-тоннели',
     titleEn: 'Tunnel Express',
-    description: '+17% к скорости бега ВСЕХ муравьёв по уже прорытым коридорам — незаменимо на гигантских картах! (Открывается после сахара на 8-м уровне)',
-    descriptionEn: '+17% sprint speed for ALL ants through open dug tunnels — essential for mega-maps! (Unlocks after Sugar on Level 8)',
+    description: '+17% к скорости бега всех муравьёв по открытым тоннелям.',
+    descriptionEn: '+17% sprint speed through open tunnels for all ants.',
     cost: 6,
     maxRank: 2,
     requires: [],
@@ -924,8 +930,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     categoryEn: 'General Upgrades',
     title: 'Квантовый усилитель',
     titleEn: 'Quantum Amplifier',
-    description: '+10% (мин. +1) к максимальному лимиту ВСЕХ классов муравьёв. (Открывается после сахара на 9-м уровне)',
-    descriptionEn: '+10% (min +1) max active cap for ALL ant classes. (Unlocks after Sugar on Level 9)',
+    description: '+10% (мин. +1) к лимиту всех классов муравьёв.',
+    descriptionEn: '+10% (min +1) max cap for all ant classes.',
     cost: 10,
     maxRank: 2,
     requires: [],
@@ -938,6 +944,13 @@ export interface ColonyStats {
   globalSpeedMult: number;
   globalDmgMult: number;
   globalDmgBonus: number;
+  alchemyMult?: number;
+  doctrineRadiusMult?: number;
+  doctrineDisableAuto?: boolean;
+  doctrineDisableBeacon?: boolean;
+  doctrineDisableCompass?: boolean;
+  doctrineQueenAuraMult?: number;
+  doctrineExtraFindsMult?: number;
   visionBonusPx: number;
   beaconDurationSec: number;
   beaconCooldownSec: number;
@@ -1012,20 +1025,24 @@ export function createDefaultAutoSummonTypes(): Record<PlayableAntId, boolean> {
 }
 
 function createDefaultSettings(): GameSettings {
+  const browserLang = typeof navigator !== 'undefined' ? (navigator.language || '') : '';
+  const defaultLanguage: GameSettings['language'] = /^ru\b/i.test(browserLang) ? 'ru' : 'en';
   return {
-    language: 'ru',
+    language: defaultLanguage,
     soundtrack: 'emerald',
     autoSwitchTrack: true,
     musicEnabled: true,
     sfxEnabled: true,
-    musicVolume: 0.65,
-    sfxVolume: 0.75,
+    musicVolume: 0.42,
+    sfxVolume: 0.9,
     autoSummon: false,
     autoSummonMode: 'smart',
     autoSummonTypes: createDefaultAutoSummonTypes(),
     displayMode: 'fullscreen',
     resolution: 'auto',
     selectedSkin: 'classic',
+    selectedTrail: 'classic',
+    selectedDoctrine: 'balanced',
     parasitesEnabled: true,
     uiScale: 1
   };
@@ -1088,6 +1105,9 @@ function createDefaultSave(): SaveState {
     blessingClaimedLevels: [],
     unlockedBlessings: [],
     unlockedSkins: ['classic'],
+    unlockedTrails: ['classic'],
+    completedChallenges: [],
+    bestRiftFloor: 0,
     secretAntUnlocked: false,
     career: createDefaultCareer(),
     records: {},
@@ -1149,6 +1169,9 @@ export type SaveImportResult =
 export class SkillTreeManager {
   state: SaveState;
   onAchievementUnlocked: ((ach: AchievementDef) => void) | null = null;
+  activeChallenge: ChallengeDef | null = null;
+  activeRift = false;
+  private classicBackup: { skillPoints: number; nodeRanks: Record<string, number>; currentLevelId: string } | null = null;
   private saveThrottleDirty = false;
   private lastBgSaveMs = 0;
 
@@ -1166,7 +1189,9 @@ export class SkillTreeManager {
     const legacyVol = typeof parsedSettings.volume === 'number' ? parsedSettings.volume : undefined;
     const rawMode = parsedSettings.autoSummonMode;
     const autoSummonMode: AutoSummonMode =
-      rawMode === 'beacon' || rawMode === 'nest' || rawMode === 'smart' ? rawMode : 'smart';
+      rawMode === 'beacon' || rawMode === 'nest' || rawMode === 'smart' || rawMode === 'cleanup' || rawMode === 'cursor'
+        ? rawMode
+        : 'smart';
     const rawDisplay = parsedSettings.displayMode;
     const displayMode: DisplayMode = rawDisplay === 'windowed' ? 'windowed' : 'fullscreen';
     const validRes: ResolutionId[] = ['auto', '1280x720', '1366x768', '1600x900', '1920x1080', '2560x1440'];
@@ -1181,6 +1206,19 @@ export class SkillTreeManager {
     const rawSkin = parsedSettings.selectedSkin;
     const selectedSkin: AntSkinId =
       typeof rawSkin === 'string' && unlockedSkins.includes(rawSkin as AntSkinId) ? (rawSkin as AntSkinId) : 'classic';
+    const validTrails: TrailStyleId[] = ['classic', 'stardust', 'ember'];
+    const unlockedTrails: TrailStyleId[] = Array.isArray(parsed.unlockedTrails)
+      ? Array.from(new Set(['classic', ...parsed.unlockedTrails.filter((tr): tr is TrailStyleId => validTrails.includes(tr as TrailStyleId))]))
+      : ['classic'];
+    const rawTrail = parsedSettings.selectedTrail;
+    const selectedTrail: TrailStyleId =
+      typeof rawTrail === 'string' && unlockedTrails.includes(rawTrail as TrailStyleId) ? (rawTrail as TrailStyleId) : 'classic';
+    const rawDoc = parsedSettings.selectedDoctrine;
+    const selectedDoctrine: DoctrineId =
+      rawDoc === 'swarm' || rawDoc === 'drill' || rawDoc === 'alchemy' ? rawDoc : 'balanced';
+    const completedChallenges: ChallengeId[] = Array.isArray(parsed.completedChallenges)
+      ? Array.from(new Set(parsed.completedChallenges.filter((cid): cid is ChallengeId => typeof cid === 'string' && Boolean(getChallengeById(cid as ChallengeId)))))
+      : [];
 
     const settings: GameSettings = {
       ...createDefaultSettings(),
@@ -1189,11 +1227,11 @@ export class SkillTreeManager {
       musicVolume:
         typeof parsedSettings.musicVolume === 'number'
           ? parsedSettings.musicVolume
-          : (legacyVol ?? 0.65),
+          : (legacyVol ?? 0.42),
       sfxVolume:
         typeof parsedSettings.sfxVolume === 'number'
           ? parsedSettings.sfxVolume
-          : (legacyVol ?? 0.75),
+          : (legacyVol ?? 0.9),
       autoSummonMode,
       autoSummonTypes: {
         ...createDefaultAutoSummonTypes(),
@@ -1202,6 +1240,8 @@ export class SkillTreeManager {
       displayMode,
       resolution,
       selectedSkin,
+      selectedTrail,
+      selectedDoctrine,
       parasitesEnabled: parsedSettings.parasitesEnabled !== false,
       uiScale:
         typeof parsedSettings.uiScale === 'number' && Number.isFinite(parsedSettings.uiScale)
@@ -1209,7 +1249,10 @@ export class SkillTreeManager {
           : 1
     };
 
-    const completedLevels = Array.isArray(parsed.completedLevels) ? parsed.completedLevels.filter((x) => typeof x === 'string') : [];
+    const validLevelIds = new Set(LEVELS.map((l) => l.id));
+    const completedLevels = Array.isArray(parsed.completedLevels)
+      ? Array.from(new Set(parsed.completedLevels.filter((x): x is string => typeof x === 'string' && validLevelIds.has(x))))
+      : [];
     const sugarCurrencyLevels = Array.isArray(parsed.sugarCurrencyLevels) ? [...parsed.sugarCurrencyLevels] : [];
     const sugarCurrencyClaims = Array.isArray(parsed.sugarCurrencyClaims) ? [...parsed.sugarCurrencyClaims] : [];
     let sugarCurrency = typeof parsed.sugarCurrency === 'number' && Number.isFinite(parsed.sugarCurrency) ? Math.max(0, Math.floor(parsed.sugarCurrency)) : 0;
@@ -1233,7 +1276,9 @@ export class SkillTreeManager {
       if (!records[lvlId].discoveredAt) records[lvlId].discoveredAt = Date.now();
     }
     // Seamless migration for 100%-clear Blessings: grant +1 Blessing for any already-100%-cleared map!
-    const blessingClaimedLevels = Array.isArray(parsed.blessingClaimedLevels) ? [...parsed.blessingClaimedLevels] : [];
+    const blessingClaimedLevels = Array.isArray(parsed.blessingClaimedLevels)
+      ? Array.from(new Set(parsed.blessingClaimedLevels.filter((x): x is string => typeof x === 'string' && validLevelIds.has(x))))
+      : [];
     const rawUnlockedBlessings = Array.isArray(parsed.unlockedBlessings) ? (parsed.unlockedBlessings as string[]) : [];
     let blessingPoints =
       typeof parsed.blessingPoints === 'number' && Number.isFinite(parsed.blessingPoints)
@@ -1244,12 +1289,12 @@ export class SkillTreeManager {
     for (const bid of rawUnlockedBlessings) {
       if (bid === 'blessing_auto_beacon') {
         blessingPoints += 1;
-      } else {
+      } else if (getBlessingById(bid as BlessingId) && !unlockedBlessings.includes(bid as BlessingId)) {
         unlockedBlessings.push(bid as BlessingId);
       }
     }
     for (const [lvlId, rec] of Object.entries(records)) {
-      if (rec.cleared100 && !blessingClaimedLevels.includes(lvlId)) {
+      if (validLevelIds.has(lvlId) && rec.cleared100 && !blessingClaimedLevels.includes(lvlId)) {
         blessingClaimedLevels.push(lvlId);
         blessingPoints += 1;
       }
@@ -1290,6 +1335,9 @@ export class SkillTreeManager {
       blessingClaimedLevels,
       unlockedBlessings,
       unlockedSkins,
+      unlockedTrails,
+      completedChallenges,
+      bestRiftFloor: typeof parsed.bestRiftFloor === 'number' && Number.isFinite(parsed.bestRiftFloor) ? Math.max(0, Math.floor(parsed.bestRiftFloor)) : 0,
       secretAntUnlocked: Boolean(parsed.secretAntUnlocked),
       career,
       records,
@@ -1312,9 +1360,18 @@ export class SkillTreeManager {
   /** Exports a compact, checksum-protected Player Save Code (SA1-...) to transfer all progress & achievements across versions/devices! */
   exportSaveCode(): string {
     this.flushPendingSave();
+    const stateToExport: SaveState =
+      (this.activeChallenge || this.activeRift) && this.classicBackup
+        ? {
+            ...this.state,
+            skillPoints: this.classicBackup.skillPoints,
+            nodeRanks: { ...this.classicBackup.nodeRanks },
+            currentLevelId: this.classicBackup.currentLevelId
+          }
+        : this.state;
     const payload = JSON.stringify({
       v: 1,
-      state: this.state
+      state: stateToExport
     });
     const encoded = encodeBase64UrlUtf8(payload);
     const check = fnv1a32Hex(encoded);
@@ -1353,6 +1410,9 @@ export class SkillTreeManager {
         migrated.currentLevelId = LEVELS[0].id;
       }
 
+      this.activeChallenge = null;
+      this.activeRift = false;
+      this.classicBackup = null;
       this.state = migrated;
       this.saveThrottleDirty = false;
       this.save();
@@ -1386,14 +1446,33 @@ export class SkillTreeManager {
 
   save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      // Never overwrite classic run skillPoints/nodeRanks on disk while inside a temporary Challenge or Endless Rift!
+      if ((this.activeChallenge || this.activeRift) && this.classicBackup) {
+        const toSave: SaveState = {
+          ...this.state,
+          skillPoints: this.classicBackup.skillPoints,
+          nodeRanks: { ...this.classicBackup.nodeRanks },
+          currentLevelId: this.classicBackup.currentLevelId
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      }
     } catch {
       // Ignore quota errors
     }
   }
 
   resetAllProgress() {
-    const prevSettings = { ...this.state.settings };
+    this.activeChallenge = null;
+    this.activeRift = false;
+    this.classicBackup = null;
+    const prevSettings = {
+      ...this.state.settings,
+      selectedSkin: 'classic' as AntSkinId,
+      selectedTrail: 'classic' as TrailStyleId,
+      selectedDoctrine: 'balanced' as DoctrineId
+    };
     this.state = createDefaultSave();
     this.state.settings = prevSettings;
     this.save();
@@ -1401,14 +1480,143 @@ export class SkillTreeManager {
 
   /** Resets skill tree & skill points for a fresh level run, applying permanent mutations & secret artifacts! */
   resetTreeForNewLevel(levelId: string) {
+    this.endChallenge();
+    this.endRift();
     this.state.currentLevelId = levelId;
     this.state.nodeRanks = { worker_root: 1 };
     const mutBonus = this.hasMutation('start_sp_3') ? 3 : 0;
     const artifactBonus = this.state.artifacts.length;
     const blessingBonus = this.hasBlessing('blessing_ancient_memory') ? 2 : 0;
-    this.state.skillPoints = mutBonus + artifactBonus + blessingBonus;
+    const docBonus = this.areDoctrinesUnlocked()
+      ? getDoctrineDef(this.state.settings.selectedDoctrine).bonusStartSp
+      : 0;
+    this.state.skillPoints = mutBonus + artifactBonus + blessingBonus + docBonus;
     this.recordLevelStart(levelId);
     this.save();
+  }
+
+  /** Enters an Endless Procedural Rift run without overwriting Classic tree/SP/currentLevelId on disk! */
+  beginRift() {
+    this.endChallenge();
+    if (!this.activeRift && !this.classicBackup) {
+      this.classicBackup = {
+        skillPoints: this.state.skillPoints,
+        nodeRanks: { ...this.state.nodeRanks },
+        currentLevelId: this.state.currentLevelId
+      };
+    }
+    this.activeRift = true;
+    this.state.nodeRanks = { worker_root: 1 };
+    const mutBonus = this.hasMutation('start_sp_3') ? 3 : 0;
+    const artifactBonus = this.state.artifacts.length;
+    const blessingBonus = this.hasBlessing('blessing_ancient_memory') ? 2 : 0;
+    const docBonus = this.areDoctrinesUnlocked()
+      ? getDoctrineDef(this.state.settings.selectedDoctrine).bonusStartSp
+      : 0;
+    this.state.skillPoints = mutBonus + artifactBonus + blessingBonus + docBonus;
+  }
+
+  /** Exits an active Endless Procedural Rift and restores the backed-up Classic tree/SP! */
+  endRift() {
+    if (!this.activeRift) return;
+    this.activeRift = false;
+    if (this.classicBackup) {
+      this.state.skillPoints = this.classicBackup.skillPoints;
+      this.state.nodeRanks = { ...this.classicBackup.nodeRanks };
+      this.state.currentLevelId = this.classicBackup.currentLevelId;
+      this.classicBackup = null;
+    }
+  }
+
+  /** Enters a Challenge run without overwriting the player's classic run tree/SP on disk! */
+  beginChallenge(def: ChallengeDef) {
+    this.endRift();
+    if (!this.activeChallenge && !this.classicBackup) {
+      this.classicBackup = {
+        skillPoints: this.state.skillPoints,
+        nodeRanks: { ...this.state.nodeRanks },
+        currentLevelId: this.state.currentLevelId
+      };
+    }
+    this.activeChallenge = def;
+    const ranks: Record<string, number> = { worker_root: 1 };
+    if (def.modifiers.startNodes) {
+      for (const nid of def.modifiers.startNodes) {
+        ranks[nid] = 1;
+      }
+    }
+    this.state.nodeRanks = ranks;
+    const mutBonus = this.hasMutation('start_sp_3') ? 3 : 0;
+    const artifactBonus = this.state.artifacts.length;
+    const blessingBonus = this.hasBlessing('blessing_ancient_memory') ? 2 : 0;
+    this.state.skillPoints = mutBonus + artifactBonus + blessingBonus + (def.modifiers.bonusStartSp || 0);
+  }
+
+  /** Exits an active Challenge and restores the backed-up classic run tree/SP! */
+  endChallenge() {
+    if (!this.activeChallenge) return;
+    this.activeChallenge = null;
+    if (this.classicBackup) {
+      this.state.skillPoints = this.classicBackup.skillPoints;
+      this.state.nodeRanks = { ...this.classicBackup.nodeRanks };
+      this.state.currentLevelId = this.classicBackup.currentLevelId;
+      this.classicBackup = null;
+    }
+  }
+
+  hasCompletedChallenge(id: ChallengeId): boolean {
+    return (this.state.completedChallenges || []).includes(id);
+  }
+
+  completeChallenge(id: ChallengeId): { firstTime: boolean; reward: number } {
+    const def = getChallengeById(id);
+    if (!def) return { firstTime: false, reward: 0 };
+    if (!this.state.completedChallenges) this.state.completedChallenges = [];
+    if (this.state.completedChallenges.includes(id)) {
+      return { firstTime: false, reward: 0 };
+    }
+    this.state.completedChallenges.push(id);
+    const claimKey = `challenge_${id}`;
+    if (!this.state.sugarCurrencyClaims.includes(claimKey)) {
+      this.state.sugarCurrencyClaims.push(claimKey);
+      this.state.sugarCurrency += def.reward;
+    }
+    this.save();
+    return { firstTime: true, reward: def.reward };
+  }
+
+  /** Calculates total Skill Points spent in the current map run (excluding free start nodes) */
+  getSpentSpThisRun(): number {
+    const freeSet = new Set<string>(['worker_root', ...(this.activeChallenge?.modifiers.startNodes || [])]);
+    const hasAncientDiscount = this.hasBlessing('blessing_ancient_memory');
+    let spent = 0;
+    for (const node of SKILL_NODES) {
+      const rank = this.getRank(node.id);
+      if (rank <= 0) continue;
+      const startRank = freeSet.has(node.id) ? 1 : 0;
+      const isEvo = node.icon === 'evo' || node.exclusiveWith !== undefined;
+      const baseCost = isEvo && hasAncientDiscount ? Math.max(1, Math.round(node.cost * 0.90)) : node.cost;
+      for (let r = startRank; r < rank; r++) {
+        spent += node.maxRank <= 1 ? baseCost : Math.round(baseCost * Math.pow(1.6, r));
+      }
+    }
+    return spent;
+  }
+
+  /** Resets all purchased nodes on the current map & refunds 100% of spent SP (caller enforces 1× per map!) */
+  respecRunTree(): { ok: boolean; refundedSp: number } {
+    const spent = this.getSpentSpThisRun();
+    if (spent <= 0) return { ok: false, refundedSp: 0 };
+    const freeRanks: Record<string, number> = { worker_root: 1 };
+    if (this.activeChallenge?.modifiers.startNodes) {
+      for (const nid of this.activeChallenge.modifiers.startNodes) {
+        freeRanks[nid] = 1;
+      }
+    }
+    this.state.nodeRanks = freeRanks;
+    this.state.skillPoints += spent;
+    this.save();
+    return { ok: true, refundedSp: spent };
   }
 
   getRecord(levelId: string): LevelRecord {
@@ -1561,11 +1769,11 @@ export class SkillTreeManager {
     return true;
   }
 
-  /** Permanent Main Menu Shop: Buy Alien (4) or Cosmic (4, Full Game only) cosmetic skin */
-  buySkin(skin: 'alien' | 'cosmic'): boolean {
+  /** Permanent Main Menu Shop: Buy cosmetic ant skin */
+  buySkin(skin: 'alien' | 'cosmic' | 'royal' | 'cyber'): boolean {
     if (skin === 'cosmic' && isDemoVersion) return false;
     if (this.state.unlockedSkins.includes(skin)) return false;
-    const cost = 4;
+    const cost = skin === 'alien' || skin === 'cosmic' ? 4 : 2;
     if (this.state.sugarCurrency < cost) return false;
     this.state.sugarCurrency -= cost;
     this.state.unlockedSkins.push(skin);
@@ -1577,6 +1785,26 @@ export class SkillTreeManager {
   selectSkin(skin: AntSkinId): boolean {
     if (!this.state.unlockedSkins.includes(skin)) return false;
     this.state.settings.selectedSkin = skin;
+    this.save();
+    return true;
+  }
+
+  buyTrail(trail: 'stardust' | 'ember'): boolean {
+    if (!this.state.unlockedTrails) this.state.unlockedTrails = ['classic'];
+    if (this.state.unlockedTrails.includes(trail)) return false;
+    const cost = 1;
+    if (this.state.sugarCurrency < cost) return false;
+    this.state.sugarCurrency -= cost;
+    this.state.unlockedTrails.push(trail);
+    this.state.settings.selectedTrail = trail;
+    this.save();
+    return true;
+  }
+
+  selectTrail(trail: TrailStyleId): boolean {
+    const unlocked = this.state.unlockedTrails || ['classic'];
+    if (!unlocked.includes(trail)) return false;
+    this.state.settings.selectedTrail = trail;
     this.save();
     return true;
   }
@@ -1754,6 +1982,13 @@ export class SkillTreeManager {
 
   isNodeUnlockedForPurchase(node: SkillNodeDef): boolean {
     if (node.branch === 'phantom' && !this.state.secretAntUnlocked) return false;
+    if (this.activeChallenge?.modifiers.allowedAnts) {
+      const allowed = this.activeChallenge.modifiers.allowedAnts;
+      if (node.branch !== 'colony' && !allowed.includes(node.branch as PlayableAntId)) {
+        return false;
+      }
+    }
+    if (this.activeChallenge?.modifiers.disableTools && node.id === 'all_beacon') return false;
     if (this.isNodeExcluded(node)) return false;
     if (!this.isNodeLevelUnlocked(node)) return false;
     if (node.requires.length === 0) return true;
@@ -1790,12 +2025,24 @@ export class SkillTreeManager {
   }
 
   isAntUnlocked(id: PlayableAntId): boolean {
+    if (this.activeChallenge?.modifiers.disableTools && id === 'compass') return false;
+    if (id === 'compass' && this.areDoctrinesUnlocked() && !this.activeChallenge && getDoctrineDef(this.state.settings.selectedDoctrine).disableCompass) {
+      return false;
+    }
+    if (this.activeChallenge?.modifiers.allowedAnts && !this.activeChallenge.modifiers.allowedAnts.includes(id)) {
+      return false;
+    }
     if (id === 'worker' || id === 'compass') return true;
     if (id === 'warrior') return this.getRank('warrior_unlock') > 0;
     if (id === 'scout') return this.getRank('scout_unlock') > 0;
     if (id === 'queen') return this.getRank('queen_unlock') > 0;
     if (id === 'phantom') return Boolean(this.state.secretAntUnlocked);
     return false;
+  }
+
+  /** Doctrines unlock gradually after completing 3 maps so new players master core colony mechanics first! */
+  areDoctrinesUnlocked(): boolean {
+    return this.state.completedLevels.length >= 3;
   }
 
   hasAffordableNode(): boolean {
@@ -1847,11 +2094,24 @@ export class SkillTreeManager {
     const venomSurge = this.hasMutation('venom_surge');
     const quantumTrail = this.hasMutation('quantum_trail');
     const qCapRank = r('colony_quantum_cap');
-    const boostCap = (base: number) =>
-      qCapRank > 0 ? Math.max(base + qCapRank, Math.round(base * (1 + qCapRank * 0.10))) : base;
+    // Doctrines unlock gradually after completing 3 maps so new players always start Maps 1-3 with clean balanced colony caps!
+    const doctrinesUnlocked = this.areDoctrinesUnlocked();
+    const doc = this.activeChallenge || !doctrinesUnlocked
+      ? getDoctrineDef('balanced')
+      : getDoctrineDef(this.state.settings.selectedDoctrine);
+    const boostCap = (base: number, affectedBySwarmPen = true) => {
+      const qBoosted = qCapRank > 0 ? Math.max(base + qCapRank, Math.round(base * (1 + qCapRank * 0.10))) : base;
+      const mult = doc.id === 'swarm' && !affectedBySwarmPen ? 1.0 : doc.capMult;
+      return Math.max(1, Math.round(qBoosted * mult));
+    };
     const allMapsMasterDmg = this.state.completedLevels.length >= LEVELS.length ? 1.1 : 1.0;
-    const finalGlobalSpeed = metabMult * achSpeedMult;
-    const finalGlobalDmgMult = achDmgMult * allMapsMasterDmg;
+    const chSpeedMult = this.activeChallenge?.modifiers.speedMult ?? 1.0;
+    const chLifeMult = this.activeChallenge?.modifiers.lifeMult ?? 1.0;
+    const chWorkerCapOverride = this.activeChallenge?.modifiers.workerCapOverride;
+    // Soft-dampened global speed keeps colony motion calm & meditative even with 20+ achievements + mutations!
+    const softAchSpeed = 1 + Math.min(0.16, (achSpeedMult - 1) * 0.55);
+    const finalGlobalSpeed = metabMult * softAchSpeed * chSpeedMult * doc.speedMult;
+    const finalGlobalDmgMult = achDmgMult * allMapsMasterDmg * doc.dmgMult;
 
     // Permanent ant buffs granted by each discovered Secret Artifact (damage/utility instead of speed, keeping tunnel speed!)
     const hasArt = (id: string) => this.hasArtifact(id);
@@ -1873,10 +2133,17 @@ export class SkillTreeManager {
     const radarBonus = this.hasBlessing('blessing_parasite_radar') ? 12 : 0;
 
     return {
-      globalLifeMult: (1 + r('colony_life') * 0.25) * echoMult * artLifeMult,
+      globalLifeMult: (1 + r('colony_life') * 0.25) * echoMult * artLifeMult * chLifeMult * doc.lifeMult,
       globalSpeedMult: finalGlobalSpeed,
       globalDmgMult: finalGlobalDmgMult,
       globalDmgBonus: 0,
+      alchemyMult: doc.alchemyMult,
+      doctrineRadiusMult: doc.radiusMult,
+      doctrineDisableAuto: Boolean(doc.disableAuto),
+      doctrineDisableBeacon: Boolean(doc.disableBeacon),
+      doctrineDisableCompass: Boolean(doc.disableCompass),
+      doctrineQueenAuraMult: doc.queenAuraMult || 1,
+      doctrineExtraFindsMult: doc.extraFindsMult,
       visionBonusPx: r('all_vision') * 5 + radarBonus,
       beaconDurationSec: Math.round((30 + beaconRank * 10) * (outpostEcho ? 1.25 : 1)),
       beaconCooldownSec: Math.max(40, 90 - beaconRank * 15),
@@ -1885,62 +2152,64 @@ export class SkillTreeManager {
       tunnelSpeedMult: (1 + r('colony_express') * 0.17) * (quantumTrail ? 1.22 : 1) * artTunnelSpd,
       swarmSynergyDmg: r('colony_synergy'),
       outpostSpawnRateMult: outpostEcho ? 1.35 : 1,
-      venomMult: (venomSurge ? 1.4 : 1) * artVenomMult * (scoutMastery ? 1.45 : 1),
+      venomMult: (venomSurge ? 1.4 : 1) * artVenomMult * (scoutMastery ? 1.45 : 1) * doc.alchemyMult,
       riftDurationSec: (quantumTrail ? 7.5 : 5.0) + phantomRiftAmp * 2.0,
       parasiteDmgMult: (this.hasMutation('parasite_bane') ? 1.5 : 1) * artParasiteDmg * (this.hasBlessing('blessing_titan_jaws') ? 1.2 : 1),
       parasiteBonusSp: this.hasMutation('parasite_bane') ? 1 : 0,
       seismicSteps: this.hasMutation('seismic_steps'),
       beaconSurge: this.hasMutation('beacon_surge'),
-      cocoonCount: this.hasMutation('double_cocoon') ? 5 : 3,
+      cocoonCount: (this.hasMutation('double_cocoon') ? 5 : 3) + (doc.cocoonBonus || 0),
       sugarDustDurationSec: this.hasMutation('double_cocoon') ? 22 : 15,
       sporeChainBlessing: this.hasBlessing('blessing_spore_chain'),
       magneticCrystalBlessing: this.hasBlessing('blessing_magnetic_sp'),
       titanJawsBlessing: this.hasBlessing('blessing_titan_jaws'),
       crystalBonus: crystalUnlockBonus,
       crystalLuckChance: (this.hasMutation('crystal_luck') ? 0.25 : 0) + goldenVeinsLuck,
-      hardBlockBonusDmg: r('colony_armor') + acidBonus,
+      hardBlockBonusDmg: r('colony_armor') + acidBonus + doc.hardRockBonus,
       queenAnomaly: this.hasMutation('queen_anomaly'),
       farSense: this.hasMutation('far_sense'),
       compassCooldownSec: Math.max(45, (hasCompassMut ? 78 : 120) - artCompassCd),
       compassDuration: hasCompassMut ? 9.0 : 6.5,
       worker: {
-        speedMult: (1 + r('worker_spd') * 0.22) * (workerEvo ? 1.12 : 1) * finalGlobalSpeed,
+        speedMult: (1 + r('worker_spd') * 0.18) * (workerEvo ? 1.1 : 1) * finalGlobalSpeed,
         dmgBonus: r('worker_dmg') + (workerEvo ? 1 : 0),
         dmgMult: artWorkerDmg,
         lifeMult: 1 + r('worker_life') * 0.35,
-        maxActive: workerRider
-          ? Math.max(1, Math.floor(boostCap(6 + twinBonus + r('worker_cap') * 3) / 2))
-          : boostCap(6 + twinBonus + r('worker_cap') * 3 + (workerEvo ? 1 : 0)),
+        maxActive: chWorkerCapOverride !== undefined
+          ? chWorkerCapOverride
+          : workerRider
+            ? Math.max(1, Math.floor(boostCap(6 + twinBonus + r('worker_cap') * 2) / 2))
+            : boostCap(6 + twinBonus + r('worker_cap') * 2 + (workerEvo ? 1 : 0)),
         evolved: workerEvo,
         riderEvolved: workerRider,
         mastery: workerMastery
       },
       warrior: {
-        speedMult: (1 + r('warrior_spd') * 0.2) * finalGlobalSpeed,
+        speedMult: (1 + r('warrior_spd') * 0.16) * finalGlobalSpeed,
         dmgBonus: r('warrior_dmg') + (warriorMastery ? 2 : 0),
         dmgMult: artWarriorDmg,
         radiusBonus: r('warrior_cleave') * 0.85 + artWarriorCleave,
-        maxActive: boostCap(2 + r('warrior_cap')),
+        maxActive: boostCap(2 + r('warrior_cap'), false),
         evolved: warriorEvo,
         seismicEvolved: warriorSeismic,
         mastery: warriorMastery
       },
       scout: {
-        speedMult: (1 + r('scout_spd') * 0.17) * finalGlobalSpeed,
+        speedMult: (1 + r('scout_spd') * 0.14) * finalGlobalSpeed,
         dmgBonus: r('scout_dmg'),
         dmgMult: artScoutDmg,
         lifeMult: 1 + r('scout_life') * 0.4,
-        maxActive: boostCap(4 + r('scout_cap') * 3),
+        maxActive: boostCap(4 + r('scout_cap') * 2),
         poisonRank: r('scout_poison'),
         evolved: scoutEvo,
         plasmaEvolved: scoutPlasma,
         mastery: scoutMastery
       },
       queen: {
-        spawnRateMult: (1 + r('queen_rate') * 0.17) * (queenMatriarch ? 1.65 : 1) * finalGlobalSpeed * artQueenRate,
+        spawnRateMult: (1 + r('queen_rate') * 0.17) * (queenMatriarch ? 1.65 : 1) * finalGlobalSpeed * artQueenRate * doc.queenRateMult,
         broodDmgBonus: r('queen_brood_dmg') + (queenMatriarch ? 2 : 0) + (queenMastery ? 2 : 0),
         broodLifeMult: (1 + r('queen_brood_life') * 0.25) * (queenMatriarch ? 1.5 : 1),
-        maxActive: boostCap(1 + r('queen_brood_life') + (queenAuraAmp >= 3 ? 1 : 0)),
+        maxActive: boostCap(1 + r('queen_brood_life') + (queenAuraAmp >= 3 ? 1 : 0), false),
         evolved: queenEvo,
         burnAura: queenEvo,
         matriarchEvolved: queenMatriarch,

@@ -1,16 +1,18 @@
 import { ANT_TYPES, AntManager } from '../core/ants';
 import { MeditativeAudio } from '../core/audio';
 import { subscribeBackgroundTick } from '../core/bgTicker';
-import { isDemoVersion } from '../core/buildConfig';
+import { hideExternalLinks, isDemoVersion } from '../core/buildConfig';
 import { getOptimalDpr, isTouchPrimaryDevice } from '../core/device';
 import { getCanvasRenderScale } from '../core/display';
 import { loc, t } from '../core/i18n';
-import { LEVELS } from '../core/levels';
+import { createProceduralRiftLevel, LEVELS } from '../core/levels';
 import { ParticleSystem } from '../core/particles';
 import { AimPreview, Camera, WorldRenderer } from '../core/renderer';
-import { Ant, AntTypeId, ArtifactDef, AutoSummonMode, CellType, LevelDefinition, OutpostAntChoice, PheromoneBeacon, PlayableAntId, SubterraneanOutpost } from '../core/types';
+import { TimelapseRecorder } from '../core/timelapse';
+import { Ant, AntTypeId, ArtResonanceWave, ArtifactDef, AutoSummonMode, CellType, ChallengeDef, FloatingText, LevelDefinition, OutpostAntChoice, OutpostRole, PheromoneBeacon, PlayableAntId, SeismicWave, SonarPulse, SubterraneanOutpost, TapRipple } from '../core/types';
 import { World, WorldSnapshot } from '../core/world';
 import { getArtifactForLevel } from './artifacts';
+import { getDoctrineDef } from './doctrines';
 import { SkillTreeManager } from './skillTree';
 
 const ACTIVE_RUN_STORAGE_KEY = isDemoVersion ? 'sugar_ants_active_run_demo_v1' : 'sugar_ants_active_run_v1';
@@ -36,6 +38,14 @@ interface ActiveRunSnapshot {
   bonusSpTimerSec?: number;
   runSpawnsByType?: Partial<Record<AntTypeId, number>>;
   runDamageByType?: Partial<Record<AntTypeId, number>>;
+  respecUsedThisMap?: boolean;
+  crystalEchoDecile?: number;
+  overdriveTimer?: number;
+  overdriveCooldown?: number;
+  runMaxBurstBlocks?: number;
+  runSugarFoundSec?: number | null;
+  runFarthestDist?: number;
+  runFarthestAntType?: AntTypeId | null;
 }
 
 export interface EngineCallbacks {
@@ -44,6 +54,8 @@ export interface EngineCallbacks {
   onSugarFound: (level: LevelDefinition, isNewRecord: boolean) => void;
   onArtifactFound: (artifact: ArtifactDef) => void;
   onMapCleared: (level: LevelDefinition) => void;
+  onChallengeComplete?: (challenge: ChallengeDef, firstTime: boolean, reward: number) => void;
+  onChallengeFailed?: (challenge: ChallengeDef) => void;
   onOutpostClicked?: (outpost: SubterraneanOutpost) => void;
   onCrystalCollected?: (gainedSp: number) => void;
   onWarriorDeploy?: (dragged: boolean) => void;
@@ -69,6 +81,10 @@ export class GameEngine {
   selectedAnt: PlayableAntId | null = isTouchPrimaryDevice() ? null : 'worker';
   camera: Camera = { x: 200, y: 125, zoom: 3.5 };
   paused = true; // Starts paused while Main Menu is open
+  /** Paused automatically when browser tab is hidden or window loses focus (required by Y8/web portals!) */
+  private focusPaused = false;
+  /** External pause hook (e.g. for portal interstitial/rewarded ad callbacks) */
+  private adPaused = false;
   /** True while the opaque Map Intro plays — suppresses background canvas work so the intro stays locked at 60 FPS! */
   introActive = false;
   /** Tracks which 10% excavation milestones have triggered the Crystal Echo Blessing (1..9) */
@@ -93,6 +109,47 @@ export class GameEngine {
   /** Per-run ant spawn counts & total block damage dealt per ant type (shown on 100% clear!) */
   runSpawnsByType: Partial<Record<AntTypeId, number>> = {};
   runDamageByType: Partial<Record<AntTypeId, number>> = {};
+  /** Short Colony Chronicle run highlights (biggest collapse, farthest explorer, sugar find time) */
+  runMaxBurstBlocks = 0;
+  runSugarFoundSec: number | null = null;
+  runFarthestDist = 0;
+  runFarthestAntType: AntTypeId | null = null;
+  /** Live luminous resonance waves sweeping along newly revealed HiddenArt lines */
+  artResonanceWaves: ArtResonanceWave[] = [];
+  private artResonanceAccum = 0;
+  private artResonanceCd = 0;
+  private artResonanceStep = 0;
+  /** Mouse screen coordinates for the live hovered-rock inspector */
+  private hoverScreen: { x: number; y: number } | null = null;
+  /** One-time per-map Skill Tree respec flag */
+  respecUsedThisMap = false;
+  /** Active Challenge timer (seconds remaining, null if no time limit) */
+  challengeTimeLeft: number | null = null;
+  challengeEnded = false;
+  /** Quick Full-Map Overview zoom toggle (hold Space or click HUD eye button) */
+  overviewActive = false;
+  private overviewPrevCam: Camera | null = null;
+  /** Lightweight world-space floating micro-texts (+3 ♦, ⚡ ×1.6, etc.) */
+  floatingTexts: FloatingText[] = [];
+  /** Expanding sonar rings from Echo Crystals */
+  sonarPulses: SonarPulse[] = [];
+  /** Interactive "Tap the Glass" empty-tunnel ripples */
+  tapRipples: TapRipple[] = [];
+  /** Visible twin sideways Seismic Hammer shockwaves */
+  seismicWaves: SeismicWave[] = [];
+  /** Musical pentatonic combo resonance ladder (resets after 2.6s quiet) */
+  private comboStep = 0;
+  private comboTimer = 0;
+  /** True when currently playing a Procedural Endless Rift seed */
+  isProceduralRift = false;
+  riftFloor = 1;
+  riftSeed = 0;
+  /** 95%+ remaining terrain radar points */
+  remainingRadar: { x: number; y: number }[] = [];
+  private radarRefreshAccum = 0;
+  private trailEmitAccum = 0;
+  /** Lightweight 96x64 excavation timelapse recorder */
+  readonly timelapse = new TimelapseRecorder();
   /** True when an in-progress mid-map run exists (either restored from disk or played in this session) */
   private hasActiveRun = false;
   /** Held keyboard keys for smooth PC WASD / Arrow camera panning */
@@ -114,10 +171,15 @@ export class GameEngine {
   private aiCacheAtMs = 0;
   private aiFrontierCache: { x: number; y: number }[] = [];
   private aiTreasureCache: { x: number; y: number; val: number }[] = [];
+  private aiCleanupCache: { x: number; y: number }[] = [];
+  private aiCleanupCacheAtMs = 0;
   private lastAnomalyToastMs = 0;
   private lastLaunchWorld: { x: number; y: number } | null = null;
   private fireworkAccum = 0;
   private sugarBurstTime = -1;
+  private artifactBurst: { x: number; y: number; rgb: [number, number, number]; time: number; maxTime: number } | null = null;
+  private clearCrumbleTime = -1;
+  private clearCrumbleShardAccum = 0;
   private cameraShake = 0;
   private sugarBurstTimers: number[] = [];
   private cameraEaseTarget: { x: number; y: number; zoom: number } | null = null;
@@ -173,7 +235,16 @@ export class GameEngine {
       this.bonusSpTimerSec = restored.bonusSpTimerSec;
       this.runSpawnsByType = { ...restored.runSpawnsByType };
       this.runDamageByType = { ...restored.runDamageByType };
+      this.respecUsedThisMap = Boolean(restored.respecUsedThisMap);
+      this.crystalEchoDecile = restored.crystalEchoDecile;
+      this.overdriveTimer = restored.overdriveTimer;
+      this.overdriveCooldown = restored.overdriveCooldown;
+      this.runMaxBurstBlocks = restored.runMaxBurstBlocks;
+      this.runSugarFoundSec = restored.runSugarFoundSec;
+      this.runFarthestDist = restored.runFarthestDist;
+      this.runFarthestAntType = restored.runFarthestAntType;
       this.hasActiveRun = true;
+      this.timelapse.reset(this.world);
       this.syncWorldUpgrades();
       this.renderer = new WorldRenderer(this.world.width, this.world.height);
       this.resize();
@@ -190,9 +261,12 @@ export class GameEngine {
         skillTree.state.settings.parasitesEnabled !== false,
         this.getExtraOutpostsForLevel(startLevel),
         skillTree.hasBlessing('blessing_spore_chain'),
-        skillTree.hasBlessing('blessing_royal_harvest')
+        skillTree.hasBlessing('blessing_royal_harvest'),
+        1,
+        skillTree.getColonyStats().doctrineExtraFindsMult || 1
       );
       this.bonusSpTimerSec = this.getBonusSpIntervalSec();
+      this.timelapse.reset(this.world);
       this.syncWorldUpgrades();
       this.renderer = new WorldRenderer(this.world.width, this.world.height);
       this.resize();
@@ -216,6 +290,14 @@ export class GameEngine {
     bonusSpTimerSec: number;
     runSpawnsByType: Partial<Record<AntTypeId, number>>;
     runDamageByType: Partial<Record<AntTypeId, number>>;
+    respecUsedThisMap: boolean;
+    crystalEchoDecile: number;
+    overdriveTimer: number;
+    overdriveCooldown: number;
+    runMaxBurstBlocks: number;
+    runSugarFoundSec: number | null;
+    runFarthestDist: number;
+    runFarthestAntType: AntTypeId | null;
   } | null {
     try {
       const raw = localStorage.getItem(ACTIVE_RUN_STORAGE_KEY);
@@ -247,6 +329,10 @@ export class GameEngine {
 
       const savedAnts = Array.isArray(snap.ants) ? snap.ants : [];
       const selectedAnt: PlayableAntId = snap.selectedAnt || 'worker';
+      const beaconMaxDur =
+        snap.beacon && typeof snap.beacon.maxDuration === 'number' && snap.beacon.maxDuration > 0
+          ? Math.min(180, snap.beacon.maxDuration)
+          : BEACON_DURATION_SEC;
       const beacon: PheromoneBeacon | null =
         snap.beacon && Number.isFinite(snap.beacon.x) && Number.isFinite(snap.beacon.y)
           ? {
@@ -254,14 +340,12 @@ export class GameEngine {
               y: snap.beacon.y,
               timeLeft:
                 typeof snap.beacon.timeLeft === 'number' && snap.beacon.timeLeft > 0
-                  ? Math.min(BEACON_DURATION_SEC, snap.beacon.timeLeft)
-                  : BEACON_DURATION_SEC,
-              maxDuration:
-                typeof snap.beacon.maxDuration === 'number' && snap.beacon.maxDuration > 0
-                  ? snap.beacon.maxDuration
-                  : BEACON_DURATION_SEC
+                  ? Math.min(beaconMaxDur, snap.beacon.timeLeft)
+                  : beaconMaxDur,
+              maxDuration: beaconMaxDur
             }
           : null;
+      const inferredDecile = Math.min(9, Math.floor(world.getDigProgress() * 10));
       return {
         world,
         ants: savedAnts,
@@ -283,7 +367,33 @@ export class GameEngine {
             ? Math.min(BONUS_SP_INTERVAL_SEC, snap.bonusSpTimerSec)
             : BONUS_SP_INTERVAL_SEC,
         runSpawnsByType: snap.runSpawnsByType && typeof snap.runSpawnsByType === 'object' ? { ...snap.runSpawnsByType } : {},
-        runDamageByType: snap.runDamageByType && typeof snap.runDamageByType === 'object' ? { ...snap.runDamageByType } : {}
+        runDamageByType: snap.runDamageByType && typeof snap.runDamageByType === 'object' ? { ...snap.runDamageByType } : {},
+        respecUsedThisMap: Boolean(snap.respecUsedThisMap),
+        crystalEchoDecile:
+          typeof snap.crystalEchoDecile === 'number' && Number.isFinite(snap.crystalEchoDecile)
+            ? Math.max(0, Math.min(9, Math.floor(snap.crystalEchoDecile)))
+            : inferredDecile,
+        overdriveTimer:
+          typeof snap.overdriveTimer === 'number' && Number.isFinite(snap.overdriveTimer)
+            ? Math.max(0, Math.min(OVERDRIVE_DURATION_SEC, snap.overdriveTimer))
+            : 0,
+        overdriveCooldown:
+          typeof snap.overdriveCooldown === 'number' && Number.isFinite(snap.overdriveCooldown)
+            ? Math.max(0, Math.min(OVERDRIVE_COOLDOWN_SEC, snap.overdriveCooldown))
+            : 0,
+        runMaxBurstBlocks:
+          typeof snap.runMaxBurstBlocks === 'number' && Number.isFinite(snap.runMaxBurstBlocks)
+            ? Math.max(0, Math.floor(snap.runMaxBurstBlocks))
+            : 0,
+        runSugarFoundSec:
+          typeof snap.runSugarFoundSec === 'number' && Number.isFinite(snap.runSugarFoundSec)
+            ? snap.runSugarFoundSec
+            : null,
+        runFarthestDist:
+          typeof snap.runFarthestDist === 'number' && Number.isFinite(snap.runFarthestDist)
+            ? Math.max(0, snap.runFarthestDist)
+            : 0,
+        runFarthestAntType: snap.runFarthestAntType || null
       };
     } catch {
       return null;
@@ -292,6 +402,7 @@ export class GameEngine {
 
   /** Saves complete mid-map state (pixel terrain, tunnels, fog, ants, skills, camera) to localStorage (~15-30 KB)! */
   saveRunProgress(): boolean {
+    if (this.skillTree.activeChallenge || this.isProceduralRift) return false;
     if (!this.hasActiveRun && this.world.stats.dugBreakable === 0 && this.ants.ants.length === 0) {
       return false;
     }
@@ -311,7 +422,15 @@ export class GameEngine {
         runElapsedSec: this.runElapsedSec,
         bonusSpTimerSec: this.bonusSpTimerSec,
         runSpawnsByType: { ...this.runSpawnsByType },
-        runDamageByType: { ...this.runDamageByType }
+        runDamageByType: { ...this.runDamageByType },
+        respecUsedThisMap: this.respecUsedThisMap,
+        crystalEchoDecile: this.crystalEchoDecile,
+        overdriveTimer: this.overdriveTimer,
+        overdriveCooldown: this.overdriveCooldown,
+        runMaxBurstBlocks: this.runMaxBurstBlocks,
+        runSugarFoundSec: this.runSugarFoundSec,
+        runFarthestDist: this.runFarthestDist,
+        runFarthestAntType: this.runFarthestAntType
       };
       localStorage.setItem(ACTIVE_RUN_STORAGE_KEY, JSON.stringify(payload));
       this.hasActiveRun = true;
@@ -373,6 +492,10 @@ export class GameEngine {
   }
 
   toggleBeaconMode() {
+    if (this.skillTree.activeChallenge?.modifiers.disableTools || this.skillTree.getColonyStats().doctrineDisableBeacon) {
+      this.callbacks.onToast(t('challengeToolsLocked'));
+      return;
+    }
     if (this.beaconMode) {
       this.beaconMode = false;
       this.updateCanvasCursor();
@@ -486,19 +609,31 @@ export class GameEngine {
     return Math.min(1.0, Math.max(0.32, fit * 0.85));
   }
 
-  /** Assigns or switches which bonus ant type automatically spawns from a captured Subterranean Outpost! */
-  assignOutpostAnt(outpostId: number, antType: OutpostAntChoice): boolean {
+  /** Assigns role & optional bonus ant class to a captured Subterranean Outpost! */
+  assignOutpostRole(outpostId: number, role: OutpostRole, antType?: OutpostAntChoice): boolean {
     const outpost = this.world.outposts.find((o) => o.id === outpostId && o.captured);
     if (!outpost) return false;
-    if (outpost.assignedAnt && outpost.assignedAnt !== antType) {
-      // Kill all previous ants belonging to this outpost when switching ant type!
+    const prevRole = outpost.role || 'barracks';
+    if (role !== 'barracks' || (antType && outpost.assignedAnt && outpost.assignedAnt !== antType)) {
       this.ants.killOutpostAnts(outpostId, this.particles);
     }
-    outpost.assignedAnt = antType;
-    outpost.spawnTimer = 0.2;
+    outpost.role = role;
+    if (role === 'barracks') {
+      if (antType) outpost.assignedAnt = antType;
+      outpost.spawnTimer = 0.2;
+    } else if (role === 'synthesizer') {
+      outpost.assignedAnt = null;
+      if (prevRole !== 'synthesizer') outpost.synthTimer = 90;
+    } else {
+      outpost.assignedAnt = null;
+    }
     this.saveRunProgress();
     this.callbacks.onHudSync();
     return true;
+  }
+
+  assignOutpostAnt(outpostId: number, antType: OutpostAntChoice): boolean {
+    return this.assignOutpostRole(outpostId, 'barracks', antType);
   }
 
   /** Keeps camera neatly bounded near the map artwork (tightly framed on 100% cleared maps so you can't drift far into void!) */
@@ -578,7 +713,7 @@ export class GameEngine {
           if (this.beacon.timeLeft <= 0) {
             const overflow = -this.beacon.timeLeft;
             this.beacon = null;
-            this.beaconCooldown = Math.max(0, BEACON_COOLDOWN_SEC - overflow);
+            this.beaconCooldown = Math.max(0, this.skillTree.getColonyStats().beaconCooldownSec - overflow);
           }
         } else if (this.beaconCooldown > 0) {
           this.beaconCooldown = Math.max(0, this.beaconCooldown - extra);
@@ -587,15 +722,16 @@ export class GameEngine {
       }
     };
 
-    // Unthrottled Web Worker background heartbeat keeps simulation & cooldowns alive when minimized
-    if (!this.unsubBgTick) {
+    // Unthrottled Web Worker background heartbeat keeps simulation & cooldowns alive on desktop/local builds;
+    // disabled on web store portals (hideExternalLinks / Y8) where hidden tabs MUST strictly pause gameplay!
+    if (!this.unsubBgTick && !hideExternalLinks) {
       this.unsubBgTick = subscribeBackgroundTick(() => {
-        if (document.hidden && !this.paused) stepWallClock();
+        if (document.hidden && !this.isEffectivelyPaused()) stepWallClock();
       });
     }
 
     const loop = () => {
-      if (!this.paused) {
+      if (!this.isEffectivelyPaused()) {
         stepWallClock();
         this.render();
         this.needsPausedRender = true;
@@ -611,6 +747,21 @@ export class GameEngine {
     this.rafId = requestAnimationFrame(loop);
   }
 
+  private isEffectivelyPaused(): boolean {
+    return this.paused || this.focusPaused || this.adPaused;
+  }
+
+  /** Portal SDK hook: pause gameplay & mute audio strictly inside ad callbacks */
+  setExternalPause(paused: boolean) {
+    this.adPaused = paused;
+    this.audio.setAdMuted(paused);
+    if (paused) {
+      this.heldKeys.clear();
+    } else {
+      this.lastWallMs = Date.now();
+    }
+  }
+
   destroy() {
     this.clearSugarBurstTimers();
     this.skillTree.flushPendingSave();
@@ -619,6 +770,12 @@ export class GameEngine {
       this.unsubBgTick();
       this.unsubBgTick = null;
     }
+  }
+
+  cancelPendingCinematics() {
+    this.clearSugarBurstTimers();
+    this.sugarBurstTime = -1;
+    this.artifactBurst = null;
   }
 
   private clearSugarBurstTimers() {
@@ -683,7 +840,9 @@ export class GameEngine {
       this.skillTree.state.settings.parasitesEnabled !== false,
       this.getExtraOutpostsForLevel(level),
       this.skillTree.hasBlessing('blessing_spore_chain'),
-      this.skillTree.hasBlessing('blessing_royal_harvest')
+      this.skillTree.hasBlessing('blessing_royal_harvest'),
+      1,
+      this.skillTree.getColonyStats().doctrineExtraFindsMult || 1
     );
     // Reuse existing WorldRenderer canvases & starfield cache so switching maps avoids heavy GPU realloc/GC stalls on mobile!
     this.renderer.resizeWorld(this.world.width, this.world.height);
@@ -691,6 +850,8 @@ export class GameEngine {
     this.particles.particles = [];
     this.clearSugarBurstTimers();
     this.sugarBurstTime = -1;
+    this.artifactBurst = null;
+    this.clearCrumbleTime = -1;
     this.cameraShake = 0;
     this.cameraEaseTarget = null;
     this.beacon = null;
@@ -705,6 +866,22 @@ export class GameEngine {
     this.bonusSpTimerSec = this.getBonusSpIntervalSec();
     this.runSpawnsByType = {};
     this.runDamageByType = {};
+    this.resetRunChronicle();
+    this.respecUsedThisMap = false;
+    this.isProceduralRift = false;
+    this.challengeTimeLeft = null;
+    this.challengeEnded = false;
+    this.overviewActive = false;
+    this.overviewPrevCam = null;
+    this.floatingTexts = [];
+    this.sonarPulses = [];
+    this.tapRipples = [];
+    this.seismicWaves = [];
+    this.comboStep = 0;
+    this.comboTimer = 0;
+    this.remainingRadar = [];
+    this.radarRefreshAccum = 0;
+    this.timelapse.reset(this.world);
     this.lastLaunchWorld = null;
     this.fireworkAccum = 0;
     this.autoSaveAccum = 0;
@@ -720,6 +897,274 @@ export class GameEngine {
     } else {
       this.callbacks.onToast(t('toastLevelStart', { name: lvlName }));
     }
+  }
+
+  /** Launches a freshly generated Endless Procedural Rift map (8 sculptural monuments, corner Easter eggs & Depth Floors)! */
+  startProceduralRift(seed = Math.floor(1000 + Math.random() * 8999), floor = 1) {
+    // Save active Classic run before entering Endless Rift so Classic progress & tree are never lost!
+    if (!this.skillTree.activeChallenge && !this.isProceduralRift && this.hasResumableRun()) {
+      this.saveRunProgress();
+    }
+    const safeFloor = Math.max(1, Math.floor(floor));
+    this.riftSeed = seed;
+    this.riftFloor = safeFloor;
+    const riftLevel = createProceduralRiftLevel(seed, safeFloor);
+    this.skillTree.beginRift();
+    this.selectedAnt = this.isTouchControlMode() ? null : 'worker';
+    this.world = new World(
+      riftLevel,
+      this.skillTree.hasMutation('far_sense'),
+      null,
+      false,
+      this.skillTree.state.settings.parasitesEnabled !== false,
+      0,
+      this.skillTree.hasBlessing('blessing_spore_chain'),
+      this.skillTree.hasBlessing('blessing_royal_harvest'),
+      1,
+      this.skillTree.getColonyStats().doctrineExtraFindsMult || 1
+    );
+    this.renderer.resizeWorld(this.world.width, this.world.height);
+    this.ants.clear();
+    this.particles.particles = [];
+    this.clearSugarBurstTimers();
+    this.sugarBurstTime = -1;
+    this.artifactBurst = null;
+    this.clearCrumbleTime = -1;
+    this.cameraShake = 0;
+    this.cameraEaseTarget = null;
+    this.beacon = null;
+    this.beaconMode = false;
+    this.beaconCooldown = 0;
+    this.crushCooldown = 0;
+    this.overdriveTimer = 0;
+    this.overdriveCooldown = 0;
+    this.crystalEchoDecile = 0;
+    this.sugarRushTimer = 0;
+    this.runElapsedSec = 0;
+    this.bonusSpTimerSec = this.getBonusSpIntervalSec();
+    this.runSpawnsByType = {};
+    this.runDamageByType = {};
+    this.resetRunChronicle();
+    this.respecUsedThisMap = false;
+    this.isProceduralRift = true;
+    this.challengeTimeLeft = null;
+    this.challengeEnded = false;
+    this.overviewActive = false;
+    this.overviewPrevCam = null;
+    this.floatingTexts = [];
+    this.sonarPulses = [];
+    this.tapRipples = [];
+    this.seismicWaves = [];
+    this.comboStep = 0;
+    this.comboTimer = 0;
+    this.remainingRadar = [];
+    this.radarRefreshAccum = 0;
+    this.timelapse.reset(this.world);
+    this.lastLaunchWorld = null;
+    this.fireworkAccum = 0;
+    this.autoSaveAccum = 0;
+    this.hasActiveRun = false;
+    this.updateCanvasCursor();
+    this.resetCamera();
+    this.callbacks.onHudSync();
+    this.callbacks.onToast(t('toastLevelStart', { name: loc(riftLevel.name, riftLevel.nameEn) }));
+  }
+
+  /** Interactive "Tap the Glass" empty-tunnel ripple that wakes & briefly speeds up nearby free ants! */
+  triggerTapGlass(wx: number, wy: number) {
+    const gx = Math.round(wx);
+    const gy = Math.round(wy);
+    if (!this.world.inBounds(gx, gy) || this.world.getCell(gx, gy) !== CellType.Empty) return;
+    if (this.tapRipples.length > 8) this.tapRipples.shift();
+    this.tapRipples.push({ x: wx, y: wy, life: 0.65, maxLife: 0.65, color: '#8ef5d4' });
+    this.audio.playTapGlass();
+    for (let i = 0; i < this.ants.ants.length; i++) {
+      const a = this.ants.ants[i];
+      const dx = a.x - wx;
+      const dy = a.y - wy;
+      if (dx * dx + dy * dy <= 28 * 28) {
+        a.tapBoostTimer = Math.max(a.tapBoostTimer || 0, 1.25);
+        if (a.type === 'worker' || a.type === 'brood') {
+          a.angle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.5;
+        }
+      }
+    }
+  }
+
+  /** Launches a Challenge run on one of the existing maps without touching Classic saved progress! */
+  startChallenge(def: ChallengeDef) {
+    // Save current classic run before entering challenge
+    if (!this.skillTree.activeChallenge && !this.isProceduralRift && this.hasResumableRun()) {
+      this.saveRunProgress();
+    }
+    this.isProceduralRift = false;
+    const level = LEVELS.find((l) => l.id === def.levelId) || LEVELS[0];
+    this.skillTree.beginChallenge(def);
+    const defaultAnt: PlayableAntId = def.modifiers.allowedAnts?.[0] || 'worker';
+    this.selectedAnt = this.isTouchControlMode() ? null : defaultAnt;
+    this.world = new World(
+      level,
+      this.skillTree.hasMutation('far_sense'),
+      null,
+      false,
+      this.skillTree.state.settings.parasitesEnabled !== false,
+      0,
+      this.skillTree.hasBlessing('blessing_spore_chain'),
+      this.skillTree.hasBlessing('blessing_royal_harvest'),
+      def.modifiers.rockHpMult || 1
+    );
+    this.renderer.resizeWorld(this.world.width, this.world.height);
+    this.ants.clear();
+    this.particles.particles = [];
+    this.clearSugarBurstTimers();
+    this.sugarBurstTime = -1;
+    this.artifactBurst = null;
+    this.clearCrumbleTime = -1;
+    this.cameraShake = 0;
+    this.cameraEaseTarget = null;
+    this.beacon = null;
+    this.beaconMode = false;
+    this.beaconCooldown = 0;
+    this.crushCooldown = 0;
+    this.overdriveTimer = 0;
+    this.overdriveCooldown = 0;
+    this.crystalEchoDecile = 0;
+    this.sugarRushTimer = 0;
+    this.runElapsedSec = 0;
+    this.bonusSpTimerSec = this.getBonusSpIntervalSec();
+    this.runSpawnsByType = {};
+    this.runDamageByType = {};
+    this.resetRunChronicle();
+    this.respecUsedThisMap = false;
+    this.challengeTimeLeft = def.modifiers.timeLimitSec ?? null;
+    this.challengeEnded = false;
+    this.overviewActive = false;
+    this.overviewPrevCam = null;
+    this.floatingTexts = [];
+    this.sonarPulses = [];
+    this.tapRipples = [];
+    this.seismicWaves = [];
+    this.comboStep = 0;
+    this.comboTimer = 0;
+    this.remainingRadar = [];
+    this.radarRefreshAccum = 0;
+    this.timelapse.reset(this.world);
+    this.lastLaunchWorld = null;
+    this.fireworkAccum = 0;
+    this.autoSaveAccum = 0;
+    this.updateCanvasCursor();
+    this.resetCamera();
+    this.callbacks.onHudSync();
+  }
+
+  /** Exits an active Challenge or Endless Rift and cleanly restores the player's Classic run snapshot if present */
+  exitChallengeAndRestore() {
+    const wasChallenge = Boolean(this.skillTree.activeChallenge);
+    const wasRift = this.isProceduralRift || this.skillTree.activeRift;
+    if (!wasChallenge && !wasRift) return;
+    if (wasChallenge) this.skillTree.endChallenge();
+    if (wasRift) this.skillTree.endRift();
+    this.isProceduralRift = false;
+    this.challengeTimeLeft = null;
+    this.challengeEnded = false;
+    this.clearSugarBurstTimers();
+    this.sugarBurstTime = -1;
+    this.artifactBurst = null;
+    const restored = this.tryRestoreSavedRun();
+    if (restored) {
+      this.world = restored.world;
+      this.renderer.resizeWorld(this.world.width, this.world.height);
+      this.ants.restoreState(restored.ants, restored.compassCooldown);
+      this.selectedAnt = this.isTouchControlMode() ? null : restored.selectedAnt;
+      this.camera = restored.camera;
+      this.beacon = restored.beacon;
+      this.beaconCooldown = restored.beaconCooldown;
+      this.crushCooldown = restored.crushCooldown;
+      this.runElapsedSec = restored.runElapsedSec;
+      this.bonusSpTimerSec = restored.bonusSpTimerSec;
+      this.runSpawnsByType = restored.runSpawnsByType;
+      this.runDamageByType = restored.runDamageByType;
+      this.respecUsedThisMap = restored.respecUsedThisMap;
+      this.crystalEchoDecile = restored.crystalEchoDecile;
+      this.overdriveTimer = restored.overdriveTimer;
+      this.overdriveCooldown = restored.overdriveCooldown;
+      this.runMaxBurstBlocks = restored.runMaxBurstBlocks;
+      this.runSugarFoundSec = restored.runSugarFoundSec;
+      this.runFarthestDist = restored.runFarthestDist;
+      this.runFarthestAntType = restored.runFarthestAntType;
+      this.hasActiveRun = true;
+    } else {
+      const targetId = this.skillTree.isLevelUnlocked(this.skillTree.state.currentLevelId)
+        ? this.skillTree.state.currentLevelId
+        : LEVELS[0].id;
+      this.loadLevel(targetId, false);
+      this.hasActiveRun = false;
+    }
+    this.floatingTexts = [];
+    this.sonarPulses = [];
+    this.tapRipples = [];
+    this.seismicWaves = [];
+    this.artResonanceWaves = [];
+    this.remainingRadar = [];
+    this.overviewActive = false;
+    this.overviewPrevCam = null;
+    this.callbacks.onHudSync();
+  }
+
+  /** Resets the Skill Tree once per map, refunding 100% of spent SP & clearing now-locked ants */
+  respecSkillTree(): { ok: boolean; refundedSp: number; alreadyUsed?: boolean } {
+    if (this.respecUsedThisMap) return { ok: false, refundedSp: 0, alreadyUsed: true };
+    const res = this.skillTree.respecRunTree();
+    if (!res.ok) return { ok: false, refundedSp: 0 };
+    this.respecUsedThisMap = true;
+    // Remove active ants whose class is no longer unlocked after respec & dismount any Rider links
+    this.ants.ants = this.ants.ants.filter((a) => {
+      a.ridingAntId = undefined;
+      a.riderBuffed = false;
+      if (a.type === 'brood' || a.type === 'beetle') return this.skillTree.isAntUnlocked('queen');
+      return this.skillTree.isAntUnlocked(a.type);
+    });
+    if (this.selectedAnt && !this.skillTree.isAntUnlocked(this.selectedAnt)) {
+      this.selectedAnt = this.isTouchControlMode() ? null : (this.skillTree.activeChallenge?.modifiers.allowedAnts?.[0] || 'worker');
+    }
+    this.saveRunProgress();
+    this.callbacks.onHudSync();
+    return { ok: true, refundedSp: res.refundedSp };
+  }
+
+  /** Smoothly zooms out to view the entire map, or returns to the previous camera position */
+  setOverview(active: boolean) {
+    if (active === this.overviewActive) return;
+    if (active) {
+      this.overviewPrevCam = { ...this.camera };
+      this.overviewActive = true;
+      this.easeCameraToFullMap();
+    } else {
+      this.overviewActive = false;
+      if (this.overviewPrevCam) {
+        this.cameraEaseTarget = { ...this.overviewPrevCam };
+        this.overviewPrevCam = null;
+      }
+    }
+    this.callbacks.onHudSync();
+  }
+
+  toggleOverview() {
+    this.setOverview(!this.overviewActive);
+  }
+
+  spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1) {
+    if (this.floatingTexts.length > 28) this.floatingTexts.shift();
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.35,
+      maxLife: 1.35,
+      vy: -7.5,
+      scale
+    });
   }
 
   selectAnt(type: PlayableAntId, allowDeselect = false) {
@@ -813,7 +1258,10 @@ export class GameEngine {
   }
 
   private deployAntAt(wx: number, wy: number, angleOverride?: number, dragged = false) {
-    if (!this.selectedAnt) return;
+    if (!this.selectedAnt) {
+      this.triggerTapGlass(wx, wy);
+      return;
+    }
     const antType = this.selectedAnt;
     this.markInteracted();
 
@@ -834,6 +1282,9 @@ export class GameEngine {
           : -Math.PI * 0.5 + (Math.random() - 0.5) * 1.4;
 
     const res = this.ants.spawnAnt(antType, spawn.x, spawn.y, angle, stats);
+    if (!res.ok) {
+      this.triggerTapGlass(wx, wy);
+    }
     if (res.ok) {
       this.callbacks.onFirstInteract();
       this.hasActiveRun = true;
@@ -884,20 +1335,21 @@ export class GameEngine {
   }
 
   /**
-   * Strict spatial camera-proximity + close-zoom audio gate for ALL ant sounds!
-   * Returns 0 (100% silent) whenever zoomed far out OR when the camera is pointed away from the ants.
+   * Strict close-zoom spatial audio curve for ant chewing & colony sounds:
+   * Completely SILENT (0) at wide/normal map view, fading in smoothly ONLY when zoomed in close
+   * to the active chewing ants near the viewport center!
    */
   private computeAntAudioIntensity(points: { x: number; y: number }[]): number {
     if (points.length === 0) return 0;
     const fitZoom = Math.min((this.viewW * 0.9) / this.world.width, (this.viewH * 0.82) / this.world.height);
-    const minHearZoom = Math.max(7.2, fitZoom * 2.5);
-    if (this.camera.zoom < minHearZoom) return 0;
+    const closeStart = Math.max(7.2, fitZoom * 2.4);
+    const closeFull = Math.max(13.5, fitZoom * 4.8);
+    if (this.camera.zoom <= closeStart) return 0;
+    const zoomNorm = Math.max(0, Math.min(1, (this.camera.zoom - closeStart) / Math.max(3.0, closeFull - closeStart)));
+    const zoomFactor = Math.pow(zoomNorm, 1.45);
 
-    const zoomFactor = Math.min(1, (this.camera.zoom - minHearZoom) / 7.5);
-    if (zoomFactor <= 0.02) return 0;
-
-    const halfW = Math.max(1, this.viewW * 0.44);
-    const halfH = Math.max(1, this.viewH * 0.44);
+    const halfW = Math.max(1, this.viewW * 0.48);
+    const halfH = Math.max(1, this.viewH * 0.48);
     let bestProx = 0;
 
     for (let i = 0; i < points.length; i++) {
@@ -906,12 +1358,10 @@ export class GameEngine {
       const sy = (pt.y - this.camera.y) * this.camera.zoom;
       const nx = Math.abs(sx) / halfW;
       const ny = Math.abs(sy) / halfH;
-      if (nx >= 1 || ny >= 1) continue;
-      const dist = Math.hypot(nx, ny);
-      if (dist < 1) {
-        const prox = Math.pow(1 - dist, 1.4);
-        if (prox > bestProx) bestProx = prox;
-      }
+      if (nx >= 1.0 || ny >= 1.0) continue;
+      const dist = Math.min(1, Math.hypot(nx, ny));
+      const prox = Math.pow(1 - dist, 1.65);
+      if (prox > bestProx) bestProx = prox;
     }
     return zoomFactor * bestProx;
   }
@@ -1063,6 +1513,54 @@ export class GameEngine {
           ? Math.atan2(anchor.y - sp.y, anchor.x - sp.x) + (Math.random() - 0.5) * 0.45
           : angleTowardInteriorRock(sp.x, sp.y);
       return { x: sp.x, y: sp.y, angle: ang };
+    }
+
+    // Mode 2b: Last Manual Click ("Точка клика") — deploys right where the player last clicked!
+    if (mode === 'cursor') {
+      const anchor = this.lastLaunchWorld || nestFallback;
+      const sp = w.findNearestEmpty(anchor.x, anchor.y, 38) || nestFallback;
+      return {
+        x: sp.x,
+        y: sp.y,
+        angle: angleTowardInteriorRock(sp.x, sp.y)
+      };
+    }
+
+    // Mode 2c: Edge Cleanup ("Дочистка краёв") — targets the smallest remaining un-dug rock pockets (cached 1.8s for 60 FPS on Mega-Maps)!
+    if (mode === 'cleanup') {
+      let rem = this.remainingRadar;
+      if (rem.length === 0) {
+        const nowClean = performance.now();
+        if (this.aiCacheWorld !== w || nowClean - this.aiCleanupCacheAtMs >= 1800) {
+          this.aiCleanupCache = w.findRemainingTerrainPoints(8);
+          this.aiCleanupCacheAtMs = nowClean;
+          this.aiCacheWorld = w;
+        }
+        rem = this.aiCleanupCache;
+      }
+      if (rem.length > 0) {
+        let bestSpot = rem[Math.floor(Math.random() * rem.length)];
+        let bestScore = -1;
+        for (let i = 0; i < rem.length; i++) {
+          const pt = rem[i];
+          let emptyNear = 0;
+          for (let dy = -3; dy <= 3; dy += 3) {
+            for (let dx = -3; dx <= 3; dx += 3) {
+              const nx = pt.x + dx;
+              const ny = pt.y + dy;
+              if (w.inBounds(nx, ny) && cells[ny * width + nx] === CellType.Empty) emptyNear++;
+            }
+          }
+          const sc = emptyNear + Math.random() * 1.4;
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestSpot = pt;
+          }
+        }
+        const sp = w.findNearestEmpty(bestSpot.x, bestSpot.y, 34) || nestFallback;
+        const ang = Math.atan2(bestSpot.y - sp.y, bestSpot.x - sp.x) + (Math.random() - 0.5) * 0.3;
+        return { x: sp.x, y: sp.y, angle: ang };
+      }
     }
 
     // Mode 3: Smart Frontier AI
@@ -1422,9 +1920,14 @@ export class GameEngine {
       }
     }
 
-    // Smart Auto-Summon: respects per-ant toggles + Smart/Beacon/Nest strategy & hunts crystals/hard rock!
+    // Smart Auto-Summon: respects per-ant toggles, Doctrine rules & Smart/Beacon/Nest strategy!
     const settings = this.skillTree.state.settings;
-    if (settings.autoSummon && !this.world.stats.mapCleared) {
+    if (
+      settings.autoSummon &&
+      !stats.doctrineDisableAuto &&
+      !this.world.stats.mapCleared &&
+      !this.skillTree.activeChallenge?.modifiers.disableTools
+    ) {
       this.autoSummonAccum += dt;
       if (this.autoSummonAccum >= 0.55) {
         this.autoSummonAccum = 0;
@@ -1477,16 +1980,44 @@ export class GameEngine {
     if (events.dugPoints.length > 0) {
       const digIntensity = this.computeAntAudioIntensity(events.dugPoints);
       if (digIntensity > 0.04) {
-        this.audio.playDigTick(digIntensity);
+        this.audio.playDigTick(digIntensity, events.dugMaterial || 'soft');
       }
+    }
+    if (events.maxSingleBurst > this.runMaxBurstBlocks) {
+      this.runMaxBurstBlocks = events.maxSingleBurst;
     }
     if (events.dugPixels > 0) {
       this.skillTree.recordCareer({ blocksDug: events.dugPixels });
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer <= 0) this.comboStep = 0;
+    }
+    if (this.artResonanceCd > 0) {
+      this.artResonanceCd = Math.max(0, this.artResonanceCd - dt);
     }
     if (events.artPoints.length > 0) {
       const artIntensity = this.computeAntAudioIntensity(events.artPoints);
       if (artIntensity > 0.04) {
         this.audio.playArtReveal(artIntensity);
+      }
+      this.artResonanceAccum += events.artRevealed;
+      if (this.artResonanceAccum >= 26 && this.artResonanceCd <= 0) {
+        this.artResonanceAccum = 0;
+        this.artResonanceCd = 1.25;
+        const ap = events.artPoints[0];
+        this.artResonanceWaves.push({
+          x: ap.x,
+          y: ap.y,
+          life: 1.15,
+          maxLife: 1.15,
+          maxRadius: 28,
+          rgb: this.world.level.palette.artGlowRgb
+        });
+        if (this.artResonanceWaves.length > 5) this.artResonanceWaves.shift();
+        this.audio.playArtLineResonance(this.artResonanceStep++);
+      } else if (events.artRevealed >= 12) {
+        this.audio.playBreakthroughChime();
       }
     }
     if (events.anomalySpawned > 0) {
@@ -1507,16 +2038,79 @@ export class GameEngine {
       }
     }
     if (events.crystalsBroken > 0) {
-      let gained = events.crystalsBroken * (1 + stats.crystalBonus);
+      const chSpMult = this.skillTree.activeChallenge?.modifiers.crystalSpMult || 1;
+      let gained = events.crystalsBroken * (1 + stats.crystalBonus) * chSpMult;
       if (stats.crystalLuckChance > 0 && Math.random() < stats.crystalLuckChance) {
         gained += 1;
       }
       this.skillTree.addSkillPoints(gained);
       this.skillTree.recordCareer({ crystalsCollected: events.crystalsBroken });
-      this.audio.playCrystal();
-      this.callbacks.onToast(t('toastSpGain', { n: gained }));
+      this.audio.playCrystal(this.comboStep);
+      this.comboStep = Math.min(8, this.comboStep + 1);
+      this.comboTimer = 2.6;
+      const pt = events.crystalPoints[0] || { x: this.world.nestX, y: this.world.nestY };
+      this.spawnFloatingText(pt.x, pt.y - 2, `+${gained} ♦`, '#7ef7ff', 1.05);
       this.callbacks.onCrystalCollected?.(gained);
       this.callbacks.onHudSync();
+    }
+    if (events.goldenVeinHits.length > 0) {
+      const chSpMult = this.skillTree.activeChallenge?.modifiers.crystalSpMult || 1;
+      const bonus = events.goldenVeinHits.length * 2 * chSpMult;
+      this.skillTree.addSkillPoints(bonus);
+      this.audio.playCrystal(this.comboStep + 1);
+      this.comboStep = Math.min(8, this.comboStep + 1);
+      this.comboTimer = 2.8;
+      this.audio.playSporeBlast();
+      for (const gv of events.goldenVeinHits) {
+        this.timelapse.recordEvent(this.world, gv.x, gv.y, 'vein');
+        this.spawnFloatingText(gv.x, gv.y - 3, `+${2 * chSpMult} ♦ ✦`, '#ffe066', 1.2);
+      }
+      this.callbacks.onHudSync();
+    }
+    if (events.echoCrystalHits.length > 0) {
+      this.audio.playBreakthroughChime();
+      for (const ec of events.echoCrystalHits) {
+        this.timelapse.recordEvent(this.world, ec.x, ec.y, 'echo');
+        this.sonarPulses.push({
+          x: ec.x,
+          y: ec.y,
+          maxRadius: 36,
+          life: 2.2,
+          maxLife: 2.2,
+          color: '#63f5ea',
+          highlightX: ec.targetX,
+          highlightY: ec.targetY
+        });
+        this.spawnFloatingText(ec.x, ec.y - 3, '◎ ECHO', '#7cf7ff', 1.08);
+      }
+      this.callbacks.onHudSync();
+    }
+    if (events.outpostSynthSp.length > 0) {
+      let total = 0;
+      for (const sp of events.outpostSynthSp) {
+        total += sp.amount;
+        this.spawnFloatingText(sp.x, sp.y - 4, `+${sp.amount} ♦`, '#6ef2ff', 1.15);
+      }
+      this.skillTree.addSkillPoints(total);
+      this.audio.playCrystal(this.comboStep);
+      this.callbacks.onHudSync();
+    }
+    if (events.synergyBursts.length > 0) {
+      for (let i = 0; i < Math.min(2, events.synergyBursts.length); i++) {
+        const sb = events.synergyBursts[i];
+        this.spawnFloatingText(sb.x, sb.y - 3, sb.label, sb.color, 1.0);
+      }
+    }
+    if (events.seismicWaves.length > 0) {
+      for (let i = 0; i < events.seismicWaves.length; i++) {
+        const sw = events.seismicWaves[i];
+        if (this.seismicWaves.length > 18) this.seismicWaves.shift();
+        this.seismicWaves.push({ x: sw.x, y: sw.y, angle: sw.angle, reach: sw.reach, life: 0.38, maxLife: 0.38 });
+      }
+      const swInt = this.computeAntAudioIntensity(events.seismicWaves);
+      if (swInt > 0.08) {
+        this.cameraShake = Math.max(this.cameraShake, Math.min(2.6, 1.2 + swInt * 1.4));
+      }
     }
     if (events.sporeBlasts.length > 0) {
       this.skillTree.recordCareer({ sporesBlasted: events.sporeBlasts.length });
@@ -1527,11 +2121,15 @@ export class GameEngine {
         }
         if (bonusSp > 0) {
           this.skillTree.addSkillPoints(bonusSp);
-          this.callbacks.onToast(t('toastSpGain', { n: bonusSp }));
+          const sp0 = events.sporeBlasts[0];
+          this.spawnFloatingText(sp0.x, sp0.y - 5, `+${bonusSp} ♦`, '#ffe066', 1.1);
         }
       }
       this.audio.playSporeBlast();
-      this.callbacks.onToast(t('toastSporeBlast'));
+      for (const sp of events.sporeBlasts) {
+        this.timelapse.recordEvent(this.world, sp.x, sp.y, 'spore');
+        this.spawnFloatingText(sp.x, sp.y - 2, '✦', '#ff9852', 1.2);
+      }
       this.callbacks.onHudSync();
     }
     if (events.poisonBlasts.length > 0) {
@@ -1556,23 +2154,27 @@ export class GameEngine {
       this.skillTree.recordCareer({ sugarDustFound: events.sugarDustHits.length });
       this.sugarRushTimer = Math.max(this.sugarRushTimer, stats.sugarDustDurationSec || 15);
       this.audio.playSugarDustRush();
-      this.callbacks.onToast(t('toastSugarDust'));
+      for (const sd of events.sugarDustHits) {
+        this.spawnFloatingText(sd.x, sd.y - 2, '⚡ ×1.6', '#ffe46b', 1.12);
+      }
       this.callbacks.onHudSync();
     }
     if (events.cocoonHatches.length > 0) {
       this.skillTree.recordCareer({ cocoonsHatched: events.cocoonHatches.length });
       for (const c of events.cocoonHatches) {
         this.ants.spawnFreeAlliesAt(c.x, c.y, this.world, stats, this.particles);
+        this.spawnFloatingText(c.x, c.y - 2, `🥚 +${stats.cocoonCount || 3}`, '#8cffc8', 1.1);
       }
       this.audio.playCocoonHatch();
-      this.callbacks.onToast(t('toastCocoonHatch'));
       this.callbacks.onHudSync();
     }
     if (events.energyGeodeHits.length > 0) {
       this.ants.compassCooldown *= 0.5;
       this.beaconCooldown *= 0.5;
       this.audio.playCrystal();
-      this.callbacks.onToast(t('toastEnergyGeode'));
+      for (const eg of events.energyGeodeHits) {
+        this.spawnFloatingText(eg.x, eg.y - 2, '⚡ −50% CD', '#d28eff', 1.08);
+      }
       this.callbacks.onHudSync();
     }
     if (events.outpostsCaptured.length > 0) {
@@ -1599,11 +2201,13 @@ export class GameEngine {
     }
     if (events.parasitesKilled.length > 0) {
       let totalSp = 0;
-      for (const pk of events.parasitesKilled) totalSp += pk.spReward;
+      for (const pk of events.parasitesKilled) {
+        totalSp += pk.spReward;
+        this.spawnFloatingText(pk.x, pk.y - 3, `+${pk.spReward} ♦`, '#ff7ab8', 1.15);
+      }
       this.skillTree.addSkillPoints(totalSp);
       this.audio.playSporeBlast();
       this.audio.playCrystal();
-      this.callbacks.onToast(t('toastParasiteKilled', { sp: totalSp }));
       this.callbacks.onHudSync();
     }
     if (events.antsEaten > 0) {
@@ -1611,37 +2215,104 @@ export class GameEngine {
     }
     if (events.artifactFound) {
       const art = events.artifactFound;
+      const ax = this.world.artifactX;
+      const ay = this.world.artifactY;
+      this.timelapse.recordEvent(this.world, ax, ay, 'artifact');
       if (this.skillTree.collectArtifact(art.id)) {
         this.audio.playArtifactFound();
+        // Cinematic slow camera glide to the discovered Secret Artifact + radiant burst before opening card!
+        const fitZoom = Math.min((this.viewW * 0.85) / this.world.width, (this.viewH * 0.78) / this.world.height);
+        const focusZoom = Math.max(5.5, Math.min(9.5, fitZoom * 3.1));
+        this.cameraEaseTarget = { x: ax, y: ay, zoom: focusZoom };
+        this.artifactBurst = { x: ax, y: ay, rgb: art.rgb, time: 0, maxTime: 2.5 };
+        this.particles.spawn(ax, ay, art.rgb[0], art.rgb[1], art.rgb[2], 24, 38, 1.45, 2.0);
+        this.particles.spawn(ax, ay, 255, 240, 165, 16, 28, 1.35, 1.8);
+        this.spawnFloatingText(ax, ay - 5, `✦ ${loc(art.name, art.nameEn)}`, art.accent, 1.25);
         this.saveRunProgress();
         this.callbacks.onHudSync();
-        this.callbacks.onArtifactFound(art);
+        this.sugarBurstTimers.push(
+          window.setTimeout(() => {
+            if (!this.paused) {
+              this.particles.spawn(ax, ay, art.rgb[0], art.rgb[1], art.rgb[2], 18, 32, 1.2, 1.8);
+              this.particles.spawn(ax, ay, 255, 250, 210, 12, 24, 1.1, 1.6);
+            }
+          }, 550)
+        );
+        this.sugarBurstTimers.push(
+          window.setTimeout(() => {
+            this.callbacks.onArtifactFound(art);
+          }, 1950)
+        );
       }
     }
     if (events.sugarHit) {
-      const { isNewRecord, gainedCurrency } = this.skillTree.recordSugarWin(this.world.level.id, this.runElapsedSec);
-      this.audio.playSugarFound();
-      if (gainedCurrency) {
-        this.callbacks.onToast(t('toastCurrencyGain', { n: 1 }));
+      if (this.runSugarFoundSec === null) {
+        this.runSugarFoundSec = this.runElapsedSec;
       }
-      this.callbacks.onHudSync();
-      this.triggerEpicSugarCelebration(isNewRecord);
-      // Defer RLE snapshot serialization off the Sugar impact frame so camera swoop & god-rays stay locked at 60 FPS!
-      this.sugarBurstTimers.push(
-        window.setTimeout(() => {
-          this.saveRunProgress();
-        }, 160)
-      );
+      this.timelapse.recordEvent(this.world, this.world.sugarX, this.world.sugarY, 'sugar');
+      const activeCh = this.skillTree.activeChallenge;
+      if (activeCh && !this.challengeEnded) {
+        this.challengeEnded = true;
+        this.paused = true;
+        const { firstTime, reward } = this.skillTree.completeChallenge(activeCh.id);
+        this.audio.playSugarFound();
+        this.callbacks.onHudSync();
+        this.callbacks.onChallengeComplete?.(activeCh, firstTime, reward);
+      } else if (this.isProceduralRift) {
+        this.skillTree.recordCareer({ sugarsFound: 1 });
+        if (this.riftFloor > (this.skillTree.state.bestRiftFloor || 0)) {
+          this.skillTree.state.bestRiftFloor = this.riftFloor;
+          this.skillTree.save();
+        }
+        this.audio.playSugarFound();
+        this.callbacks.onHudSync();
+        this.triggerEpicSugarCelebration(false);
+      } else {
+        const { isNewRecord, gainedCurrency } = this.skillTree.recordSugarWin(this.world.level.id, this.runElapsedSec);
+        this.audio.playSugarFound();
+        if (gainedCurrency) {
+          this.callbacks.onToast(t('toastCurrencyGain', { n: 1 }));
+        }
+        this.callbacks.onHudSync();
+        this.triggerEpicSugarCelebration(isNewRecord);
+        // Defer RLE snapshot serialization off the Sugar impact frame so camera swoop & god-rays stay locked at 60 FPS!
+        this.sugarBurstTimers.push(
+          window.setTimeout(() => {
+            this.saveRunProgress();
+          }, 160)
+        );
+      }
+    }
+
+    // Active timed Challenge countdown
+    if (this.skillTree.activeChallenge && this.challengeTimeLeft !== null && !this.challengeEnded) {
+      this.challengeTimeLeft = Math.max(0, this.challengeTimeLeft - dt);
+      if (this.challengeTimeLeft <= 0) {
+        this.challengeEnded = true;
+        this.paused = true;
+        this.callbacks.onHudSync();
+        this.callbacks.onChallengeFailed?.(this.skillTree.activeChallenge);
+      }
     }
 
     // Epic 100% map-cleared finale (auto-clears cleanly at >= 99.5%): sweep stray pixels, zoom out & fireworks!
-    if (!this.world.stats.mapCleared && this.world.checkAndFinishClear()) {
-      const { gainedBlessing } = this.skillTree.recordMapClear(this.world.level.id, this.runElapsedSec);
+    if (!this.skillTree.activeChallenge && !this.world.stats.mapCleared && this.world.checkAndFinishClear()) {
+      this.timelapse.maybeCapture(this.world, this.world.nestX, this.world.nestY, true);
+      this.remainingRadar = [];
+      let gainedBlessing = false;
+      if (!this.isProceduralRift) {
+        this.timelapse.saveToStorage(this.world.level.id);
+        gainedBlessing = this.skillTree.recordMapClear(this.world.level.id, this.runElapsedSec).gainedBlessing;
+      } else {
+        this.skillTree.recordCareer({ mapsCleared: 1 });
+      }
       this.audio.playEpicClearFanfare();
       if (gainedBlessing) {
         this.callbacks.onToast(t('toastBlessingGain'));
       }
       this.easeCameraToFullMap();
+      this.clearCrumbleTime = 0;
+      this.clearCrumbleShardAccum = 0;
       for (let b = 0; b < 6; b++) {
         const fx = this.world.width * (0.2 + Math.random() * 0.6);
         const fy = this.world.height * (0.2 + Math.random() * 0.6);
@@ -1649,6 +2320,38 @@ export class GameEngine {
       }
       this.callbacks.onHudSync();
       this.callbacks.onMapCleared(this.world.level);
+    }
+
+    // Ongoing outer rock crumble animation (2.8s outward wave shattering rock blocks into cosmic starfield!)
+    if (this.clearCrumbleTime >= 0 && this.clearCrumbleTime < 2.8) {
+      this.clearCrumbleTime += dt;
+      this.clearCrumbleShardAccum += dt;
+      if (this.clearCrumbleShardAccum >= 0.06) {
+        this.clearCrumbleShardAccum = 0;
+        const p = Math.min(1, this.clearCrumbleTime / 2.8);
+        const cx = this.world.width * 0.5;
+        const cy = this.world.height * 0.5;
+        const maxR = Math.hypot(cx, cy) * 1.15;
+        const curR = Math.pow(p, 0.85) * maxR;
+        const [stR, stG, stB] = this.world.level.palette.stoneRgb;
+        for (let k = 0; k < 5; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const sx = cx + Math.cos(ang) * curR;
+          const sy = cy + Math.sin(ang) * curR;
+          this.particles.spawnShards(sx, sy, stR + 28, stG + 28, stB + 32, 2, 34, 0.95, 2.2);
+          if (k === 0) {
+            this.particles.spawn(sx, sy, 255, 226, 132, 2, 22, 0.75, 1.6);
+          }
+        }
+      }
+    }
+
+    // Tick Secret Artifact discovery burst animation
+    if (this.artifactBurst) {
+      this.artifactBurst.time += dt;
+      if (this.artifactBurst.time >= this.artifactBurst.maxTime) {
+        this.artifactBurst = null;
+      }
     }
 
     // Ongoing celebratory shimmer sparkles while admiring a 100% cleared iridescent map!
@@ -1683,9 +2386,77 @@ export class GameEngine {
 
     this.particles.update(dt);
 
+    // Tick floating world micro-texts & sonar rings
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life -= dt;
+      ft.y += ft.vy * dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+    for (let i = this.sonarPulses.length - 1; i >= 0; i--) {
+      const sp = this.sonarPulses[i];
+      sp.life -= dt;
+      if (sp.life <= 0) this.sonarPulses.splice(i, 1);
+    }
+    for (let i = this.tapRipples.length - 1; i >= 0; i--) {
+      const tr = this.tapRipples[i];
+      tr.life -= dt;
+      if (tr.life <= 0) this.tapRipples.splice(i, 1);
+    }
+    for (let i = this.seismicWaves.length - 1; i >= 0; i--) {
+      const sw = this.seismicWaves[i];
+      sw.life -= dt;
+      if (sw.life <= 0) this.seismicWaves.splice(i, 1);
+    }
+    for (let i = this.artResonanceWaves.length - 1; i >= 0; i--) {
+      const aw = this.artResonanceWaves[i];
+      aw.life -= dt;
+      if (aw.life <= 0) this.artResonanceWaves.splice(i, 1);
+    }
+
+    // Refined cosmetic ant trail motes (delicate, tiny pixel-scale stardust / ember specks trailing behind each ant!)
+    const trailStyle = this.skillTree.state.settings.selectedTrail || 'classic';
+    if (trailStyle !== 'classic' && this.ants.ants.length > 0) {
+      this.trailEmitAccum += dt;
+      if (this.trailEmitAccum >= 0.085) {
+        this.trailEmitAccum = 0;
+        const sampleCount = Math.min(8, this.ants.ants.length);
+        for (let k = 0; k < sampleCount; k++) {
+          const ant = this.ants.ants[Math.floor(Math.random() * this.ants.ants.length)];
+          if (ant.type === 'worker' && ant.ridingAntId !== undefined) continue;
+          const tailX = ant.x - Math.cos(ant.angle) * 1.4 + (Math.random() - 0.5) * 0.6;
+          const tailY = ant.y - Math.sin(ant.angle) * 1.4 + (Math.random() - 0.5) * 0.6;
+          if (trailStyle === 'stardust') {
+            const pick = k % 3;
+            const r = pick === 0 ? 156 : pick === 1 ? 214 : 255;
+            const g = pick === 0 ? 236 : pick === 1 ? 186 : 244;
+            const b = pick === 0 ? 255 : pick === 1 ? 255 : 196;
+            this.particles.spawn(tailX, tailY, r, g, b, 1, 2.8, 0.72, 0.72);
+          } else {
+            const pick = k % 3;
+            const r = 255;
+            const g = pick === 0 ? 148 : pick === 1 ? 196 : 104;
+            const b = pick === 0 ? 52 : pick === 1 ? 82 : 42;
+            this.particles.spawn(tailX, tailY, r, g, b, 1, 3.2, 0.65, 0.74);
+          }
+        }
+      }
+    }
+
     this.hudSyncAccum += dt;
     if (this.hudSyncAccum >= 0.25) {
       this.hudSyncAccum = 0;
+      const nx0 = this.world.nestX;
+      const ny0 = this.world.nestY;
+      for (let i = 0; i < this.ants.ants.length; i++) {
+        const a = this.ants.ants[i];
+        if (a.type === 'brood' || a.type === 'beetle') continue;
+        const d = Math.hypot(a.x - nx0, a.y - ny0);
+        if (d > this.runFarthestDist) {
+          this.runFarthestDist = d;
+          this.runFarthestAntType = a.type;
+        }
+      }
       const ws = this.world.stats;
       const digPct =
         ws.mapCleared
@@ -1699,7 +2470,44 @@ export class GameEngine {
           : ws.totalArt > 0
             ? Math.min(99, Math.floor((ws.revealedArt / ws.totalArt) * 100))
             : 0;
-      this.skillTree.recordLevelProgress(this.world.level.id, digPct, artPct);
+      if (!this.skillTree.activeChallenge) {
+        if (!this.isProceduralRift) {
+          this.skillTree.recordLevelProgress(this.world.level.id, digPct, artPct);
+        }
+        let sx = this.world.nestX;
+        let sy = this.world.nestY;
+        if (this.ants.ants.length > 0) {
+          let sumX = 0;
+          let sumY = 0;
+          for (let ai = 0; ai < this.ants.ants.length; ai++) {
+            sumX += this.ants.ants[ai].x;
+            sumY += this.ants.ants[ai].y;
+          }
+          sx = sumX / this.ants.ants.length;
+          sy = sumY / this.ants.ants.length;
+        }
+        this.timelapse.maybeCapture(this.world, sx, sy);
+      }
+      // Check Endless Rift hidden corner mini-Easter-egg discoveries (+2 SP each!)
+      if (this.isProceduralRift && this.world.riftEasterEggs.length > 0) {
+        const foundEggs = this.world.checkRiftEasterEggDiscoveries();
+        for (const egg of foundEggs) {
+          this.skillTree.addSkillPoints(2);
+          this.audio.playArtifactFound();
+          this.particles.spawn(egg.x, egg.y, 255, 224, 102, 22, 36, 1.4, 2.0);
+          this.spawnFloatingText(egg.x, egg.y - 4, '★ SECRET +2 ♦', '#ffe066', 1.25);
+        }
+      }
+      // Refresh 95%+ remaining block radar every ~1.5s
+      if (digPct >= 95 && !ws.mapCleared) {
+        this.radarRefreshAccum += 0.25;
+        if (this.radarRefreshAccum >= 1.5 || this.remainingRadar.length === 0) {
+          this.radarRefreshAccum = 0;
+          this.remainingRadar = this.world.findRemainingTerrainPoints(4);
+        }
+      } else if (this.remainingRadar.length > 0) {
+        this.remainingRadar = [];
+      }
       this.callbacks.onHudSync();
     }
 
@@ -1747,25 +2555,83 @@ export class GameEngine {
         queen: this.skillTree.getRank('queen_evo') > 0 || this.skillTree.getRank('queen_evo_matriarch') > 0,
         queenBurnAura: this.skillTree.getRank('queen_evo') > 0,
         queenAuraMult:
-          this.skillTree.getRank('queen_evo_matriarch') > 0
+          (this.skillTree.getRank('queen_evo_matriarch') > 0
             ? 2.4
             : this.skillTree.getRank('queen_evo') > 0
               ? 2.0
-              : 1.0,
+              : 1.0) * (this.skillTree.getColonyStats().doctrineQueenAuraMult || 1),
         phantom: this.skillTree.getRank('phantom_evo') > 0 || this.skillTree.getRank('phantom_evo_rift') > 0,
         phantomSparks: this.skillTree.getRank('phantom_evo') > 0,
         phantomSparkRadius: 5.4 + this.skillTree.getRank('phantom_sparks_amp') * 1.4
       },
       this.skillTree.state.settings.selectedSkin || 'classic',
       this.ants.acidGlobules,
-      this.ants.quantumRifts
+      this.ants.quantumRifts,
+      {
+        floatingTexts: this.floatingTexts,
+        sonarPulses: this.sonarPulses,
+        remainingRadar: this.remainingRadar,
+        tapRipples: this.tapRipples,
+        trailStyle: this.skillTree.state.settings.selectedTrail || 'classic',
+        seismicWaves: this.seismicWaves,
+        artResonanceWaves: this.artResonanceWaves,
+        doctrineNestRgb: getDoctrineDef(this.skillTree.areDoctrinesUnlocked() ? this.skillTree.state.settings.selectedDoctrine : 'balanced').nestRgb,
+        artifactBurst: this.artifactBurst
+          ? { x: this.artifactBurst.x, y: this.artifactBurst.y, rgb: this.artifactBurst.rgb, progress: this.artifactBurst.time / this.artifactBurst.maxTime }
+          : null,
+        clearCrumbleProgress: this.world.stats.mapCleared
+          ? this.clearCrumbleTime >= 0
+            ? Math.min(1, this.clearCrumbleTime / 2.8)
+            : 1
+          : 0
+      }
     );
   }
 
-  /** Returns per-run deployed ant counts & top-damage ant MVP for the 100% map clear showcase! */
+  private resetRunChronicle() {
+    this.runMaxBurstBlocks = 0;
+    this.runSugarFoundSec = null;
+    this.runFarthestDist = 0;
+    this.runFarthestAntType = null;
+    this.artResonanceWaves = [];
+    this.artResonanceAccum = 0;
+    this.artResonanceCd = 0;
+    this.artResonanceStep = 0;
+  }
+
+  /** Returns revealed rock block info directly under the mouse cursor (never spoils fog of war or hidden Sugar!) */
+  getHoveredRockInfo(): { cell: CellType; hp: number; maxHp: number; screenX: number; screenY: number } | null {
+    if (this.paused || this.introActive || !this.hoverScreen || this.world.stats.mapCleared || this.isDraggingCam || this.isAimingAnt) {
+      return null;
+    }
+    const wPos = this.screenToWorld(this.hoverScreen.x, this.hoverScreen.y);
+    const ix = Math.floor(wPos.x);
+    const iy = Math.floor(wPos.y);
+    if (!this.world.inBounds(ix, iy)) return null;
+    const idx = iy * this.world.width + ix;
+    if (this.world.interiorMask[idx] !== 1) return null;
+    if (this.world.revealedMask[idx] < 45) return null;
+    const cell = this.world.cells[idx] as CellType;
+    if (cell === CellType.Empty || cell === CellType.Sugar || cell === CellType.Artifact) return null;
+    if (cell === CellType.HiddenArt && this.world.artExposed[idx] !== 1) return null;
+    return {
+      cell,
+      hp: Math.max(0, Math.ceil(this.world.hp[idx])),
+      maxHp: Math.max(1, Math.ceil(this.world.maxHp[idx])),
+      screenX: this.hoverScreen.x,
+      screenY: this.hoverScreen.y
+    };
+  }
+
+  /** Returns per-run deployed ant counts, top-damage ant MVP & short Colony Chronicle highlights for 100% map clear! */
   getRunClearStats(): {
     spawns: { type: PlayableAntId; count: number }[];
     topDamage: { type: AntTypeId; damage: number } | null;
+    chronicle: {
+      maxBurstBlocks: number;
+      sugarFoundSec: number | null;
+      farthestAnt: { type: AntTypeId; dist: number } | null;
+    };
   } {
     const order: PlayableAntId[] = ['worker', 'warrior', 'scout', 'queen', 'compass', 'phantom'];
     const spawns: { type: PlayableAntId; count: number }[] = [];
@@ -1780,7 +2646,17 @@ export class GameEngine {
         topDamage = { type: k as AntTypeId, damage: dmg };
       }
     }
-    return { spawns, topDamage };
+    return {
+      spawns,
+      topDamage,
+      chronicle: {
+        maxBurstBlocks: this.runMaxBurstBlocks,
+        sugarFoundSec: this.runSugarFoundSec,
+        farthestAnt: this.runFarthestAntType
+          ? { type: this.runFarthestAntType, dist: Math.round(this.runFarthestDist) }
+          : null
+      }
+    };
   }
 
   private bindEvents() {
@@ -1793,10 +2669,27 @@ export class GameEngine {
         this.saveRunProgress();
       }
     };
+    const onFocusLost = () => {
+      this.heldKeys.clear();
+      this.audio.setFocusMuted(true);
+      if (hideExternalLinks) {
+        this.focusPaused = true;
+      }
+      persistNow();
+    };
+    const onFocusRestored = () => {
+      if (document.hidden) return;
+      this.focusPaused = false;
+      this.lastWallMs = Date.now();
+      this.audio.setFocusMuted(false);
+    };
     window.addEventListener('beforeunload', persistNow);
-    window.addEventListener('pagehide', persistNow);
+    window.addEventListener('pagehide', onFocusLost);
+    window.addEventListener('pageshow', onFocusRestored);
+    window.addEventListener('focus', onFocusRestored);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) persistNow();
+      if (document.hidden) onFocusLost();
+      else if (typeof document.hasFocus !== 'function' || document.hasFocus()) onFocusRestored();
     });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1904,6 +2797,11 @@ export class GameEngine {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        this.hoverScreen = { x: e.clientX, y: e.clientY };
+      } else {
+        this.hoverScreen = null;
+      }
       if (!this.activePointers.has(e.pointerId)) return;
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -2003,15 +2901,17 @@ export class GameEngine {
       }
 
       if (this.isAimingAnt && this.aimOriginWorld) {
-        if (this.aimDragged && this.aimPreview) {
-          // Released after dragging: launch strictly along aimed arrow!
-          this.deployAntAt(this.aimOriginWorld.x, this.aimOriginWorld.y, this.aimPreview.angle, true);
-        } else if (this.aimClickWorld) {
-          if (Math.hypot(this.aimClickWorld.x - this.world.nestX, this.aimClickWorld.y - this.world.nestY) <= Math.max(5.5, 16 / Math.max(0.5, this.camera.zoom))) {
-            this.callbacks.onNestClick?.();
+        if (e.type === 'pointerup') {
+          if (this.aimDragged && this.aimPreview) {
+            // Released after dragging: launch strictly along aimed arrow!
+            this.deployAntAt(this.aimOriginWorld.x, this.aimOriginWorld.y, this.aimPreview.angle, true);
+          } else if (this.aimClickWorld) {
+            if (Math.hypot(this.aimClickWorld.x - this.world.nestX, this.aimClickWorld.y - this.world.nestY) <= Math.max(5.5, 16 / Math.max(0.5, this.camera.zoom))) {
+              this.callbacks.onNestClick?.();
+            }
+            // Quick tap: deploy naturally at clicked spot
+            this.deployAntAt(this.aimClickWorld.x, this.aimClickWorld.y, undefined, false);
           }
-          // Quick tap: deploy naturally at clicked spot
-          this.deployAntAt(this.aimClickWorld.x, this.aimClickWorld.y, undefined, false);
         }
         this.isAimingAnt = false;
         this.aimOriginWorld = null;
@@ -2034,10 +2934,26 @@ export class GameEngine {
 
     this.canvas.addEventListener('pointerup', endPointer);
     this.canvas.addEventListener('pointercancel', endPointer);
+    this.canvas.addEventListener('pointerleave', () => {
+      this.hoverScreen = null;
+    });
 
     window.addEventListener('keydown', (e) => {
-      if (this.paused) return;
       if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+      // Prevent unwanted browser/iframe scrolling on navigation keys during gameplay (Y8 / portal requirement)
+      if (
+        !this.isEffectivelyPaused() &&
+        (e.code === 'ArrowUp' ||
+          e.code === 'ArrowDown' ||
+          e.code === 'ArrowLeft' ||
+          e.code === 'ArrowRight' ||
+          e.code === 'Space' ||
+          e.code === 'PageUp' ||
+          e.code === 'PageDown')
+      ) {
+        e.preventDefault();
+      }
+      if (this.isEffectivelyPaused()) return;
       if (
         e.code === 'KeyW' ||
         e.code === 'KeyA' ||
@@ -2067,12 +2983,23 @@ export class GameEngine {
       if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
         this.resetCamera();
       }
+      if (e.code === 'Space' && !e.repeat) {
+        this.setOverview(true);
+      }
     });
     window.addEventListener('keyup', (e) => {
       this.heldKeys.delete(e.code);
+      if (e.code === 'Space' && this.overviewActive) {
+        this.setOverview(false);
+      }
     });
     window.addEventListener('blur', () => {
       this.heldKeys.clear();
+      this.audio.setFocusMuted(true);
+      if (hideExternalLinks) {
+        this.focusPaused = true;
+      }
+      persistNow();
     });
   }
 }

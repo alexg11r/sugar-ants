@@ -1,3 +1,4 @@
+import { hideExternalLinks } from '../core/buildConfig';
 import { LEVELS } from '../core/levels';
 import { AchievementDef, SaveState } from '../core/types';
 import { SECRET_ARTIFACTS } from './artifacts';
@@ -223,31 +224,35 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     goal: 1,
     getProgress: (s) => (s.achievements.includes('coop_play') ? 1 : 0)
   },
-  // Unique Community Currency Achievements (+1 Sugar Currency each, max 2!)
-  {
-    id: 'visit_telegram',
-    name: 'Гость муравейника',
-    nameEn: 'Colony Telegram Guest',
-    description: 'Перейдите в наш Telegram-канал (награда: +1 🍬 валюты, +1% скорости и +1% урона).',
-    descriptionEn: 'Visit our Telegram channel (reward: +1 🍬 currency, +1% speed & +1% damage).',
-    icon: '✈️',
-    accent: '#56c8ff',
-    goal: 1,
-    currencyReward: 1,
-    getProgress: (s) => (s.achievements.includes('visit_telegram') ? 1 : 0)
-  },
-  {
-    id: 'visit_boosty',
-    name: 'Покровитель колонии',
-    nameEn: 'Patron of the Colony',
-    description: 'Откройте страницу полной версии игры на Boosty (награда: +1 🍬 валюты, +1% скорости и +1% урона).',
-    descriptionEn: 'Visit the Full Game page on Boosty (reward: +1 🍬 currency, +1% speed & +1% damage).',
-    icon: '🔥',
-    accent: '#ff8a52',
-    goal: 1,
-    currencyReward: 1,
-    getProgress: (s) => (s.achievements.includes('visit_boosty') ? 1 : 0)
-  },
+  // Unique Community Currency Achievements (+1 Sugar Currency each, max 2!) — omitted in store builds (hideExternalLinks)
+  ...(hideExternalLinks
+    ? []
+    : ([
+        {
+          id: 'visit_telegram',
+          name: 'Гость муравейника',
+          nameEn: 'Colony Telegram Guest',
+          description: 'Перейдите в наш Telegram-канал (награда: +1 🍬 валюты, +1% скорости и +1% урона).',
+          descriptionEn: 'Visit our Telegram channel (reward: +1 🍬 currency, +1% speed & +1% damage).',
+          icon: '✈️',
+          accent: '#56c8ff',
+          goal: 1,
+          currencyReward: 1,
+          getProgress: (s) => (s.achievements.includes('visit_telegram') ? 1 : 0)
+        },
+        {
+          id: 'visit_boosty',
+          name: 'Покровитель колонии',
+          nameEn: 'Patron of the Colony',
+          description: 'Откройте страницу полной версии игры на Boosty (награда: +1 🍬 валюты, +1% скорости и +1% урона).',
+          descriptionEn: 'Visit the Full Game page on Boosty (reward: +1 🍬 currency, +1% speed & +1% damage).',
+          icon: '🔥',
+          accent: '#ff8a52',
+          goal: 1,
+          currencyReward: 1,
+          getProgress: (s) => (s.achievements.includes('visit_boosty') ? 1 : 0)
+        }
+      ] as AchievementDef[])),
   // Secret Easter-Egg Achievements (hidden until discovered!)
   {
     id: 'credits_ant_click',

@@ -9,9 +9,12 @@ import {
 } from './reachability';
 import {
   ArtifactDef,
+  BiomeFeature,
   CellType,
+  DigMaterial,
   LevelDefinition,
   PheromoneBeacon,
+  RiftEasterEgg,
   SubterraneanOutpost,
   SubterraneanParasite,
   WorldStats
@@ -40,26 +43,27 @@ export interface WorldSnapshot {
   outposts?: SubterraneanOutpost[];
 }
 
-const HEX = '0123456789abcdef';
+const RLE_ALPHA = '0123456789abcdefghijklmnopqrstuvwxyz';
 
-/** Ultra-compact RLE encoder for 0..15 nibble arrays: single hex char + base36 run length separated by ',' */
+/** Ultra-compact RLE encoder for 0..35 cell/nibble arrays (backwards-compatible with 0..f hex): single base36 char + base36 run length */
 function encodeNibbleRle(arr: Uint8Array, shiftRight = 0): string {
   const n = arr.length;
   if (n === 0) return '';
+  const mask = shiftRight > 0 ? 15 : 31;
   const parts: string[] = [];
-  let cur = (arr[0] >> shiftRight) & 15;
+  let cur = (arr[0] >> shiftRight) & mask;
   let run = 1;
   for (let i = 1; i < n; i++) {
-    const v = (arr[i] >> shiftRight) & 15;
+    const v = (arr[i] >> shiftRight) & mask;
     if (v === cur) {
       run++;
     } else {
-      parts.push(run === 1 ? HEX[cur] : HEX[cur] + run.toString(36));
+      parts.push(run === 1 ? RLE_ALPHA[cur] : RLE_ALPHA[cur] + run.toString(36));
       cur = v;
       run = 1;
     }
   }
-  parts.push(run === 1 ? HEX[cur] : HEX[cur] + run.toString(36));
+  parts.push(run === 1 ? RLE_ALPHA[cur] : RLE_ALPHA[cur] + run.toString(36));
   return parts.join(',');
 }
 
@@ -70,7 +74,7 @@ function decodeNibbleRle(rle: string, target: Uint8Array, expandToByte = false):
   for (let i = 0; i < parts.length; i++) {
     const token = parts[i];
     if (!token) continue;
-    const val = parseInt(token[0], 16);
+    const val = parseInt(token[0], 36);
     if (Number.isNaN(val)) return false;
     const run = token.length === 1 ? 1 : parseInt(token.slice(1), 36);
     if (!Number.isFinite(run) || run <= 0) return false;
@@ -97,9 +101,12 @@ export interface DigResult {
   sugarDustHits: { x: number; y: number }[];
   cocoonHatches: { x: number; y: number }[];
   energyGeodeHits: { x: number; y: number }[];
+  goldenVeinHits: { x: number; y: number }[];
+  echoCrystalHits: { x: number; y: number; targetX?: number; targetY?: number }[];
   quartzFlashes: { x: number; y: number }[];
   outpostsCaptured: SubterraneanOutpost[];
   parasitesAwakened?: { x: number; y: number }[];
+  material?: DigMaterial;
 }
 
 export const BLOCK_HP: Record<number, number> = {
@@ -118,7 +125,9 @@ export const BLOCK_HP: Record<number, number> = {
   [CellType.QuartzVein]: 14,
   [CellType.CrackedBasalt]: 28,
   [CellType.MagmaObsidian]: 48,
-  [CellType.EnergyGeode]: 7
+  [CellType.EnergyGeode]: 7,
+  [CellType.GoldenVein]: 6,
+  [CellType.EchoCrystal]: 5
 };
 
 export class World {
@@ -163,10 +172,14 @@ export class World {
   parasites: SubterraneanParasite[] = [];
   /** Dormant Subterranean Outposts (Maps 9 & 10) that spawn bonus ants once captured */
   outposts: SubterraneanOutpost[] = [];
+  biomeFeatures: BiomeFeature[] = [];
+  riftEasterEggs: RiftEasterEgg[] = [];
   parasitesEnabled = true;
   extraOutposts = 0;
   sporeChainActive = false;
   royalHarvestActive = false;
+  challengeRockHpMult = 1;
+  doctrineExtraFindsMult = 1;
   private magnetAccum = 0;
   /** The single Skill Crystal currently being fractured by the Crystal Magnet blessing (ONLY this crystal highlights!) */
   magnetTargetCoord: { x: number; y: number } | null = null;
@@ -206,7 +219,9 @@ export class World {
     parasitesEnabled = true,
     extraOutposts = 0,
     sporeChainActive = false,
-    royalHarvestActive = false
+    royalHarvestActive = false,
+    challengeRockHpMult = 1,
+    doctrineExtraFindsMult = 1
   ) {
     this.level = level;
     this.width = level.width;
@@ -220,6 +235,8 @@ export class World {
     this.extraOutposts = extraOutposts;
     this.sporeChainActive = sporeChainActive;
     this.royalHarvestActive = royalHarvestActive;
+    this.challengeRockHpMult = challengeRockHpMult;
+    this.doctrineExtraFindsMult = doctrineExtraFindsMult;
 
     const size = this.width * this.height;
     this.cells = new Uint8Array(size);
@@ -258,7 +275,7 @@ export class World {
   /** Returns effective max HP for a cell on this level (Levels 7 & 8 have +50% tougher rocks!) */
   getBlockHp(type: CellType): number {
     const base = BLOCK_HP[type] ?? 1;
-    const mult = this.level.rockHpMult || 1;
+    const mult = (this.level.rockHpMult || 1) * this.challengeRockHpMult;
     if (
       mult !== 1 &&
       (type === CellType.SoftSoil ||
@@ -272,6 +289,59 @@ export class World {
       return Math.min(254, Math.round(base * mult));
     }
     return base;
+  }
+
+  /** Checks if any Endless Rift corner mini-Easter-egg sculpture has been exposed by digging */
+  checkRiftEasterEggDiscoveries(): RiftEasterEgg[] {
+    if (this.riftEasterEggs.length === 0) return [];
+    const foundNow: RiftEasterEgg[] = [];
+    for (const egg of this.riftEasterEggs) {
+      if (egg.found) continue;
+      let exposedPixels = 0;
+      const x0 = Math.max(0, Math.round(egg.x - 10));
+      const x1 = Math.min(this.width - 1, Math.round(egg.x + 10));
+      const y0 = Math.max(0, Math.round(egg.y - 10));
+      const y1 = Math.min(this.height - 1, Math.round(egg.y + 10));
+      for (let y = y0; y <= y1; y += 2) {
+        const row = y * this.width;
+        for (let x = x0; x <= x1; x += 2) {
+          if (this.artExposed[row + x] === 1) {
+            exposedPixels++;
+            if (exposedPixels >= 4) break;
+          }
+        }
+        if (exposedPixels >= 4) break;
+      }
+      if (exposedPixels >= 4) {
+        egg.found = true;
+        foundNow.push(egg);
+      }
+    }
+    return foundNow;
+  }
+
+  /** Fast O(1) cell-level dirty marker (includes 2px border overlap across 64x64 tiles so tunnels NEVER stay stale!) */
+  private markDirtyCell(x: number, y: number) {
+    if (this.dirtyFull) return;
+    const ts = this.dirtyTileSize;
+    const cx0 = x > 2 ? x - 2 : 0;
+    const cy0 = y > 2 ? y - 2 : 0;
+    const cx1 = x + 2 < this.width ? x + 2 : this.width - 1;
+    const cy1 = y + 2 < this.height ? y + 2 : this.height - 1;
+    const tx0 = (cx0 / ts) | 0;
+    const ty0 = (cy0 / ts) | 0;
+    const tx1 = (cx1 / ts) | 0;
+    const ty1 = (cy1 / ts) | 0;
+    for (let ty = ty0; ty <= ty1; ty++) {
+      const row = ty * this.dirtyTilesX;
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (this.dirtyTiles[row + tx] === 0) {
+          this.dirtyTiles[row + tx] = 1;
+          this.dirtyTileCount++;
+        }
+      }
+    }
+    this.visualVersion++;
   }
 
   markDirtyRect(x0: number, y0: number, x1: number, y1: number) {
@@ -388,10 +458,10 @@ export class World {
     const vtx1 = Math.max(0, Math.min(txN - 1, (Math.min(maxW, visMaxX) / ts) | 0));
     const vty1 = Math.max(0, Math.min(tyN - 1, (Math.min(maxH, visMaxY) / ts) | 0));
 
-    // Pass 1: consume dirty tiles inside the active camera viewport FIRST!
-    for (let ty = vty0; ty <= vty1 && tiles.length < maxTiles; ty++) {
+    // Pass 1: ALWAYS flush 100% of dirty tiles inside the active camera viewport immediately (zero stale blocks or popping tunnels!)
+    for (let ty = vty0; ty <= vty1; ty++) {
       const row = ty * txN;
-      for (let tx = vtx0; tx <= vtx1 && tiles.length < maxTiles; tx++) {
+      for (let tx = vtx0; tx <= vtx1; tx++) {
         if (this.dirtyTiles[row + tx] === 1) {
           this.dirtyTiles[row + tx] = 0;
           this.dirtyTileCount = Math.max(0, this.dirtyTileCount - 1);
@@ -566,6 +636,7 @@ export class World {
     }
     w.markFullDirty();
     w.rebuildCrystalIndex();
+    w.generateBiomeFeatures();
     w.visualVersion++;
     return w;
   }
@@ -880,10 +951,15 @@ export class World {
     }
     const targetCrystalCount = baseCrystals + (isFirstMap ? 4 : 0);
 
-    const nearBands: { rMin: number; rMax: number; sectorStart?: number; sectorSpan?: number }[] = [
-      { rMin: 15, rMax: 24 },
-      { rMin: 18, rMax: 27 }
-    ];
+    const nearBands: { rMin: number; rMax: number; sectorStart?: number; sectorSpan?: number }[] = isFirstMap
+      ? [
+          { rMin: 11, rMax: 15 }, // Instant 5-second first-impression Skill Crystal right beside Nest!
+          { rMin: 16, rMax: 24 }
+        ]
+      : [
+          { rMin: 15, rMax: 24 },
+          { rMin: 18, rMax: 27 }
+        ];
     if (isFirstMap) {
       // +4 extra Skill Crystals spread cleanly around all 4 quadrants near the starting Nest on Map 1!
       nearBands.push(
@@ -941,6 +1017,30 @@ export class World {
       }
     }
 
+    // Crystal Vaults: 1–2 hidden jackpot pockets of 3 tightly clustered Skill Crystals!
+    const vaultCount = isMegaMap ? 3 : 2;
+    for (let v = 0; v < vaultCount && placedCrystals + 3 <= targetCrystalCount; v++) {
+      for (let attempt = 0; attempt < 240; attempt++) {
+        const vx = Math.floor(w * 0.14 + Math.random() * (w * 0.72));
+        const vy = Math.floor(h * 0.14 + Math.random() * (h * 0.72));
+        if (this.reachableMask[vy * w + vx] !== 1) continue;
+        if (Math.hypot(vx - this.nestX, vy - this.nestY) < 42) continue;
+        if (Math.hypot(vx - this.sugarX, vy - this.sugarY) < 22) continue;
+        if (this.tryPlaceCrystal(vx, vy)) {
+          placedCrystals++;
+          let sub = 0;
+          for (const [ox, oy] of [[5, 0], [-5, 2], [2, -5], [-3, -4], [4, 4]]) {
+            if (sub >= 2) break;
+            if (this.tryPlaceCrystal(vx + ox, vy + oy)) {
+              placedCrystals++;
+              sub++;
+            }
+          }
+          break;
+        }
+      }
+    }
+
     const maxCrystalAttempts = Math.max(2600, targetCrystalCount * 24);
     for (let attempt = 0; attempt < maxCrystalAttempts && placedCrystals < targetCrystalCount; attempt++) {
       const cx = Math.floor(w * 0.08 + Math.random() * (w * 0.84));
@@ -955,16 +1055,37 @@ export class World {
     this.stats.totalCrystals = placedCrystals;
     this.rebuildCrystalIndex();
 
-    // 5b. Place Hidden Underground Finds (scaled gently with map area & difficulty!)
+    // 5b. Place Hidden Underground Finds (scaled gently with map area, difficulty & Doctrine!)
     const areaScale = Math.max(1, Math.sqrt((w * h) / (440 * 280)));
     const extraFinds = Math.round((diff - 1) * 3.5 + (areaScale - 1) * 7);
-    const harvestMult = this.royalHarvestActive ? 1.35 : 1.0;
-    this.placeSpecialFinds(CellType.ExplosiveSpore, 9 + extraFinds, 24);
+    const harvestMult = (this.royalHarvestActive ? 1.35 : 1.0) * (this.doctrineExtraFindsMult || 1.0);
+    // First-30s WOW hook on Map 1: guarantee 1 Explosive Spore within 12–16px of Nest!
+    if (isFirstMap) {
+      for (let attempt = 0; attempt < 260; attempt++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 12 + Math.random() * 4.5;
+        const sx = Math.round(this.nestX + Math.cos(ang) * dist);
+        const sy = Math.round(this.nestY + Math.sin(ang) * dist);
+        if (this.tryPlaceCluster2x2(sx, sy, CellType.ExplosiveSpore)) break;
+      }
+    }
+    this.placeSpecialFinds(CellType.ExplosiveSpore, Math.round((9 + extraFinds) * (this.doctrineExtraFindsMult || 1.0)), 24);
     this.placeSpecialFinds(CellType.SugarDust, Math.round((7 + Math.floor(extraFinds * 0.8)) * harvestMult), 26);
     this.placeSpecialFinds(CellType.AncientCocoon, Math.round((6 + Math.floor(extraFinds * 0.8)) * harvestMult), 28);
     if (lvlIdx >= 4) {
-      this.placeSpecialFinds(CellType.EnergyGeode, 5 + Math.floor(extraFinds * 0.65), 32);
+      this.placeSpecialFinds(CellType.EnergyGeode, Math.round((5 + Math.floor(extraFinds * 0.65)) * (this.doctrineExtraFindsMult || 1.0)), 32);
     }
+    // Micro-events: rare Golden Veins (chain break + +2 SP) & Echo Crystals (sonar pulse + crystal ping)
+    this.placeSpecialFinds(CellType.GoldenVein, Math.round((3 + Math.floor(extraFinds * 0.45)) * (this.doctrineExtraFindsMult || 1.0)), 34);
+    this.placeSpecialFinds(CellType.EchoCrystal, Math.round((3 + Math.floor(extraFinds * 0.4)) * (this.doctrineExtraFindsMult || 1.0)), 36);
+
+    // 5b-2. Copy stamped Endless Rift corner Easter eggs for live discovery tracking (+2 SP each!)
+    this.riftEasterEggs = (this.level.riftEasterEggs || []).map((e) => ({
+      x: e.x,
+      y: e.y,
+      kind: e.kind,
+      found: false
+    }));
 
     // 5c. Place Dormant Subterranean Outposts (Maps 9 & 10 — plus early Outposts with Forward Outposts Blessing!)
     this.outposts = [];
@@ -1018,6 +1139,9 @@ export class World {
         }
       }
     }
+
+    // 5e. Generate Unique Map Biome Features (visually self-explanatory environmental mechanics!)
+    this.generateBiomeFeatures();
 
     // 5d. Place Sleeping Subterranean Parasites (Level 4+ when enabled in settings!)
     this.parasites = [];
@@ -1449,6 +1573,8 @@ export class World {
       sugarDustHits: [],
       cocoonHatches: [],
       energyGeodeHits: [],
+      goldenVeinHits: [],
+      echoCrystalHits: [],
       quartzFlashes: [],
       outpostsCaptured: []
     };
@@ -1505,6 +1631,27 @@ export class World {
         }
 
         result.hitSolid = true;
+
+        // Classify dominant rock material for distinct audio & debris feedback
+        const mat: DigMaterial =
+          cell === CellType.QuartzVein || cell === CellType.GoldenVein || cell === CellType.EchoCrystal || cell === CellType.SkillCrystal || cell === CellType.EnergyGeode
+            ? 'quartz'
+            : cell === CellType.Obsidian || cell === CellType.MagmaObsidian
+              ? 'obsidian'
+              : cell === CellType.Stone || cell === CellType.CrackedBasalt
+                ? 'stone'
+                : cell === CellType.Clay
+                  ? 'clay'
+                  : 'soft';
+        if (
+          !result.material ||
+          (mat === 'quartz') ||
+          (mat === 'obsidian' && result.material !== 'quartz') ||
+          (mat === 'stone' && (result.material === 'soft' || result.material === 'clay')) ||
+          (mat === 'clay' && result.material === 'soft')
+        ) {
+          result.material = mat;
+        }
 
         const dealt = Math.min(this.hp[idx], damage);
         result.damageDealt += dealt;
@@ -1582,6 +1729,8 @@ export class World {
       sugarDustHits: [],
       cocoonHatches: [],
       energyGeodeHits: [],
+      goldenVeinHits: [],
+      echoCrystalHits: [],
       quartzFlashes: [],
       outpostsCaptured: []
     };
@@ -1659,6 +1808,10 @@ export class World {
       this.breakCocoonCluster(x, y, result);
     } else if (cell === CellType.EnergyGeode) {
       this.breakEnergyGeodeCluster(x, y, result);
+    } else if (cell === CellType.GoldenVein) {
+      this.breakGoldenVeinCluster(x, y, result);
+    } else if (cell === CellType.EchoCrystal) {
+      this.breakEchoCrystalCluster(x, y, result);
     } else if (cell === CellType.QuartzVein) {
       this.destroyCell(x, y, result);
       this.revealCircle(x, y, this.revealRadius + 24);
@@ -1693,6 +1846,7 @@ export class World {
       }
       result.dugCount++;
       brokeAny = true;
+      this.markDirtyCell(x, y);
 
       this.updateNeighbors(x, y, result);
       queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
@@ -1714,6 +1868,7 @@ export class World {
       this.poisonEntries.delete(idx);
     }
     result.dugCount++;
+    this.markDirtyCell(x, y);
 
     if (this.isTerrain(cell)) {
       this.stats.dugBreakable++;
@@ -1801,6 +1956,99 @@ export class World {
     }
   }
 
+  /** Rare Golden Vein micro-event: golden chain burst shatters surrounding rock & awards +2 SP! */
+  private breakGoldenVeinCluster(sx: number, sy: number, result: DigResult) {
+    if (!this.clearCluster(sx, sy, CellType.GoldenVein, result)) return;
+    result.goldenVeinHits.push({ x: sx, y: sy });
+    const blastR = 4.6;
+    const rCeil = Math.ceil(blastR);
+    for (let dy = -rCeil; dy <= rCeil; dy++) {
+      for (let dx = -rCeil; dx <= rCeil; dx++) {
+        if (dx * dx + dy * dy > blastR * blastR) continue;
+        const x = sx + dx;
+        const y = sy + dy;
+        if (!this.inBounds(x, y)) continue;
+        const idx = y * this.width + x;
+        if (this.interiorMask[idx] !== 1) continue;
+        const c = this.cells[idx] as CellType;
+        if (!this.isTerrain(c)) continue;
+        if (this.hasArtBetween(sx, sy, x, y)) continue;
+        this.destroyCell(x, y, result);
+      }
+    }
+    this.revealCircle(sx, sy, this.revealRadius + 8);
+  }
+
+  /** Rare Echo Crystal micro-event: sonar pulse unveils wide fog & pings nearest hidden crystal/artifact! */
+  private breakEchoCrystalCluster(sx: number, sy: number, result: DigResult) {
+    if (!this.clearCluster(sx, sy, CellType.EchoCrystal, result)) return;
+    this.revealCircle(sx, sy, this.revealRadius + 30);
+    let bestX: number | undefined;
+    let bestY: number | undefined;
+    let bestD2 = Infinity;
+    if (this.artifactDef && !this.stats.artifactCollected && this.artifactX > 0) {
+      bestD2 = (this.artifactX - sx) ** 2 + (this.artifactY - sy) ** 2;
+      bestX = this.artifactX;
+      bestY = this.artifactY;
+    }
+    const w = this.width;
+    for (let i = 0; i < this.crystalCoords.length; i++) {
+      const c = this.crystalCoords[i];
+      if (this.cells[c.y * w + c.x] !== CellType.SkillCrystal) continue;
+      const d2 = (c.x - sx) ** 2 + (c.y - sy) ** 2;
+      if (d2 < bestD2 && d2 > 16) {
+        bestD2 = d2;
+        bestX = c.x;
+        bestY = c.y;
+      }
+    }
+    if (bestX !== undefined && bestY !== undefined) {
+      this.revealCircle(bestX, bestY, 8);
+    }
+    result.echoCrystalHits.push({ x: sx, y: sy, targetX: bestX, targetY: bestY });
+  }
+
+  /** Biome feature gimmicks disabled to keep excavation clean and atmospheric */
+  generateBiomeFeatures() {
+    this.biomeFeatures = [];
+  }
+
+  /** Biome features disabled */
+  updateBiomeFeatures(_dt: number): { x: number; y: number; label: string; color: string; x2?: number; y2?: number }[] {
+    return [];
+  }
+
+  /** Fast sampler of up to N spread-out remaining un-dug terrain coordinates for the 95%+ radar! */
+  findRemainingTerrainPoints(maxPoints = 4): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    const w = this.width;
+    const h = this.height;
+    const step = w * h > 400_000 ? 4 : 2;
+    const minSepSq = 28 * 28;
+    for (let y = 1; y < h - 1; y += step) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x += step) {
+        const idx = row + x;
+        if (this.interiorMask[idx] !== 1) continue;
+        if (!this.isTerrain(this.cells[idx] as CellType)) continue;
+        let farEnough = true;
+        for (let k = 0; k < out.length; k++) {
+          const dx = out[k].x - x;
+          const dy = out[k].y - y;
+          if (dx * dx + dy * dy < minSepSq) {
+            farEnough = false;
+            break;
+          }
+        }
+        if (farEnough) {
+          out.push({ x, y });
+          if (out.length >= maxPoints) return out;
+        }
+      }
+    }
+    return out;
+  }
+
   /** Cracked Basalt / Magma Obsidian shatter effect: damages adjacent breakable blocks without chain-looping */
   private fractureNeighbors(cx: number, cy: number, dmg: number, includeDiagonals: boolean, result: DigResult) {
     const dirs: [number, number][] = includeDiagonals
@@ -1820,6 +2068,7 @@ export class World {
       if (this.hp[idx] > dmg) {
         this.hp[idx] -= dmg;
         result.damagedCount++;
+        this.markDirtyCell(nx, ny);
       } else {
         this.destroyCell(nx, ny, result);
       }

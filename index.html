@@ -99,60 +99,64 @@
         <div id="intro-skip-note" class="intro-skip-note">Нажмите, чтобы пропустить</div>
       </div>
 
-      <!-- Top HUD (Classic Mode) -->
+      <!-- Top HUD (Classic Mode — Streamlined Forged Stone Bar!) -->
       <header id="hud-top" class="hud-top hidden">
         <div class="hud-group hud-left">
-          <button id="btn-menu" class="icon-btn" title="Главное меню">☰</button>
-          <button id="btn-levels" class="pill-btn" title="Выбор уровня">
+          <button id="btn-menu" class="icon-btn" title="Главное меню"><span data-px-icon="menu"></span></button>
+          <button id="btn-levels" class="pill-btn" title="Карты и Разлом">
             <span class="dot-accent"></span>
             <span id="level-name">Призма Света</span>
             <span class="chevron">▾</span>
           </button>
-          <button id="btn-mutations" class="pill-btn pill-mut" title="Активные мутации">
-            <span>🧬 <span id="stat-mut-count">0</span></span>
+          <button id="btn-codex-hud" class="pill-btn pill-codex" title="Кодекс колонии (Гайд, Находки, Мутации, Ачивки, Галерея)">
+            <span class="hud-ico-val"><span data-px-icon="guide"></span><span id="hud-codex-label">Кодекс</span><span id="hud-codex-badge" class="codex-dot hidden"></span></span>
           </button>
           <button id="btn-blessings" class="pill-btn pill-bless" title="Алтарь Благословений">
-            <span>✨ <span id="stat-blessings-count">0</span></span>
-          </button>
-          <button id="btn-artifacts" class="pill-btn pill-art" title="Секретные находки (+1 стартовое очко навыков и баф)">
-            <span>🏺 <span id="stat-artifacts-count">0/10</span></span>
-          </button>
-          <button id="btn-achievements" class="pill-btn pill-ach" title="Ачивки (+1% к скорости всех муравьёв за каждую)">
-            <span>🏆 <span id="stat-ach-count">0/20</span></span>
+            <span class="hud-ico-val"><span data-px-icon="blessing"></span><span id="stat-blessings-count">0</span></span>
           </button>
         </div>
 
-        <div class="hud-group hud-stats">
+        <div class="hud-group hud-stats hud-telemetry-bar">
           <div id="chip-sp" class="stat-chip" title="Очки навыков (из кристаллов и находок)">
-            <span class="stat-icon icon-sp">♦</span>
+            <span class="stat-icon icon-sp" data-px-icon="crystal"></span>
             <span id="stat-sp">0</span>
           </div>
-          <div id="chip-sp-timer" class="stat-chip" title="Бонусное +1 очко навыков каждые 5 минут">
-            <span class="stat-icon">⏳</span>
+          <div id="chip-sp-timer" class="stat-chip" title="Бонусные очки навыков каждые 5 минут">
+            <span class="stat-icon" data-px-icon="timer"></span>
             <span id="stat-sp-timer">5:00</span>
           </div>
           <div id="chip-art" class="stat-chip" title="Открыто скрытой картины">
-            <span class="stat-icon icon-art">◈</span>
+            <span class="stat-icon icon-art" data-px-icon="art"></span>
             <span id="stat-art">0%</span>
           </div>
-          <div id="chip-dig" class="stat-chip" title="Прогрызено породы">
-            <span class="stat-icon icon-dig">▦</span>
+          <div id="chip-dig" class="stat-chip" tabindex="0">
+            <span class="stat-icon icon-dig" data-px-icon="dig"></span>
             <span id="stat-dig">0%</span>
+            <div id="dig-tooltip" class="dig-hud-tooltip" role="tooltip"></div>
           </div>
           <div id="sugar-chip" class="stat-chip sugar-searching" title="Статус поиска сахара">
-            <span class="stat-icon">🧊</span>
-            <span id="stat-sugar">Поиск сахара</span>
+            <span class="stat-icon" data-px-icon="sugar"></span>
+            <span id="stat-sugar"></span>
           </div>
-          <div id="rush-chip" class="stat-chip rush-chip hidden" title="Сахарная лихорадка: скорость ×1.6!">
-            <span>⚡</span>
+          <div id="challenge-chip" class="stat-chip challenge-chip hidden" title="Активное испытание">
+            <span id="stat-challenge-icon" data-px-icon="challenges"></span>
+            <span id="stat-challenge-text"></span>
+          </div>
+          <div id="doctrine-chip" class="stat-chip doctrine-chip hidden" tabindex="0">
+            <span data-px-icon="doctrine"></span>
+            <span id="stat-doctrine-text"></span>
+            <div id="doctrine-tooltip" class="doctrine-hud-tooltip" role="tooltip"></div>
+          </div>
+          <div id="rush-chip" class="stat-chip rush-chip hidden" title="Сахарная лихорадка: ×1.6">
+            <span data-px-icon="rush"></span>
             <span id="stat-rush">15с</span>
           </div>
         </div>
 
         <div class="hud-group hud-right">
-          <button id="btn-guide-hud" class="icon-btn" title="Книга-гайд по муравьям, породам и находкам">📖</button>
-          <button id="btn-settings-hud" class="icon-btn" title="Настройки и саундтрек">⚙</button>
-          <button id="btn-reset-cam" class="icon-btn" title="Центрировать камеру">⌖</button>
+          <button id="btn-overview" class="icon-btn" title="Обзор всей карты (Space)"><span data-px-icon="overview"></span></button>
+          <button id="btn-settings-hud" class="icon-btn" title="Настройки"><span data-px-icon="settings"></span></button>
+          <button id="btn-reset-cam" class="icon-btn" title="Центрировать камеру"><span data-px-icon="center"></span></button>
         </div>
       </header>
 
@@ -219,35 +223,50 @@
       <div id="epic-clear-banner" class="epic-clear-banner hidden">
         <div class="epic-clear-glow"></div>
         <div class="epic-clear-info">
-          <div id="epic-clear-badge" class="epic-clear-badge">✨ ШЕДЕВР ОТКРЫТ НА 100% ✨</div>
+          <div id="epic-clear-badge" class="epic-clear-badge">✨ 100% ШЕДЕВР ✨</div>
           <div id="epic-clear-title" class="epic-clear-title">Призма Света</div>
-          <div id="epic-clear-sub" class="epic-clear-sub">Все блоки прогрызены — картина сияет во всей красе!</div>
+          <div id="epic-clear-sub" class="epic-clear-sub hidden"></div>
           <div id="epic-clear-stats" class="epic-clear-stats hidden"></div>
         </div>
         <div class="epic-clear-actions">
+          <button id="epic-btn-timelapse" class="action-btn">▶ Таймлапс</button>
           <button id="epic-btn-save-png" class="action-btn">⬇ PNG</button>
           <button id="epic-btn-admire" class="action-btn">Любоваться</button>
           <button id="epic-btn-next" class="action-btn primary">Следующая карта →</button>
         </div>
       </div>
 
+      <!-- Compact floating button to reopen 100% Clear Summary / Next Map after clicking "Admire" -->
+      <button id="epic-reopen-btn" class="epic-reopen-btn hidden" type="button">
+        <span data-px-icon="blessing"></span>
+        <span id="epic-reopen-label">Итоги и далее →</span>
+      </button>
+
+      <!-- Live Hovered Rock Strength Inspector (only over revealed rock, never spoils fog!) -->
+      <div id="rock-inspector" class="rock-inspector hidden" aria-hidden="true">
+        <span id="rock-insp-dot" class="rock-insp-dot"></span>
+        <span id="rock-insp-name" class="rock-insp-name"></span>
+        <span id="rock-insp-hp" class="rock-insp-hp"></span>
+        <span class="rock-insp-bar"><i id="rock-insp-fill" class="rock-insp-fill"></i></span>
+      </div>
+
       <!-- Toast notifications -->
       <div id="toast-container" class="toast-container"></div>
 
-      <!-- Left-Side Quick Action Dock (Smart Auto-Summon + Config Popover + Pheromone Beacon 30s / 2m CD!) -->
+      <!-- Left-Side Quick Action Dock (Authentic Forged Relic Buttons!) -->
       <div id="beacon-dock" class="beacon-left-dock hidden">
         <div class="auto-fab-wrap">
           <button id="btn-auto-summon" class="beacon-fab auto-fab" title="Умный авто-призыв: нажми, чтобы вкл/выкл">
-            <span class="beacon-fab-icon">🤖</span>
+            <span class="beacon-fab-icon" data-px-icon="auto"></span>
             <span id="auto-fab-label" class="beacon-fab-label">Авто</span>
             <span id="auto-fab-status" class="beacon-fab-status">Выкл</span>
           </button>
-          <button id="btn-auto-config" class="auto-config-pill" title="Настроить умный авто-призыв">⚙</button>
+          <button id="btn-auto-config" class="auto-config-pill" title="Настроить умный авто-призыв"><span data-px-icon="settings"></span></button>
 
           <!-- Compact Floating Smart Auto-Summon Config Popover -->
           <div id="auto-popover" class="auto-popover hidden" role="dialog" aria-label="Smart Auto-Summon">
             <div class="auto-pop-header">
-              <span id="auto-pop-title" class="auto-pop-title">🤖 Умный авто-призыв</span>
+              <span id="auto-pop-title" class="auto-pop-title">Умный авто-призыв</span>
               <button id="auto-pop-close" class="auto-pop-close" aria-label="Закрыть">✕</button>
             </div>
             <div id="auto-pop-mode-label" class="auto-pop-label">Стратегия</div>
@@ -259,22 +278,25 @@
         </div>
 
         <button id="btn-beacon" class="beacon-fab" title="Феромонная метка (B): 30 сек, кулдаун 1.5 мин">
+          <span class="fab-cd-fill" aria-hidden="true"></span>
           <span class="beacon-fab-key">B</span>
-          <span class="beacon-fab-icon">📍</span>
+          <span class="beacon-fab-icon" data-px-icon="beacon"></span>
           <span id="beacon-fab-label" class="beacon-fab-label">Метка</span>
           <span id="beacon-fab-status" class="beacon-fab-status">Готов</span>
         </button>
 
         <button id="btn-crush-ants" class="beacon-fab crush-fab" title="Раздавить всех активных муравьёв (X) • кулдаун 1 мин">
+          <span class="fab-cd-fill" aria-hidden="true"></span>
           <span class="beacon-fab-key">X</span>
-          <span class="beacon-fab-icon">💥</span>
+          <span class="beacon-fab-icon" data-px-icon="crush"></span>
           <span id="crush-fab-label" class="beacon-fab-label">Раздавить</span>
           <span id="crush-fab-status" class="beacon-fab-status">Готов</span>
         </button>
 
         <button id="btn-overdrive" class="beacon-fab overdrive-fab hidden" title="Импульс колонии (V): ×2 скорость и +2 урон на 10 сек">
+          <span class="fab-cd-fill" aria-hidden="true"></span>
           <span class="beacon-fab-key">V</span>
-          <span class="beacon-fab-icon">⚡</span>
+          <span class="beacon-fab-icon" data-px-icon="overdrive"></span>
           <span id="overdrive-fab-label" class="beacon-fab-label">Импульс</span>
           <span id="overdrive-fab-status" class="beacon-fab-status">Готов</span>
         </button>
@@ -292,7 +314,7 @@
           <div id="ant-bar" class="ant-bar"></div>
           <div class="dock-divider"></div>
           <button id="btn-upgrades" class="upgrade-btn">
-            <span class="upgrade-icon">♦</span>
+            <span class="upgrade-icon" data-px-icon="crystal"></span>
             <span id="btn-upgrades-label" class="upgrade-label">Навыки</span>
             <span id="upgrade-badge" class="upgrade-badge hidden">!</span>
           </button>
@@ -303,24 +325,24 @@
       <section id="main-menu" class="main-menu">
         <canvas id="menu-bg-canvas" class="menu-bg-canvas"></canvas>
 
-        <!-- Compact Corner Controls: Changelog + Currency (Top-Left) & Language (Top-Right) -->
+        <!-- Compact Corner Controls: Changelog + Currency + Blessings (Top-Left) & Language (Top-Right) -->
         <div class="menu-top-left-bar">
           <button id="menu-btn-changelog" class="menu-corner-btn" title="История обновлений">
-            <span>📋</span>
-            <span id="menu-version-pill">v1.6.0</span>
+            <span data-px-icon="changelog"></span>
+            <span id="menu-version-pill">v1.7.0</span>
           </button>
           <button id="menu-currency-pill" class="menu-corner-btn menu-currency-pill" title="Сахарная валюта — Лавка колонии">
-            <span>🍬</span>
+            <span data-px-icon="sugar"></span>
             <span id="menu-currency-val">0</span>
           </button>
           <button id="menu-blessings-pill" class="menu-corner-btn menu-blessings-pill" title="Алтарь Благословений (за 100% открытых карт)">
-            <span>✨</span>
+            <span data-px-icon="blessing"></span>
             <span id="menu-blessings-val">0</span>
           </button>
         </div>
 
         <button id="menu-btn-lang" class="menu-lang-btn" title="Язык / Language">
-          <span class="lang-globe" aria-hidden="true">🌐</span>
+          <span class="lang-globe" data-px-icon="globe" aria-hidden="true"></span>
           <span id="menu-lang-code">RU</span>
         </button>
 
@@ -353,67 +375,51 @@
             <div id="menu-tagline" class="menu-tagline">МЕДИТАТИВНАЯ СИМУЛЯЦИЯ КОЛОНИИ</div>
           </div>
 
-          <!-- Clean Streamlined Menu Stack (3 Core Actions + Symmetrical 4x2 Tile Grid + Exit Row) -->
-          <div class="menu-stack">
+          <!-- Streamlined Forged Indie Main Menu (4 Carved Banners + 4 Relic Medallions!) -->
+          <div class="menu-stack menu-stack-v17">
             <button id="menu-play-classic" class="mbtn mbtn-play">
-              <span class="mbtn-accent">▶</span>
+              <span class="mbtn-sheen" aria-hidden="true"></span>
+              <span class="mbtn-ico-socket" data-px-icon="play"></span>
               <span id="menu-play-label" class="mbtn-label">ИГРАТЬ</span>
               <span id="menu-continue-sub" class="mbtn-meta">Призма Света</span>
             </button>
 
+            <button id="menu-btn-levels" class="mbtn mbtn-maps">
+              <span class="mbtn-ico-socket" data-px-icon="maps"></span>
+              <span id="menu-lbl-levels" class="mbtn-label">КАРТЫ И РАЗЛОМ</span>
+              <span id="menu-progress-count" class="mbtn-meta">0/10</span>
+            </button>
+
             <div class="menu-duo-row">
+              <button id="menu-btn-challenges" class="mbtn mbtn-challenges">
+                <span class="mbtn-ico-socket" data-px-icon="challenges"></span>
+                <span id="menu-challenges-label" class="mbtn-label">ИСПЫТАНИЯ</span>
+                <span id="menu-challenges-count" class="mbtn-meta">0/6</span>
+              </button>
+
               <button id="menu-btn-shop" class="mbtn mbtn-shop">
-                <span class="mbtn-accent">🛍</span>
+                <span class="mbtn-ico-socket" data-px-icon="shop"></span>
                 <span id="menu-shop-label" class="mbtn-label">ЛАВКА</span>
-                <span id="menu-shop-meta" class="mbtn-meta">🍬 0</span>
-              </button>
-
-              <button id="menu-btn-guide" class="mbtn mbtn-guide">
-                <span class="mbtn-accent">📖</span>
-                <span id="menu-guide-label" class="mbtn-label">ГАЙД-КНИГА</span>
+                <span id="menu-shop-meta" class="mbtn-meta">0</span>
               </button>
             </div>
 
-            <div class="menu-subrow menu-subrow-8">
-              <button id="menu-btn-levels" class="mbtn-mini">
-                <span>🗺</span><span id="menu-lbl-levels">Карты</span>
-                <small id="menu-progress-count">0/10</small>
+            <div class="menu-medallion-row">
+              <button id="menu-btn-codex" class="mbtn-medallion">
+                <span class="med-ico" data-px-icon="guide"></span>
+                <span id="menu-lbl-codex">Кодекс</span>
+                <span id="menu-codex-dot" class="codex-dot hidden"></span>
               </button>
-              <button id="menu-btn-artifacts" class="mbtn-mini">
-                <span>🏺</span><span id="menu-art-label">Находки</span>
-                <small id="menu-art-count">0/10</small>
+              <button id="menu-btn-blessings" class="mbtn-medallion">
+                <span class="med-ico" data-px-icon="blessing"></span>
+                <span id="menu-lbl-blessings">Алтарь</span>
               </button>
-              <button id="menu-btn-achievements" class="mbtn-mini">
-                <span>🏆</span><span id="menu-ach-label">Ачивки</span>
-                <small id="menu-ach-count">0/26</small>
+              <button id="menu-btn-settings" class="mbtn-medallion">
+                <span class="med-ico" data-px-icon="settings"></span>
+                <span id="menu-lbl-settings">Настройки</span>
               </button>
-              <button id="menu-btn-gallery" class="mbtn-mini">
-                <span>🖼</span><span id="menu-lbl-gallery">Галерея</span>
-                <small id="menu-gallery-count">0/10</small>
-              </button>
-              <button id="menu-btn-mutations" class="mbtn-mini">
-                <span>🧬</span><span id="menu-lbl-mutations">Мутации</span>
-                <small id="menu-mut-count">0</small>
-              </button>
-              <button id="menu-btn-stats" class="mbtn-mini">
-                <span>📊</span><span id="menu-lbl-stats">Статистика</span>
-              </button>
-              <button id="menu-btn-settings" class="mbtn-mini">
-                <span>⚙</span><span id="menu-lbl-settings">Настройки</span>
-              </button>
-              <button id="menu-btn-credits" class="mbtn-mini">
-                <span>✦</span><span id="menu-lbl-credits">Авторы</span>
-              </button>
-            </div>
-
-            <div class="menu-utility-row">
-              <button id="menu-play-mp" class="mbtn-util mbtn-util-mp" aria-disabled="true">
-                <span>⚔</span>
-                <span id="menu-mp-label">Кооп-режим</span>
-                <small id="menu-mp-meta">🚧</small>
-              </button>
-              <button id="menu-btn-exit" class="mbtn-util mbtn-util-exit">
-                <span>🚪</span>
+              <button id="menu-btn-exit" class="mbtn-medallion mbtn-medallion-exit">
+                <span class="med-ico" data-px-icon="exit"></span>
                 <span id="menu-exit-label">Выход</span>
               </button>
             </div>
@@ -421,7 +427,7 @@
 
           <!-- Clean Minimal Footer with Full Game Hover Tooltip + Telegram -->
           <div class="menu-bottom-bar">
-            <span class="credits-author">v1.6.0 • made by <strong>GrAx</strong></span>
+            <span class="credits-author">v1.7.0 • made by <strong>GrAx</strong></span>
             <div class="menu-footer-links">
               <div class="full-game-wrap" data-external-link="boosty">
                 <button
@@ -489,8 +495,9 @@
               <div id="st-tt-cat" class="st-tt-cat">Дерево навыков</div>
               <div id="st-tt-title" class="st-tt-title">Выберите узел</div>
               <div id="st-tt-desc" class="st-tt-desc">
-                Наведите на любой узел, чтобы увидеть описание. Нажмите на доступный узел, чтобы изучить его.
+                Наведите на узел, чтобы увидеть эффект.
               </div>
+              <div id="st-tt-tags" class="st-tt-tags"></div>
               <div id="st-tt-footer" class="st-tt-footer">
                 <span id="st-tt-cost" class="st-tt-cost"></span>
                 <button id="st-tt-buy" class="st-tt-buy hidden">Изучить</button>
@@ -505,6 +512,11 @@
                 <span class="st-points-gem">♦</span>
               </div>
             </div>
+
+            <button id="st-btn-respec" class="st-respec-btn" type="button">
+              <span data-px-icon="respec"></span>
+              <span id="st-respec-label">Сброс древа (1×)</span>
+            </button>
           </aside>
         </div>
       </div>

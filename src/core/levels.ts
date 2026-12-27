@@ -2267,3 +2267,376 @@ export const LEVELS: LevelDefinition[] = [
     generateArt: generateAlienArkArt
   }
 ];
+
+/** Tiny sculptural corner Easter-egg stamps for Endless Procedural Rift (each ~18x16px, readable & charming!) */
+function drawRiftMiniEasterEgg(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  cx: number,
+  cy: number,
+  kind: 'cat' | 'ufo' | 'mushroom' | 'crown' | 'heart' | 'shrimp'
+) {
+  switch (kind) {
+    case 'cat':
+      // Pointed ears, round head, curved body & curled tail
+      drawPolyline(mask, w, h, [[cx - 6, cy - 3], [cx - 7, cy - 9], [cx - 2, cy - 6], [cx + 2, cy - 6], [cx + 7, cy - 9], [cx + 6, cy - 3]], false, true);
+      drawArc(mask, w, h, cx, cy - 1, 6, 4.5, 0, Math.PI, true);
+      drawArc(mask, w, h, cx, cy + 7, 7, 6, -Math.PI * 0.2, Math.PI * 1.2, true);
+      drawBezier(mask, w, h, cx + 6, cy + 9, cx + 13, cy + 8, cx + 14, cy + 1, cx + 10, cy - 1, true);
+      px(mask, w, h, cx - 2, cy - 2);
+      px(mask, w, h, cx + 2, cy - 2);
+      break;
+    case 'ufo':
+      // Classic flying saucer dome + wide rim + tractor beam dots
+      drawArc(mask, w, h, cx, cy - 2, 5.5, 4.5, Math.PI, Math.PI * 2, true);
+      drawArc(mask, w, h, cx, cy, 11, 3.5, 0, Math.PI * 2, true);
+      drawDottedLine(mask, w, h, cx - 4, cy + 5, cx - 7, cy + 11, 2.5);
+      drawDottedLine(mask, w, h, cx + 4, cy + 5, cx + 7, cy + 11, 2.5);
+      drawDottedLine(mask, w, h, cx, cy + 5, cx, cy + 12, 2.5);
+      break;
+    case 'mushroom':
+      // Spotted subterranean toadstool
+      drawArc(mask, w, h, cx, cy, 10, 7, Math.PI, Math.PI * 2, true);
+      drawCrispLine(mask, w, h, cx - 10, cy, cx + 10, cy, true);
+      drawPolyline(mask, w, h, [[cx - 4, cy + 1], [cx - 3, cy + 10], [cx + 3, cy + 10], [cx + 4, cy + 1]], false, true);
+      drawThickDisk(mask, w, h, cx - 4, cy - 4, 1.2);
+      drawThickDisk(mask, w, h, cx + 3, cy - 3, 1.3);
+      break;
+    case 'crown':
+      // Tiny 3-peak royal crown with jewel tips
+      drawPolyline(
+        mask, w, h,
+        [[cx - 9, cy + 6], [cx - 10, cy - 4], [cx - 4, cy + 1], [cx, cy - 7], [cx + 4, cy + 1], [cx + 10, cy - 4], [cx + 9, cy + 6]],
+        true,
+        true
+      );
+      drawThickDisk(mask, w, h, cx, cy - 8, 1.2);
+      drawThickDisk(mask, w, h, cx - 10, cy - 5, 1.0);
+      drawThickDisk(mask, w, h, cx + 10, cy - 5, 1.0);
+      break;
+    case 'heart':
+      // Faceted mini crystal heart
+      drawBezier(mask, w, h, cx, cy - 3, cx - 5, cy - 10, cx - 12, cy - 3, cx, cy + 9, true);
+      drawBezier(mask, w, h, cx, cy - 3, cx + 5, cy - 10, cx + 12, cy - 3, cx, cy + 9, true);
+      drawStar(mask, w, h, cx, cy - 1, 2);
+      break;
+    case 'shrimp':
+      // Cute curved shrimp (nod to Креветочка Руся!)
+      drawArc(mask, w, h, cx, cy + 1, 8, 7, -Math.PI * 0.85, Math.PI * 0.65, true);
+      drawArc(mask, w, h, cx + 1, cy + 1, 4.5, 4, -Math.PI * 0.7, Math.PI * 0.5, false);
+      drawPolyline(mask, w, h, [[cx - 6, cy - 4], [cx - 12, cy - 8], [cx - 10, cy - 2]], false, false);
+      drawPolyline(mask, w, h, [[cx - 3, cy + 7], [cx - 8, cy + 10], [cx - 4, cy + 11]], false, true);
+      break;
+  }
+}
+
+/** Generates a handcrafted Endless Procedural Rift map with 8 sculptural monuments, 4 ornamental frames, corner Easter eggs & Depth Floors! */
+export function createProceduralRiftLevel(
+  seed = Math.floor(1000 + Math.random() * 8999),
+  floor = 1
+): LevelDefinition {
+  const safeFloor = Math.max(1, Math.floor(floor));
+  let s = (seed + safeFloor * 7919) | 0;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+
+  const palettes = [
+    {
+      bgHex: '#120a1f', bgRgb: [18, 10, 31] as [number, number, number], emptyRgb: [6, 4, 11] as [number, number, number],
+      softRgb: [42, 22, 64] as [number, number, number], clayRgb: [64, 34, 92] as [number, number, number],
+      stoneRgb: [58, 52, 96] as [number, number, number], obsidianRgb: [88, 28, 108] as [number, number, number],
+      artGlowRgb: [228, 186, 255] as [number, number, number], accentHex: '#c87eff'
+    },
+    {
+      bgHex: '#081819', bgRgb: [8, 24, 25] as [number, number, number], emptyRgb: [3, 8, 10] as [number, number, number],
+      softRgb: [18, 52, 54] as [number, number, number], clayRgb: [28, 72, 76] as [number, number, number],
+      stoneRgb: [42, 66, 86] as [number, number, number], obsidianRgb: [28, 42, 82] as [number, number, number],
+      artGlowRgb: [152, 255, 242] as [number, number, number], accentHex: '#52ffe8'
+    },
+    {
+      bgHex: '#1c0f0a', bgRgb: [28, 15, 10] as [number, number, number], emptyRgb: [9, 5, 4] as [number, number, number],
+      softRgb: [64, 32, 22] as [number, number, number], clayRgb: [92, 46, 28] as [number, number, number],
+      stoneRgb: [78, 56, 48] as [number, number, number], obsidianRgb: [84, 24, 36] as [number, number, number],
+      artGlowRgb: [255, 214, 152] as [number, number, number], accentHex: '#ff9e42'
+    },
+    {
+      bgHex: '#091220', bgRgb: [9, 18, 32] as [number, number, number], emptyRgb: [4, 7, 14] as [number, number, number],
+      softRgb: [22, 44, 74] as [number, number, number], clayRgb: [32, 62, 102] as [number, number, number],
+      stoneRgb: [52, 74, 112] as [number, number, number], obsidianRgb: [24, 34, 76] as [number, number, number],
+      artGlowRgb: [176, 228, 255] as [number, number, number], accentHex: '#63c8ff'
+    },
+    {
+      bgHex: '#19140a', bgRgb: [25, 20, 10] as [number, number, number], emptyRgb: [8, 7, 4] as [number, number, number],
+      softRgb: [56, 44, 20] as [number, number, number], clayRgb: [82, 64, 28] as [number, number, number],
+      stoneRgb: [76, 68, 50] as [number, number, number], obsidianRgb: [68, 40, 26] as [number, number, number],
+      artGlowRgb: [255, 238, 168] as [number, number, number], accentHex: '#ffd166'
+    },
+    {
+      bgHex: '#1c0910', bgRgb: [28, 9, 16] as [number, number, number], emptyRgb: [9, 3, 6] as [number, number, number],
+      softRgb: [62, 22, 34] as [number, number, number], clayRgb: [88, 30, 48] as [number, number, number],
+      stoneRgb: [72, 42, 60] as [number, number, number], obsidianRgb: [78, 16, 46] as [number, number, number],
+      artGlowRgb: [255, 186, 206] as [number, number, number], accentHex: '#ff5d8f'
+    }
+  ];
+
+  const MONUMENTS: { ru: string; en: string }[] = [
+    { ru: 'Древний Скарабей', en: 'Ancient Scarab' },
+    { ru: 'Всевидящее Око', en: 'All-Seeing Eye' },
+    { ru: 'Звёздный Череп', en: 'Starlight Skull' },
+    { ru: 'Корона Матки', en: 'Queen’s Crown' },
+    { ru: 'Кристальное Сердце', en: 'Crystal Heart' },
+    { ru: 'Храмовая Сова', en: 'Temple Owl' },
+    { ru: 'Монолит Чужих', en: 'Alien Monolith' },
+    { ru: 'Рунное Древо', en: 'Rune Tree' }
+  ];
+
+  const palette = palettes[Math.abs(seed + safeFloor) % palettes.length];
+  const monumentIdx = Math.abs(seed + safeFloor * 3) % MONUMENTS.length;
+  const frameStyle = Math.abs(seed + safeFloor * 5) % 4;
+  const mon = MONUMENTS[monumentIdx];
+
+  const width = 660;
+  const height = 420;
+  const allEggKinds: ('cat' | 'ufo' | 'mushroom' | 'crown' | 'heart' | 'shrimp')[] = [
+    'cat', 'ufo', 'mushroom', 'crown', 'heart', 'shrimp'
+  ];
+  const eggCount = 2 + (Math.abs(seed + safeFloor) % 2); // 2 or 3 corner mini-Easter-eggs!
+  const cornerSlots: [number, number][] = [
+    [Math.round(width * 0.16), Math.round(height * 0.21)],
+    [Math.round(width * 0.84), Math.round(height * 0.21)],
+    [Math.round(width * 0.16), Math.round(height * 0.79)],
+    [Math.round(width * 0.84), Math.round(height * 0.79)]
+  ];
+  // Shuffle slots & kinds deterministically using seed
+  const shuffledSlots = [...cornerSlots].sort(() => rnd() - 0.5);
+  const shuffledKinds = [...allEggKinds].sort(() => rnd() - 0.5);
+  const riftEasterEggs: { x: number; y: number; kind: 'cat' | 'ufo' | 'mushroom' | 'crown' | 'heart' | 'shrimp' }[] = [];
+  for (let i = 0; i < eggCount; i++) {
+    const [ex, ey] = shuffledSlots[i];
+    riftEasterEggs.push({
+      x: ex + Math.round((rnd() - 0.5) * 16),
+      y: ey + Math.round((rnd() - 0.5) * 12),
+      kind: shuffledKinds[i]
+    });
+  }
+
+  return {
+    id: `rift-${seed}-f${safeFloor}`,
+    levelIndex: 6,
+    riftFloor: safeFloor,
+    riftEasterEggs,
+    name: `Разлом · Этаж ${safeFloor}`,
+    nameEn: `Abyssal Rift · Floor ${safeFloor}`,
+    subtitle: `${mon.ru} · сид #${seed} · тайные мини-реликвии`,
+    subtitleEn: `${mon.en} · seed #${seed} · hidden corner relics`,
+    width,
+    height,
+    crystalCount: 84 + Math.min(36, (safeFloor - 1) * 6),
+    difficulty: Number((1.4 + Math.min(0.85, (safeFloor - 1) * 0.1)).toFixed(2)),
+    difficultyLabel: safeFloor >= 4 ? 'extreme' : 'hard',
+    rockHpMult: Number((1.15 + Math.min(1.1, (safeFloor - 1) * 0.12)).toFixed(2)),
+    outpostCount: safeFloor >= 2 ? 2 : 1,
+    parasiteCount: Math.min(8, 2 + safeFloor),
+    palette,
+    generateArt: (w: number, h: number): Uint8Array => {
+      const mask = new Uint8Array(w * h);
+      const cx = Math.floor(w * 0.5);
+      const cy = Math.floor(h * 0.5);
+      const s = Math.min(w / 440, h / 280);
+      const hw = w * 0.452;
+      const hh = h * 0.452;
+
+      // 1. Sculpted Watertight Outer Frame (4 distinct architectural silhouettes)
+      if (frameStyle === 0) {
+        // Gothic Pointed Temple Arch
+        drawWatertightFrame(mask, w, h, [
+          [cx, cy - hh], [cx + hw * 0.42, cy - hh * 0.84], [cx + hw * 0.84, cy - hh * 0.52],
+          [cx + hw * 0.96, cy - hh * 0.08], [cx + hw, cy + hh * 0.58], [cx + hw * 0.90, cy + hh * 0.96],
+          [cx - hw * 0.90, cy + hh * 0.96], [cx - hw, cy + hh * 0.58], [cx - hw * 0.96, cy - hh * 0.08],
+          [cx - hw * 0.84, cy - hh * 0.52], [cx - hw * 0.42, cy - hh * 0.84]
+        ], 2.4 * s, true);
+      } else if (frameStyle === 1) {
+        // Faceted Crystal Octagon with notched spurs
+        drawWatertightFrame(mask, w, h, [
+          [cx - hw * 0.58, cy - hh * 0.96], [cx, cy - hh], [cx + hw * 0.58, cy - hh * 0.96],
+          [cx + hw * 0.98, cy - hh * 0.48], [cx + hw, cy], [cx + hw * 0.98, cy + hh * 0.48],
+          [cx + hw * 0.58, cy + hh * 0.96], [cx, cy + hh], [cx - hw * 0.58, cy + hh * 0.96],
+          [cx - hw * 0.98, cy + hh * 0.48], [cx - hw, cy], [cx - hw * 0.98, cy - hh * 0.48]
+        ], 2.4 * s, true);
+      } else if (frameStyle === 2) {
+        // Royal Heraldic Crest Shield
+        drawWatertightFrame(mask, w, h, [
+          [cx, cy - hh], [cx + hw * 0.28, cy - hh * 0.86], [cx + hw * 0.64, cy - hh * 0.96],
+          [cx + hw * 0.96, cy - hh * 0.60], [cx + hw, cy + hh * 0.08], [cx + hw * 0.82, cy + hh * 0.68],
+          [cx + hw * 0.36, cy + hh * 0.92], [cx, cy + hh], [cx - hw * 0.36, cy + hh * 0.92],
+          [cx - hw * 0.82, cy + hh * 0.68], [cx - hw, cy + hh * 0.08], [cx - hw * 0.96, cy - hh * 0.60],
+          [cx - hw * 0.64, cy - hh * 0.96], [cx - hw * 0.28, cy - hh * 0.86]
+        ], 2.3 * s, true);
+      } else {
+        // Stepped Ziggurat Relic Frame
+        drawWatertightFrame(mask, w, h, [
+          [cx - hw * 0.72, cy - hh * 0.96], [cx + hw * 0.72, cy - hh * 0.96],
+          [cx + hw * 0.72, cy - hh * 0.78], [cx + hw * 0.94, cy - hh * 0.78],
+          [cx + hw * 0.94, cy - hh * 0.36], [cx + hw, cy - hh * 0.36],
+          [cx + hw, cy + hh * 0.36], [cx + hw * 0.94, cy + hh * 0.36],
+          [cx + hw * 0.94, cy + hh * 0.78], [cx + hw * 0.72, cy + hh * 0.78],
+          [cx + hw * 0.72, cy + hh * 0.96], [cx - hw * 0.72, cy + hh * 0.96],
+          [cx - hw * 0.72, cy + hh * 0.78], [cx - hw * 0.94, cy + hh * 0.78],
+          [cx - hw * 0.94, cy + hh * 0.36], [cx - hw, cy + hh * 0.36],
+          [cx - hw, cy - hh * 0.36], [cx - hw * 0.94, cy - hh * 0.36],
+          [cx - hw * 0.94, cy - hh * 0.78], [cx - hw * 0.72, cy - hh * 0.78]
+        ], 2.3 * s, false);
+      }
+
+      // 2. Sculptural Center Monument (8 distinct recognizable pixel-art centerpieces!)
+      switch (monumentIdx) {
+        case 0: {
+          // ANCIENT SCARAB: armored split carapace + mandibles holding solar orb + spread wings
+          drawArc(mask, w, h, cx, cy - 82 * s, 14 * s, 14 * s, 0, Math.PI * 2, true);
+          drawThickDisk(mask, w, h, cx, cy - 82 * s, 4 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 22 * s, cy - 56 * s, 52 * s, cy - 78 * s, 46 * s, cy - 104 * s, 20 * s, cy - 98 * s, 2.4 * s, 1.3 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 18 * s, cy - 52 * s, 60 * s, cy - 38 * s, 62 * s, cy + 44 * s, 22 * s, cy + 70 * s, 2.6 * s, 1.8 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 66 * s, cy - 38 * s, 118 * s, cy - 82 * s, 158 * s, cy - 54 * s, 162 * s, cy - 8 * s, 2.6 * s, 1.4 * s);
+          drawMirrorBezier(mask, w, h, cx, 160 * s, cy - 6 * s, 134 * s, cy + 16 * s, 96 * s, cy + 16 * s, 72 * s, cy + 6 * s, true);
+          drawMirrorBezier(mask, w, h, cx, 70 * s, cy + 20 * s, 126 * s, cy + 22 * s, 144 * s, cy + 56 * s, 102 * s, cy + 74 * s, true);
+          drawMirrorBezier(mask, w, h, cx, 78 * s, cy - 22 * s, 114 * s, cy - 42 * s, 136 * s, cy - 30 * s, 148 * s, cy - 14 * s);
+          break;
+        }
+        case 1: {
+          // ALL-SEEING EYE: thick almond lids, glowing ringed iris, diamond pupil, radiating sunbeams
+          drawMirrorThickBezier(mask, w, h, cx, 16 * s, cy - 56 * s, 78 * s, cy - 54 * s, 132 * s, cy - 26 * s, 158 * s, cy, 2.8 * s, 1.5 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 16 * s, cy + 56 * s, 78 * s, cy + 54 * s, 132 * s, cy + 26 * s, 158 * s, cy, 2.8 * s, 1.5 * s);
+          drawMirrorBezier(mask, w, h, cx, 32 * s, cy - 38 * s, 74 * s, cy - 34 * s, 114 * s, cy - 16 * s, 138 * s, cy, false);
+          drawMirrorBezier(mask, w, h, cx, 32 * s, cy + 38 * s, 74 * s, cy + 34 * s, 114 * s, cy + 16 * s, 138 * s, cy, false);
+          drawArc(mask, w, h, cx, cy, 42 * s, 42 * s, 0.28, Math.PI - 0.28, true);
+          drawArc(mask, w, h, cx, cy, 42 * s, 42 * s, Math.PI + 0.28, Math.PI * 2 - 0.28, true);
+          for (let i = -3; i <= 3; i++) {
+            const ang = -Math.PI * 0.5 + i * 0.28;
+            drawThickLine(mask, w, h, cx + Math.cos(ang) * 68 * s, cy + Math.sin(ang) * 68 * s, cx + Math.cos(ang) * 102 * s, cy + Math.sin(ang) * 102 * s, 2.0 * s, 0.9 * s);
+            drawThickLine(mask, w, h, cx + Math.cos(-ang) * 68 * s, cy + Math.sin(-ang) * 68 * s, cx + Math.cos(-ang) * 102 * s, cy + Math.sin(-ang) * 102 * s, 2.0 * s, 0.9 * s);
+          }
+          break;
+        }
+        case 2: {
+          // STARLIGHT SKULL: sculptural dome, hollow eyes with stars, cheekbones & twin crossed bones
+          drawMirrorThickBezier(mask, w, h, cx, 10 * s, cy - 92 * s, 68 * s, cy - 90 * s, 96 * s, cy - 42 * s, 82 * s, cy + 8 * s, 2.8 * s, 2.2 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 82 * s, cy + 8 * s, 88 * s, cy + 30 * s, 64 * s, cy + 44 * s, 52 * s, cy + 52 * s, 2.2 * s, 1.8 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 50 * s, cy + 52 * s, 48 * s, cy + 80 * s, 32 * s, cy + 92 * s, 12 * s, cy + 94 * s, 2.0 * s, 1.6 * s);
+          // Eye sockets & inner twinkle stars
+          for (const side of [-1, 1]) {
+            drawArc(mask, w, h, cx + side * 36 * s, cy - 16 * s, 18 * s, 16 * s, 0, Math.PI * 2, true);
+            drawStar(mask, w, h, cx + side * 36 * s, cy - 16 * s, 5);
+            // Crossed bone tips flanking skull
+            drawThickLine(mask, w, h, cx + side * 98 * s, cy - 44 * s, cx + side * 144 * s, cy - 72 * s, 2.2 * s, 2.6 * s);
+            drawThickLine(mask, w, h, cx + side * 98 * s, cy + 44 * s, cx + side * 144 * s, cy + 72 * s, 2.2 * s, 2.6 * s);
+            drawThickDisk(mask, w, h, cx + side * 148 * s, cy - 76 * s, 4 * s);
+            drawThickDisk(mask, w, h, cx + side * 148 * s, cy + 76 * s, 4 * s);
+          }
+          // Tooth vertical struts on jaw
+          for (let tx = -24; tx <= 24; tx += 12) {
+            drawCrispLine(mask, w, h, cx + tx * s, cy + 68 * s, cx + tx * s, cy + 86 * s, true);
+          }
+          break;
+        }
+        case 3: {
+          // QUEEN'S CROWN: majestic 5-spire diadem + orb jewels + winged royal filigree
+          const baseY = cy + 52 * s;
+          drawThickLine(mask, w, h, cx - 104 * s, baseY, cx + 104 * s, baseY, 2.6 * s, 2.6 * s);
+          drawThickLine(mask, w, h, cx - 96 * s, baseY + 14 * s, cx + 96 * s, baseY + 14 * s, 2.0 * s, 2.0 * s);
+          // 5 royal spires with wide navigable gaps
+          drawPolyline(mask, w, h, [
+            [cx - 104 * s, baseY - 6 * s], [cx - 128 * s, cy - 48 * s], [cx - 72 * s, cy - 4 * s],
+            [cx - 56 * s, cy - 76 * s], [cx - 24 * s, cy - 26 * s]
+          ], false, true);
+          drawPolyline(mask, w, h, [
+            [cx + 104 * s, baseY - 6 * s], [cx + 128 * s, cy - 48 * s], [cx + 72 * s, cy - 4 * s],
+            [cx + 56 * s, cy - 76 * s], [cx + 24 * s, cy - 26 * s]
+          ], false, true);
+          drawThickLine(mask, w, h, cx - 18 * s, cy - 42 * s, cx, cy - 96 * s, 2.4 * s, 1.4 * s);
+          drawThickLine(mask, w, h, cx + 18 * s, cy - 42 * s, cx, cy - 96 * s, 2.4 * s, 1.4 * s);
+          // Jewel orbs on tips
+          drawThickDisk(mask, w, h, cx, cy - 100 * s, 5.5 * s);
+          for (const side of [-1, 1]) {
+            drawThickDisk(mask, w, h, cx + side * 56 * s, cy - 82 * s, 4.5 * s);
+            drawThickDisk(mask, w, h, cx + side * 130 * s, cy - 54 * s, 4.5 * s);
+            drawArc(mask, w, h, cx + side * 44 * s, baseY + 7 * s, 6 * s, 4 * s, 0, Math.PI * 2, false);
+          }
+          break;
+        }
+        case 4: {
+          // CRYSTAL HEART: giant faceted gemstone heart + inner shard veins + orbit stars
+          drawMirrorThickBezier(mask, w, h, cx, 8 * s, cy - 46 * s, 46 * s, cy - 104 * s, 134 * s, cy - 74 * s, 120 * s, cy - 6 * s, 2.6 * s, 2.2 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 120 * s, cy - 6 * s, 108 * s, cy + 44 * s, 54 * s, cy + 72 * s, 8 * s, cy + 98 * s, 2.4 * s, 1.8 * s);
+          // Inner faceted prism ribs
+          drawMirrorBezier(mask, w, h, cx, 26 * s, cy - 40 * s, 58 * s, cy - 72 * s, 96 * s, cy - 50 * s, 92 * s, cy - 8 * s, true);
+          drawMirrorBezier(mask, w, h, cx, 92 * s, cy - 8 * s, 78 * s, cy + 32 * s, 44 * s, cy + 54 * s, 18 * s, cy + 72 * s, true);
+          for (const side of [-1, 1]) {
+            drawStar(mask, w, h, cx + side * 144 * s, cy - 28 * s, 5);
+            drawStar(mask, w, h, cx + side * 124 * s, cy + 48 * s, 4);
+          }
+          break;
+        }
+        case 5: {
+          // TEMPLE OWL: grand feathered wings + horned brow + glowing eyes
+          drawMirrorThickBezier(mask, w, h, cx, 14 * s, cy - 76 * s, 44 * s, cy - 96 * s, 58 * s, cy - 84 * s, 48 * s, cy - 56 * s, 2.2 * s, 1.6 * s);
+          for (const side of [-1, 1]) {
+            drawArc(mask, w, h, cx + side * 24 * s, cy - 50 * s, 12 * s, 12 * s, 0, Math.PI * 2, true);
+            drawThickDisk(mask, w, h, cx + side * 24 * s, cy - 50 * s, 3.2 * s);
+          }
+          drawPolyline(mask, w, h, [[cx - 7 * s, cy - 38 * s], [cx, cy - 26 * s], [cx + 7 * s, cy - 38 * s]], false, true);
+          // Sweeping layered owl wings
+          drawMirrorThickBezier(mask, w, h, cx, 46 * s, cy - 42 * s, 108 * s, cy - 78 * s, 156 * s, cy - 44 * s, 166 * s, cy + 4 * s, 2.8 * s, 1.4 * s);
+          drawMirrorBezier(mask, w, h, cx, 166 * s, cy + 4 * s, 138 * s, cy + 28 * s, 96 * s, cy + 34 * s, 58 * s, cy + 16 * s, true);
+          drawMirrorBezier(mask, w, h, cx, 56 * s, cy + 28 * s, 112 * s, cy + 44 * s, 142 * s, cy + 62 * s, 124 * s, cy + 76 * s, true);
+          drawMirrorBezier(mask, w, h, cx, 124 * s, cy + 76 * s, 84 * s, cy + 78 * s, 46 * s, cy + 68 * s, 24 * s, cy + 84 * s, true);
+          drawMirrorBezier(mask, w, h, cx, 74 * s, cy - 22 * s, 116 * s, cy - 34 * s, 138 * s, cy - 18 * s, 148 * s, cy + 2 * s);
+          break;
+        }
+        case 6: {
+          // ALIEN MONOLITH: twin floating obelisks, central star-saucer & crop-circle glyph rings
+          for (const side of [-1, 1]) {
+            drawWatertightFrame(mask, w, h, [
+              [cx + side * 78 * s, cy - 78 * s], [cx + side * 112 * s, cy - 58 * s],
+              [cx + side * 118 * s, cy + 64 * s], [cx + side * 72 * s, cy + 64 * s]
+            ], 1.8 * s, false);
+            drawDottedLine(mask, w, h, cx + side * 95 * s, cy - 50 * s, cx + side * 95 * s, cy + 48 * s, 4 * s);
+            drawArc(mask, w, h, cx + side * 146 * s, cy, 18 * s, 18 * s, 0, Math.PI * 2, true);
+            drawStar(mask, w, h, cx + side * 146 * s, cy, 5);
+          }
+          // Hovering upper saucer & lower energy altar
+          drawArc(mask, w, h, cx, cy - 68 * s, 44 * s, 14 * s, 0, Math.PI * 2, true);
+          drawArc(mask, w, h, cx, cy - 76 * s, 22 * s, 14 * s, Math.PI, Math.PI * 2, true);
+          drawArc(mask, w, h, cx, cy + 72 * s, 48 * s, 18 * s, 0.25, Math.PI - 0.25, true);
+          drawArc(mask, w, h, cx, cy + 72 * s, 28 * s, 10 * s, 0, Math.PI * 2, false);
+          break;
+        }
+        default: {
+          // RUNE TREE: twin gnarled boughs embracing the nest, canopy dome & anchoring roots
+          drawMirrorThickBezier(mask, w, h, cx, 26 * s, cy + 16 * s, 32 * s, cy - 18 * s, 46 * s, cy - 42 * s, 118 * s, cy - 64 * s, 3.0 * s, 1.4 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 42 * s, cy - 30 * s, 86 * s, cy - 66 * s, 128 * s, cy - 44 * s, 152 * s, cy - 12 * s, 2.2 * s, 1.2 * s);
+          drawMirrorThickBezier(mask, w, h, cx, 26 * s, cy + 28 * s, 48 * s, cy + 56 * s, 96 * s, cy + 76 * s, 142 * s, cy + 72 * s, 2.8 * s, 1.2 * s);
+          drawArc(mask, w, h, cx, cy - 58 * s, 72 * s, 34 * s, Math.PI * 1.08, Math.PI * 1.92, true);
+          for (const side of [-1, 1]) {
+            drawDottedLine(mask, w, h, cx + side * 96 * s, cy - 52 * s, cx + side * 96 * s, cy - 16 * s, 3.6 * s);
+            drawStar(mask, w, h, cx + side * 96 * s, cy - 10 * s, 4);
+            drawDottedLine(mask, w, h, cx + side * 134 * s, cy - 14 * s, cx + side * 134 * s, cy + 24 * s, 3.6 * s);
+            drawStar(mask, w, h, cx + side * 134 * s, cy + 30 * s, 4);
+          }
+          break;
+        }
+      }
+
+      // 3. Stamp 2–3 hidden corner mini-Easter-egg pixel sculptures!
+      for (const egg of riftEasterEggs) {
+        drawRiftMiniEasterEgg(mask, w, h, egg.x, egg.y, egg.kind);
+      }
+
+      // Guarantee crisp open Nest chamber at center
+      eraseCircle(mask, w, h, cx, cy, 13 * s);
+      return mask;
+    }
+  };
+}

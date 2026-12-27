@@ -41,6 +41,45 @@ export class ParticleSystem {
     }
   }
 
+  /** Angular inertial rock chips for Stone / Obsidian / Basalt / Brittle Shatter impacts */
+  spawnShards(
+    x: number,
+    y: number,
+    r: number,
+    g: number,
+    b: number,
+    count = 3,
+    speed = 26,
+    life = 0.65,
+    size = 1.9
+  ) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.45 + Math.random() * 0.75) * speed;
+      const pt: Particle = {
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        r,
+        g,
+        b,
+        life: life * (0.7 + Math.random() * 0.45),
+        maxLife: life,
+        size: size * (0.8 + Math.random() * 0.45),
+        shard: true,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 14
+      };
+      if (this.particles.length >= this.maxParticles) {
+        this.overwriteCursor = (this.overwriteCursor + 1) % this.particles.length;
+        this.particles[this.overwriteCursor] = pt;
+      } else {
+        this.particles.push(pt);
+      }
+    }
+  }
+
   /** Subtle floating neon spore in dug void (matches the purple/cyan dots in reference) */
   spawnAmbientSpore(x: number, y: number) {
     if (this.particles.length >= this.maxParticles) return;
@@ -69,8 +108,15 @@ export class ParticleSystem {
       const p = this.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= 0.94;
-      p.vy *= 0.94;
+      if (p.shard) {
+        p.vx *= 0.91;
+        p.vy *= 0.91;
+        p.vy += 10 * dt;
+        p.rot = (p.rot || 0) + (p.vrot || 0) * dt;
+      } else {
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+      }
       p.life -= dt;
       if (p.life <= 0) {
         const last = this.particles.length - 1;
