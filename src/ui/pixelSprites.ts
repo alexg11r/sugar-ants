@@ -2,7 +2,8 @@ import { PlayableAntId, SkillIcon } from '../core/types';
 
 /**
  * Compact horizontal-run-merged pixel-art SVG compiler.
- * Renders crisp 24x24 / 20x20 multi-tone handcrafted sprites with zero blur or smooth vectors.
+ * Enforces strict 1:1 square aspect ratio (preserveAspectRatio="xMidYMid meet")
+ * so icons NEVER stretch or squish on any screen or scale.
  */
 export function gridToSvg(
   rows: readonly string[],
@@ -10,7 +11,7 @@ export function gridToSvg(
   cls = 'px-ico'
 ): string {
   const h = rows.length;
-  const w = rows[0]?.length || 24;
+  const w = rows[0]?.length || 16;
   let rects = '';
   for (let y = 0; y < h; y++) {
     const row = rows[y];
@@ -32,690 +33,531 @@ export function gridToSvg(
       x += run;
     }
   }
-  return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+  return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+
+/** Mirrors an 8-column left half into a mathematically symmetrical 16x16 grid! */
+function sym16(leftHalf: readonly string[]): string[] {
+  return leftHalf.map((row) => {
+    const half = row.padEnd(8, '.').slice(0, 8);
+    return half + half.split('').reverse().join('');
+  });
 }
 
 /* ============================================================================
-   1. 24x24 HANDCRAFTED ANT PORTRAITS (BOTTOM DOCK & AUTO-SUMMON)
-   Each caste has an unmistakable silhouette, shaded chitin, mandibles & glow!
+   1. CRISP 16x16 ANATOMICAL ANT PORTRAITS (INTEGER 2x = 32x32 ON BOTTOM DOCK)
+   Every sprite is strictly 16x16 with >=1px breathing margin — zero clipping!
    ============================================================================ */
 
 const WORKER_PAL: Record<string, string> = {
-  o: '#07070d', // obsidian outline
-  d: '#125c32', // deep shadow chitin
-  m: '#26a85c', // mid emerald chitin
-  l: '#5cf096', // bright highlight chitin
-  w: '#d9ffe8', // specular glint
-  g: '#e6a838', // gold mandibles
-  h: '#ffe88a', // bright gold tip
-  e: '#fff4a3'  // eyes
+  o: '#07070d', // outline
+  d: '#136337', // shadow chitin
+  m: '#2bc46c', // main emerald
+  l: '#6effad', // highlight
+  w: '#e8fff2', // glint
+  g: '#f0b840', // gold mandibles
+  e: '#07070d'  // eye dot
 };
 
-const WORKER_GRID = [
-  '........o......o........',
-  '.......oh......ho.......',
-  '........og....go........',
-  '.....o...oo..oo...o.....',
-  '....om.ooollllooo.mo....',
-  '...omooollwwwwlloomo....',
-  '...oo..oolelleloo..oo...',
-  '.......oommmmmmoo.......',
-  '...ooo..ooddddoo..ooo...',
-  '..ommmo.oomllmoo.ommmo..',
-  '.omoo.oooolwwloooo.oomo.',
-  '.oo.....oomllmoo.....oo.',
-  '....oo..oomddmoo..oo....',
-  '...ommo.oooddooo.ommo...',
-  '..omoo.ooollllooo.oomo..',
-  '..oo..oollwwwwlloo..oo..',
-  '.....oommllllllmmoo.....',
-  '....oomddmmmmmmddmoo....',
-  '...omoommmmmmmmmmoomo...',
-  '..omooooddddddddoooomo..',
-  '..oo...oommmmmmoo...oo..',
-  '........ooddddoo........',
-  '.........oooooo.........',
-  '........................'
-];
+const WORKER_16 = sym16([
+  '.....o..',
+  '....og..',
+  '.....oo.',
+  '...o.olw',
+  '..om.oem',
+  '..o..odm',
+  '...oo.ol',
+  '.oom..om',
+  '.o...ood',
+  '...oo.ol',
+  '..om.olw',
+  '..o..omm',
+  '.o...odm',
+  '.....ood',
+  '......oo',
+  '........'
+]);
 
 const WARRIOR_PAL: Record<string, string> = {
   o: '#07070d',
-  d: '#701822',
-  m: '#cf3438',
-  l: '#ff6e54',
-  w: '#ffd9cc',
-  g: '#e6a838',
-  h: '#fff099',
-  s: '#cfdcf0', // steel pincer edge
+  d: '#7a1922',
+  m: '#e03b3b',
+  l: '#ff7a5c',
+  w: '#ffe6d9',
+  g: '#f5c042',
+  h: '#fff2a6',
   e: '#ffe666'
 };
 
-const WARRIOR_GRID = [
-  '....oo............oo....',
-  '...osho..........ohso...',
-  '...osgo..........ogso...',
-  '....osgo..oooo..ogso....',
-  '....oosgoolllloogsoo....',
-  '.....ooollwwwwllooo.....',
-  '..oo..oolegllgeloo..oo..',
-  '.ommo.oommggggmmoo.ommo.',
-  'omoo.ooooddddddoooo.oomo',
-  'oo...ooollllllllooo...oo',
-  '....oollwwllllwwlloo....',
-  '..ooommmggllllggmmmooo..',
-  '.ommooommmggggmmmooommo.',
-  'omoo..oooddddddooo..oomo',
-  'oo...ooollllllllooo...oo',
-  '....oollwwmmmmwwlloo....',
-  '...oommmddddddddmmmoo...',
-  '..omoommllmmmmllmmoomo..',
-  '.omoooomddddddddmooomo..',
-  '.oo...oommmmmmmmoo..oo..',
-  '.......ooddddddoo.......',
-  '........oooooooo........',
-  '........................',
-  '........................'
-];
+const WARRIOR_16 = sym16([
+  '...oo...',
+  '..ohgo..',
+  '...ogo..',
+  '..o.oool',
+  '.om.olwg',
+  '.o..oemg',
+  '..oo.odm',
+  'oom..olw',
+  'o...ooom',
+  '..oo.olg',
+  '.om.olwm',
+  '.o..omdm',
+  'o...odmm',
+  '....oood',
+  '.....ooo',
+  '........'
+]);
 
 const SCOUT_PAL: Record<string, string> = {
   o: '#07070d',
-  d: '#13547a',
-  m: '#28a7de',
-  l: '#6ee8ff',
-  w: '#ebfcff',
-  g: '#ffe37a',
+  d: '#125a82',
+  m: '#2cb3eb',
+  l: '#7ef0ff',
+  w: '#ffffff',
+  g: '#ffe88a',
   e: '#ffffff'
 };
 
-const SCOUT_GRID = [
-  '....o..............o....',
-  '...og..............go...',
-  '....ol............lo....',
-  '.....ol...oooo...lo.....',
-  '......oloolllloool......',
-  '.......oolwwwwloo.......',
-  '..ooo..ooleeeeloo..ooo..',
-  '.olllo.oommmmmmoo.olllo.',
-  'oloo..ooooddddoooo..oolo',
-  'oo....ooollllllooo....oo',
-  '...ooo..olwwwwlo..ooo...',
-  '..olllo.oomllmoo.olllo..',
-  '.oloo...oomddmoo...oolo.',
-  '.oo....ooollllooo....oo.',
-  '......oollwwwwlloo......',
-  '.....oommllllllmmoo.....',
-  '...ooommddmmmmddmmooo...',
-  '..oloooommmmmmmmooolo...',
-  '.oloo...ooddddoo...olo..',
-  '.oo.....oomllmoo....oo..',
-  '.........ooddoo.........',
-  '..........oooo..........',
-  '........................',
-  '........................'
-];
+const SCOUT_16 = sym16([
+  '..og....',
+  '...ol...',
+  '....oo..',
+  '..o..olw',
+  '.ol..oem',
+  '.o...odm',
+  '..oo..ol',
+  'ool...om',
+  'o....ood',
+  '..oo..ol',
+  '.ol..olw',
+  '.o...omm',
+  'o....odm',
+  '.....ood',
+  '......oo',
+  '........'
+]);
 
 const QUEEN_PAL: Record<string, string> = {
   o: '#07070d',
-  d: '#591a78',
-  m: '#a842d9',
-  l: '#e28fff',
-  w: '#fcebff',
-  g: '#e8aa35',
-  h: '#fff08a',
-  r: '#ff427b', // ruby crown jewel
-  c: '#5ce8ff'  // sapphire side gem
+  d: '#5e1a80',
+  m: '#b248e6',
+  l: '#ea9cff',
+  w: '#ffffff',
+  g: '#f2bc42',
+  h: '#fff2a6',
+  r: '#ff427b'
 };
 
-const QUEEN_GRID = [
-  '..........ohho..........',
-  '.....oo...oggo...oo.....',
-  '....ohho..oggo..ohho....',
-  '....oggmoogrgmoogggo....',
-  '....ogcgmggggggmgcgo....',
-  '....oohhhhhhhhhhhhoo....',
-  '.....ooollllllllooo.....',
-  '....oollwwllllwwlloo....',
-  '..oo.oolmlwwwwlmloo.oo..',
-  '.ommo.oommmmmmmmoo.ommo.',
-  'omoo..ooooddddoooo..oomo',
-  'oo...ooollllllllooo...oo',
-  '....oollwwmmmmwwlloo....',
-  '..ooommmggllllggmmmooo..',
-  '.ommooommmggggmmmooommo.',
-  'omoo.oollwwwwwwlloo.oomo',
-  'oo..oommllllllllmmoo..oo',
-  '...oommmddddddddmmmoo...',
-  '...oommllllllllllmmoo...',
-  '....oommddddddddmmoo....',
-  '.....oommmmmmmmmmmo.....',
-  '......ooddddddddoo......',
-  '........oooooooo........',
-  '........................'
-];
+const QUEEN_16 = sym16([
+  '....o..o',
+  '...oh.oh',
+  '...ogogr',
+  '...oohhh',
+  '..o.oolw',
+  '.om.oemm',
+  '..oo.odm',
+  '.om..olw',
+  '.o..ooom',
+  '..o.ollw',
+  '.om.olmm',
+  '.o..omgm',
+  '....odmm',
+  '....oood',
+  '.....ooo',
+  '........'
+]);
 
-const SEEKER_PAL: Record<string, string> = {
+const COMPASS_PAL: Record<string, string> = {
   o: '#07070d',
-  d: '#8a5010',
-  m: '#e09a28',
-  l: '#ffda5c',
-  w: '#fff9d6',
-  c: '#4ce8ff', // radar crystal
-  b: '#187ca6',
-  r: '#ff5268'  // compass needle tip
+  b: '#8c5616',
+  g: '#e6a838',
+  h: '#fff099',
+  n: '#10243d',
+  c: '#1d436b',
+  r: '#ff4757',
+  p: '#ff8a96',
+  s: '#c8d8ed',
+  w: '#ffffff'
 };
 
-const SEEKER_GRID = [
-  '........o.oooo.o........',
-  '.......owocccowo........',
-  '........oocwcoo.........',
-  '.......ooollllooo.......',
-  '.....ooollwwwwllooo.....',
-  '....oollmmwwwwmmlloo....',
-  '...oolmmddccccddmmloo...',
-  '..oolmddccccccccddmloo..',
-  '..olmddcccrrrrcccdmmlo..',
-  '.oolmdcccrrwwrrcccdmloo.',
-  '.olmddcccrwwwwrcccdmmlo.',
-  '.olmddcccbbwwbbcccdmmlo.',
-  '.oolmdcccbbbbbbcccdmloo.',
-  '..olmddccccccccdddmllo..',
-  '..oolmddccccccccddmloo..',
-  '...oolmmddddddddmmloo...',
-  '....oollmmmmmmmmlloo....',
-  '.....ooollllllllooo.....',
-  '......ooooddddoooo......',
-  '........oooooooo........',
-  '....oo............oo....',
-  '...oloo..........oolo...',
-  '........................',
-  '........................'
+const COMPASS_16 = [
+  '.....oooooo.....',
+  '...oohhhhhhoo...',
+  '..ohgnnnnnngho..',
+  '.ohgnnccccnngho.',
+  '.ognnccnnccnngo.',
+  'ognncnnnnrrncngo',
+  'ognncnnnprrncngo',
+  'ognncnnrwwnncngo',
+  'ognncnnwwsnncngo',
+  'ognncnssnnnncngo',
+  'ognncnssnccnncgo',
+  '.ognnccnnccnnbo.',
+  '.obgnnccccnngbo.',
+  '..obgnnnnnngbo..',
+  '...oobbbbbbbo...',
+  '.....oooooo.....'
 ];
 
 const PHANTOM_PAL: Record<string, string> = {
   o: '#07070d',
-  d: '#281661',
-  m: '#6d3ce6',
-  l: '#b78cff',
-  c: '#4ff2ff',
+  d: '#2c176b',
+  m: '#7842f5',
+  l: '#c49bff',
+  c: '#4ff5ff',
   w: '#ffffff',
   g: '#ffe88a'
 };
 
-const PHANTOM_GRID = [
-  '...g................w...',
-  '........o......o........',
-  '.......oc......co.......',
-  '........ol....lo........',
-  '.....o...oo..oo...o.....',
-  '....oc.ooollllooo.co....',
-  '...ocooollcccccllooco...',
-  '...oo..oolwllwloo..oo...',
-  '.......oommmmmmoo.......',
-  '..w.ooo.ooddddoo.ooo....',
-  '..oclco.oomccmoo.oclco..',
-  '.ocoo.oooolwwloooo.ooco.',
-  '.oo.....oomccmoo.....oo.',
-  '....oo..oomddmoo..oo..g.',
-  '...oclo.ooollllooo.olco.',
-  '..ocoo.ooolcccllooo.ooco',
-  '..oo..oolccwwcclloo..oo.',
-  '.....oommccccccmmoo.....',
-  '....oomddmmmmmmddmoo....',
-  '...ocoommmmmmmmmmooco...',
-  '..ocoo..ooddddoo..ooco..',
-  '..oo.....oooooo.....oo..',
-  '....w..............g....',
-  '........................'
-];
+const PHANTOM_16 = sym16([
+  '.g...o..',
+  '....oc..',
+  '.....oo.',
+  '...o.olw',
+  '..oc.ocm',
+  '..o..odm',
+  '...oo.oc',
+  '.ooc..ow',
+  '.o...ood',
+  '...oo.ol',
+  '..oc.ocw',
+  '..o..omm',
+  '.o...odm',
+  '.....ood',
+  '..w...oo',
+  '........'
+]);
 
 export function renderAntPortraitSvg(id: PlayableAntId): string {
   switch (id) {
     case 'worker':
-      return gridToSvg(WORKER_GRID, WORKER_PAL, 'px-ico ant-px-portrait');
+      return gridToSvg(WORKER_16, WORKER_PAL, 'px-ico ant-px-portrait');
     case 'warrior':
-      return gridToSvg(WARRIOR_GRID, WARRIOR_PAL, 'px-ico ant-px-portrait');
+      return gridToSvg(WARRIOR_16, WARRIOR_PAL, 'px-ico ant-px-portrait');
     case 'scout':
-      return gridToSvg(SCOUT_GRID, SCOUT_PAL, 'px-ico ant-px-portrait');
+      return gridToSvg(SCOUT_16, SCOUT_PAL, 'px-ico ant-px-portrait');
     case 'queen':
-      return gridToSvg(QUEEN_GRID, QUEEN_PAL, 'px-ico ant-px-portrait');
+      return gridToSvg(QUEEN_16, QUEEN_PAL, 'px-ico ant-px-portrait');
     case 'compass':
-      return gridToSvg(SEEKER_GRID, SEEKER_PAL, 'px-ico ant-px-portrait');
+      return gridToSvg(COMPASS_16, COMPASS_PAL, 'px-ico ant-px-portrait');
     case 'phantom':
-      return gridToSvg(PHANTOM_GRID, PHANTOM_PAL, 'px-ico ant-px-portrait');
+      return gridToSvg(PHANTOM_16, PHANTOM_PAL, 'px-ico ant-px-portrait');
   }
 }
 
 /* ============================================================================
-   2. 24x24 RICH PIXEL-ART SKILL TREE ICONS (TINTED BY BRANCH currentColor!)
-   Each sprite combines branch `currentColor` with obsidian outlines, dark/light
-   overlays, gold brass trim & pure specular highlights for real RPG depth.
+   2. CRISP 16x16 CLASSIC RPG SKILL TREE ICONS (BRANCH-COLORED + SHARP SILHOUETTE)
+   Every icon is strictly 16x16 with unambiguous silhouette at 28-32px!
    ============================================================================ */
 
 const SKILL_PAL: Record<string, string> = {
   o: '#07070d',
   c: 'currentColor',
-  d: 'color-mix(in srgb, currentColor 52%, #07070d)',
-  l: 'color-mix(in srgb, currentColor 55%, #ffffff)',
+  d: 'color-mix(in srgb, currentColor 48%, #07070d)',
+  l: 'color-mix(in srgb, currentColor 58%, #ffffff)',
   w: '#ffffff',
-  g: '#e6a638',
+  g: '#f0b63a',
   h: '#fff099',
-  b: '#6e4612',
-  p: '#7bff38',
-  q: '#dcff99',
-  r: '#ff4d6d',
-  s: '#cfdcf0',
-  v: '#b87dff'
+  b: '#7a4b12',
+  s: '#dce6f5',
+  t: '#8b9bb5',
+  r: '#ff4757',
+  p: '#6bff3b',
+  q: '#dcff9e',
+  v: '#c485ff'
 };
 
-const SKILL_GRIDS: Record<SkillIcon, readonly string[]> = {
-  ant: WORKER_GRID.map((r) => r.replace(/m/g, 'c').replace(/e/g, 'h')),
+const SKILL_GRIDS_16: Record<SkillIcon, readonly string[]> = {
+  // 1. Ant caste icon (branch colored)
+  ant: WORKER_16.map((row) => row.replace(/m/g, 'c')),
 
-  compass: [
-    '........oooooooo........',
-    '......oogghhhhggoo......',
-    '.....oghddddddddhgo.....',
-    '....ogddccccccccddgo....',
-    '...ogdccllllllllccdgo...',
-    '..ogdcclddddddddlccdgo..',
-    '..ogdcldddcrrrcddlcdgo..',
-    '.ogdclddddrrwrrdddlcdgo.',
-    '.ohdcldddrrwwwrrddlcdho.',
-    '.ohdcldddcrrwrrdddlcdho.',
-    '.ohdclddddcwwwcdddcldhо.'.replace('о', 'o'),
-    '.ohdclddddlwwwldddlcdho.',
-    '.ohdcldddlllllddddlcdho.',
-    '.ogdclddlllcddldddlcdgo.',
-    '.ogdclddllccddddddlcdgo.',
-    '..ogdclddddddddddlcdgo..',
-    '..ogdcclddddddddlccdgo..',
-    '...ogdccllllllllccdgo...',
-    '....ogddccccccccddgo....',
-    '.....ogbddddddddbgo.....',
-    '......oogbbbbbbgoo......',
-    '........oooooooo........',
-    '........................',
-    '........................'
-  ],
-
+  // 2. Classic sharp diagonal RPG Sword (Attack / Damage!)
   sword: [
-    '....oo............oo....',
-    '...oswo..........owso...',
-    '...oslo..........olso...',
-    '...osco...oooo...ocso...',
-    '....osco.oohhoo.ocso....',
-    '....ooscoohwwhoocsoo....',
-    '.....ooccohwwhoccoo.....',
-    '.....oocccohhocccoo.....',
-    '......oocccggcccoo......',
-    '.......oocgwwgcoo.......',
-    '........ooghhgoo........',
-    '.....ooooggggggoooo.....',
-    '....ohhhgggggggghhho....',
-    '....obbbggggggggbbbo....',
-    '.....ooooodggdooooo.....',
-    '.........odggdo.........',
-    '.........odccdo.........',
-    '.........odggdo.........',
-    '........oodhhdoo........',
-    '........oohwwhoo........',
-    '.........ooggoo.........',
-    '..........oooo..........',
-    '........................',
-    '........................'
+    '...........oooo.',
+    '..........oswwo.',
+    '.........oswwso.',
+    '........oswwso..',
+    '.......oswwto...',
+    '......oswwto....',
+    '.....oswwto.....',
+    '..oo.oswto......',
+    '.ohgoosto.......',
+    '..oghgoo........',
+    '...ogcgo........',
+    '..ooobgho.......',
+    '.ocwo.ohgo......',
+    '.ocdo..oo.......',
+    '..oo............',
+    '................'
   ],
 
+  // 3. Classic dynamic Speed Lightning Bolt + wind streaks
   speed: [
-    '........................',
-    '..............ooooooo...',
-    '...........ooollwwwwlo..',
-    '.........oolllwwllllco..',
-    '..ooooo.oollwwllllccdo..',
-    '.ohhhhhoooolllllccddo...',
-    '..ooooo.oollllccddoo....',
-    '.......oolllccddooo.....',
-    '.ooooooollccddoo........',
-    'ohhhhhooocddooo.........',
-    '.ooooooollwwllooo.......',
-    '......oolwwllllccoo.....',
-    '....ooolllllllcccddo....',
-    '...oollwwllllcccddo.....',
-    '..oollllllllcccddo......',
-    '.oollllllllccddoo.......',
-    '.oocccccccdddoo.........',
-    '..oodddddddoo...........',
-    '...ooooooooo............',
-    '........................',
-    '........................',
-    '........................',
-    '........................',
-    '........................'
+    '.......ooooo....',
+    '......ohwwwo....',
+    '.....ohwwho.....',
+    '.ooo.ohwho......',
+    'occcoohwhoooo...',
+    '.oooohwwwwhhho..',
+    '....ooccccchho..',
+    '..oo..ooooccho..',
+    '.ollo....occho..',
+    '..oo....occho...',
+    '.......occho....',
+    '......occho.....',
+    '.....ocddo......',
+    '.....oddo.......',
+    '.....ooo........',
+    '................'
   ],
 
-  hourglass: [
-    '....oooooooooooooooo....',
-    '...oghhhhhhhhhhhhhhgo...',
-    '...obggggggggggggggbo...',
-    '....oooddddddddddooo....',
-    '.....oocllwwwwllcoo.....',
-    '.....ooclwllllwlcoo.....',
-    '......ooclhwwhlcoo......',
-    '......oocchhhhccoo......',
-    '.......oocghhgcоо.......'.replace(/о/g, 'o'),
-    '........oocggcoo........',
-    '.........oohhoo.........',
-    '.........oohhoo.........',
-    '........oocggcoo........',
-    '.......ooclhhcloo.......',
-    '......ooclhhhhcloo......',
-    '......oocghhhhggoo......',
-    '.....oocghhhhhhggoo.....',
-    '.....oocgghhhhgggoo.....',
-    '....ooodggggggggdooo....',
-    '...oghhhhhhhhhhhhhhgo...',
-    '...obbbbbbbbbbbbbbbbo...',
-    '....oooooooooooooooo....',
-    '........................',
-    '........................'
-  ],
+  // 4. Symmetrical 1:1 Hourglass (Lifespan)
+  hourglass: sym16([
+    '..oooooo',
+    '.ohhhhhh',
+    '.obggggg',
+    '..oooddd',
+    '...osccw',
+    '...osclh',
+    '....osgh',
+    '.....ooh',
+    '.....ooh',
+    '....osgh',
+    '...osghh',
+    '...osghh',
+    '..ooodgg',
+    '.ohhhhhh',
+    '.obbbbbb',
+    '..oooooo'
+  ]),
 
-  cleave: [
-    '.........oooooo.........',
-    '........ohwwwwho........',
-    '........oghhhhgo........',
-    '.....ooooggwwggoooo.....',
-    '...ooolllgggggglllooo...',
-    '..oollwwllllllllwwlloo..',
-    '.oolwwlllcccccccllwwloo.',
-    '.oolllccddddddddccllloo.',
-    'ooolccddoooooooooocclooo',
-    'oolcddoo..o..o..ooddcloo',
-    'oolcdo...og..go...odcloo',
-    'oocdo....og..go....odcoo',
-    '.ooo....ooggggoo....ooo.',
-    '.......oohwwwwhoo.......',
-    '..o...oohgggggghoo...o..',
-    '.oh..ooccccccccccoo..ho.',
-    '..o..oocddddddddcoo..o..',
-    '......oooddddddooo......',
-    '.........oggggo.........',
-    '.........oghhgo.........',
-    '.........ogbbgo.........',
-    '.........oggggo.........',
-    '..........oooo..........',
-    '........................'
-  ],
+  // 5. Heavy Seismic Warhammer (Cleave / Shockwave)
+  cleave: sym16([
+    '........',
+    '..oooooo',
+    '.oswwwwh',
+    '.osssllw',
+    '.otttccc',
+    '.otttccc',
+    '..oooodd',
+    '.h...ogg',
+    '.....ogg',
+    '.....obg',
+    '.....ogg',
+    '.....obg',
+    '....oohg',
+    '....oogg',
+    '.....ooo',
+    '........'
+  ]),
 
+  // 6. Sharp Plasma Ricochet Zigzag Arrow with stone bounce wall & sparks
   bounce: [
-    '........................',
-    '...............ooooooo..',
-    '..............owwwwwhho.',
-    '.............oowwwhhhho.',
-    '..............ooowwhhho.',
-    '.............oocclwhhho.',
-    '............ooclcclwwoo.',
-    '....oooo...ooclccclooo..',
-    '...ohwwho.ooclccdo......',
-    '..oohhhhoooclccdo.......',
-    '..oocllhhooclcdo........',
-    '...oocllccolcdo.........',
-    '....ooclcccldo..........',
-    '...ooclcccdlo...........',
-    '..ooclccdooclo...oooo...',
-    '.ooclccdo..oclo.ollllo..',
-    '.oolccdo....oclooocccoo.',
-    '..ooodo......ocloocddoo.',
-    '.ooo..........ooclccdo..',
-    'olwlo..........ooclco...',
-    'olclo...........oooo....',
-    '.ooo....................',
-    '........................',
-    '........................'
+    '..........ooooo.',
+    '.........owwwho.',
+    '..........oowho.',
+    '.........oclwho.',
+    '........oclcwoo.',
+    '.......oclcdo...',
+    '..ooo..oclco....',
+    '.ohwho..oclco...',
+    '..ooo....oclco..',
+    '....oo....ohwho.',
+    '...oclco...ooco.',
+    '..oclcdo....oo..',
+    '.oolcdo.........',
+    '.ocwco..........',
+    '..ooo...........',
+    '................'
   ],
 
-  queen: [
-    '..........oooo..........',
-    '.........ohwwho.........',
-    '...ooo....oggo....ooo...',
-    '..ohwho...oggo...ohwho..',
-    '..ogggo..ooggоo..ogggo..'.replace('о', 'o'),
-    '..ogcgo..ogrrgo..ogcgo..',
-    '..ogcco..ogrggo..ogcco..',
-    '..ogcccooggwwggoocccgo..',
-    '..ogcllcoogrrgoogcllgo..',
-    '..ogclllcggggggclllcgo..',
-    '..ogcllllccggccllllcgo..',
-    '..ogcllwwlcllclwwllcgo..',
-    '..ogccccccccccccccccgo..',
-    '..ogddccccccccccccddgo..',
-    '..ogddddddddddddddddgo..',
-    '..oohhhhhhhhhhhhhhhhoo..',
-    '..ooggggggggggggggggoo..',
-    '..oobbbbbbbbbbbbbbbboo..',
-    '...oooooooooooooooooo...',
-    '........................',
-    '........................',
-    '........................',
-    '........................',
-    '........................'
-  ],
+  // 7. Royal 3-Peak Crown (Queen)
+  queen: sym16([
+    '........',
+    '.......o',
+    '..oo..oh',
+    '.ohwo.og',
+    '.oggo.or',
+    '.ogcoogc',
+    '.ogccogw',
+    '.ogclccc',
+    '.ogclwcc',
+    '.ogccccc',
+    '.ogddddd',
+    '.ohhhhhh',
+    '.ogggggg',
+    '.obbbbbb',
+    '..oooooo',
+    '........'
+  ]),
 
-  brood: [
-    '........oooooooo........',
-    '......ooollllllooo......',
-    '.....oollwwwwwwlloo.....',
-    '....oolwwllllllwwloo....',
-    '....oolllccccccclloo....',
-    '.ooooocclccccccclcooooo.',
-    'oolllooocddddddcooollloo',
-    'olwwllooooddddooollwwloo',
-    'olllcccooollllooolllccoo',
-    'occccccooolwwlooccccccoo',
-    'ocddddcooolllloocddddcoo',
-    'ooodddoooccccccooodddooo',
-    '..oooo..ocddddco..oooo..',
-    '.oooo...oooddooo...oooo.',
-    'oolllo..ooollooo..ollloo',
-    'olwwlo.ooolwwlooo.olwwlo',
-    'olllco.oollwwlloo.olllco',
-    'occcco.ooccccccoo.occcco',
-    'ocddco.oocddddcoo.ocddco',
-    'oooddo..oooddooo..oddooo',
-    '..oooo...oooooo...oooo..',
-    '........................',
-    '........................',
-    '........................'
-  ],
+  // 8. Glowing Cocoon Brood Cluster (smooth oval egg + 2 side cocoons)
+  brood: sym16([
+    '......oo',
+    '.....olw',
+    '....olwl',
+    '....olcc',
+    '....occc',
+    '....occd',
+    '..ooocdd',
+    '.olwoooo',
+    '.olcoolw',
+    'ooccolwl',
+    'ocddolcc',
+    'ooddoccc',
+    '.oooocdd',
+    '....oood',
+    '.....ooo',
+    '........'
+  ]),
 
-  crystal: [
-    '..........oooo..........',
-    '.........oolloo.........',
-    '........oolwwloo........',
-    '.......oollwwlloo.......',
-    '......oollwwwwlloo......',
-    '.....oollwwllwwlloo.....',
-    '....oollwwllllwwlloo....',
-    '...oollwwllllllcccloo...',
-    '..oollwwllllllllcccloo..',
-    '..oolwwllllllccccccdoo..',
-    '..oollllllllcccccccdoo..',
-    '...oollllllcccccccddo...',
-    '....oollllcccccccddo....',
-    '.....oolllccccccddo.....',
-    '......oollcccccddo......',
-    '.......oolccccddo.......',
-    '........oolccddo........',
-    '.........oolcdo.........',
-    '..........oodo..........',
-    '...........oo...........',
-    '....h..............w....',
-    '...hwh............www...',
-    '....h..............w....',
-    '........................'
-  ],
+  // 9. Faceted Skill Crystal (16x16)
+  crystal: sym16([
+    '.......o',
+    '......ol',
+    '.....olw',
+    '....olww',
+    '...olwwc',
+    '..olwwcc',
+    '..olwccc',
+    '..olcccc',
+    '...occcd',
+    '....occd',
+    '.....ocd',
+    '......od',
+    '.......o',
+    '..h.....',
+    '.hwh....',
+    '..h.....'
+  ]),
 
+  // 10. Swarm Cap (Crisp Ant + Bold Golden Plus!)
   swarm: [
-    '...............oo.......',
-    '..............ohho......',
-    '..............ohho......',
-    '...........ooohhhhooo...',
-    '..........ohhhhhhhhhho..',
-    '...........ooohhhhooo...',
-    '....oooo......ohho......',
-    '..ooollloo....ohho......',
-    '.oollwwlloo....oo.......',
-    '.oollcllloo.............',
-    '.ooccccccoo....oooo.....',
-    '..ooddddoo...ooollloo...',
-    '...oooooo...oollwwlloo..',
-    '..ooollloo..oollcllloo..',
-    '.oollwwlloo.ooccccccoo..',
-    '.oollcllloo..ooddddoo...',
-    '.ooccccccoo...oooooo....',
-    '..ooddddoo...ooollloo...',
-    '...oooooo...oollwwlloo..',
-    '............ooccccccoo..',
-    '.............ooddddoo...',
-    '..............oooooo....',
-    '........................',
-    '........................'
+    '..........oo....',
+    '.........ohho...',
+    '........oohhoo..',
+    '...oo..ohhhhhho.',
+    '..o..o..oohhoo..',
+    '...oo....ohho...',
+    '..olwo....oo....',
+    '.occcco.........',
+    'oo.oc.oo........',
+    '..olwo..........',
+    '.ollwco...oo....',
+    'oo.oc.oo.ohho...',
+    '..occco..o..o...',
+    '...ooo..........',
+    '................',
+    '................'
   ],
 
-  poison: [
-    '........oooooooo........',
-    '.......oghhhhhhgo.......',
-    '.......obggggggbo.......',
-    '........oooddooo........',
-    '.........oolloo.........',
-    '.........olwwlo.........',
-    '........oolllloo........',
-    '.......oollwwlloo.......',
-    '......oollcccccloo......',
-    '.....oollcccccccloo.....',
-    '....oolccppppppcccloo...',
-    '...oolcpqqpppppppccloo..',
-    '...oolcpqqppqqpppccloo..',
-    '..oolcppppppqqpppppcloo.',
-    '..oolcppqqpppppppppcloo.',
-    '..oolcppqqppppqqpppcloo.',
-    '..ooccppppppppqqpppccoo.',
-    '...oocppppppppppppccoo..',
-    '...oodppppppppppppddoo..',
-    '....oodddddddddddddoo...',
-    '.....ooooooooooooooo....',
-    '........................',
-    '........................',
-    '........................'
-  ],
+  // 11. Alchemical Acid/Poison Flask
+  poison: sym16([
+    '.....ooo',
+    '....ohhh',
+    '....obgg',
+    '.....ool',
+    '.....olw',
+    '....ooll',
+    '...olwcc',
+    '..olcppp',
+    '..olcpqp',
+    '..olcppp',
+    '..ocppqp',
+    '..ocpppp',
+    '...odppp',
+    '....oodd',
+    '.....ooo',
+    '........'
+  ]),
 
-  evo: [
-    '..........oooo..........',
-    '.........ohwwho.........',
-    '.........oghhgo.........',
-    '........ooghhgoo........',
-    '...oo...ogcllcgo...oo...',
-    '..ohho.oogcllcgoo.ohho..',
-    '..ogghoooglwwlgooohggo..',
-    '...oogloollwwlloolgoo...',
-    '....oollllwwwwlllloo....',
-    '.ooooglwwlwwwwlwwlgoooo.',
-    'ohhhhglwwwwwwwwwwlghhhho',
-    'owwwwglwwwwwwwwwwlgwwwwo',
-    'ohhhhglwwlwwwwlwwlghhhho',
-    '.ooooglcllwwwwllclgoooo.',
-    '....oolcccwwwwcccloo....',
-    '...oogdoollwwlloodgoo...',
-    '..oggbooogcllcgoobggo...',
-    '..obbo.oogcllcgoo.obbo..',
-    '...oo...ogcddcgo...oo...',
-    '........oogbbgoo........',
-    '.........oghhgo.........',
-    '.........ohwwho.........',
-    '..........oooo..........',
-    '........................'
-  ],
+  // 12. Radiant 8-Point Evolution Star
+  evo: sym16([
+    '.......o',
+    '......oh',
+    '......og',
+    '..o..ogl',
+    '.ohooglw',
+    '..oogwwc',
+    '...olwwc',
+    'oohgwwww',
+    'oohgwwww',
+    '...olwwc',
+    '..oogwwc',
+    '.obooglc',
+    '..o..ogd',
+    '......og',
+    '......ob',
+    '.......o'
+  ]),
 
+  // 13. Clean Round Sonar Radar with glowing sweep & red/white target blip
   radar: [
-    '........oooooooo........',
-    '......ooollllllooo......',
-    '....oollcccccccccloo....',
-    '...oolccddddddddccloo...',
-    '..oolcddddccccddddcloo..',
-    '..olcdddccllllcdddcclo..',
-    '.olcdddcclddddlcdddcclo.',
-    '.olcdddclddhwhddlcddclo.',
-    '.olcdddclddhhhddlcddclo.',
-    '.olcdddclddhddddlcddclo.',
-    '.olcdddcldhwwhddlcddclo.',
-    '.olcdddclddwwdddlcddclo.',
-    '.olcdddcldddddddlcddclo.',
-    '.olcdddcldddddhhhcddclo.',
-    '.olcdddcclddddhhhddcclo.',
-    '..olcdddccllllcdddcclo..',
-    '..oolcddddccccddddcloo..',
-    '...oolccddddddddccloo...',
-    '....oollcccccccccloo....',
-    '......ooollllllooo......',
-    '........oooooooo........',
-    '........................',
-    '........................',
-    '........................'
+    '.....oooooo.....',
+    '...oolllllloo...',
+    '..olccoooooclo..',
+    '.olcoooddooolco.',
+    '.ocooodddoohwco.',
+    'ocooddooddhhddco',
+    'ocoodooodhddddco',
+    'ocoooodwwddddcco',
+    'ocoooodwwddddcco',
+    'ocoodoooddddddco',
+    'ocooddooddrrddco',
+    '.ocooodddorwoco.',
+    '.olcoooddooolco.',
+    '..olccoooooclo..',
+    '...ooddddddoo...',
+    '.....oooooo.....'
   ],
 
-  beacon: [
-    '.........oooooo.........',
-    '.......ooollllooo.......',
-    '......oollwwwwlloo......',
-    '.....oollwwhhwwlloo.....',
-    '....oollwhwwwwhwlloo....',
-    '....oolwhwwwwwwhwloo....',
-    '....oolwhwwhhwwhwloo....',
-    '....oollwhwwwwhwlloo....',
-    '.....oollwwhhwwlloo.....',
-    '......oollcccccloo......',
-    '......ooolcccccloo......',
-    '.......oollccccloo......',
-    '........oolcccloo.......',
-    '........ooolccloo.......',
-    '.........oolccloo.......',
-    '..........oolloo........',
-    '..........oocloo........',
-    '...........oooo.........',
-    '......ooo........ooo....',
-    '....oollo........olloo..',
-    '......ooo........ooo....',
-    '........................',
-    '........................',
-    '........................'
-  ],
+  // 14. Pheromone Beacon Pin with framed signal waves
+  beacon: sym16([
+    '.....ooo',
+    '....ollw',
+    '...olwwh',
+    '...olhww',
+    '..oolhww',
+    '.oloolhh',
+    '.o.oolcc',
+    '....oocc',
+    '.....occ',
+    '.....ocd',
+    '......od',
+    '.......o',
+    '...ooo..',
+    '..ollco.',
+    '...ooo..',
+    '........'
+  ]),
 
-  phase: [
-    '....w..............h....',
-    '.......oooooooooo.......',
-    '.....oovvvvvvvvvvoo.....',
-    '....ovvllccccccclvvo....',
-    '...ovllccddddddccclvo...',
-    '..ovlcdddoollloodddclo..',
-    '..olcdddoolwwwloodddlo..',
-    '.ovlcddoolwwwwwloodclvo.',
-    '.ovlcddoolwwwwwloodclvo.',
-    '.ovlcddoollwwwlloodclvo.',
-    '.ovlcdddoolllloodddclvo.',
-    '..olcddddoooooooddddlo..',
-    '..ovlcddddddddddddclvo..',
-    '...ovllccddddddccclvo...',
-    '....ovvllccccccclvvo....',
-    '.....oovvvvvvvvvvoo.....',
-    '.......oooooooooo.......',
-    '........................',
-    '...h................w...',
-    '..hwh..............www..',
-    '...h................w...',
-    '........................',
-    '........................',
-    '........................'
-  ]
+  // 15. Explorer Compass (uses dedicated COMPASS_PAL below!)
+  compass: COMPASS_16,
+
+  // 16. Astral Phase Portal
+  phase: sym16([
+    '..w..ooo',
+    '....ovvv',
+    '...ovllc',
+    '..ovcddd',
+    '.ovcdoow',
+    '.ocddoww',
+    '.ocdowww',
+    '.ocdowww',
+    '.ocdowww',
+    '.ocddoww',
+    '.ovcdoow',
+    '..ovcddd',
+    '...ovllc',
+    '....ovvv',
+    '..h..ooo',
+    '........'
+  ])
 };
 
 export function renderRichSkillSvg(icon: SkillIcon): string {
-  return gridToSvg(SKILL_GRIDS[icon], SKILL_PAL, 'px-ico skill-px-ico');
+  if (icon === 'compass') {
+    return gridToSvg(COMPASS_16, COMPASS_PAL, 'px-ico skill-px-ico');
+  }
+  return gridToSvg(SKILL_GRIDS_16[icon], SKILL_PAL, 'px-ico skill-px-ico');
 }

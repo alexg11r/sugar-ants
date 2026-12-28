@@ -875,15 +875,17 @@ body[data-skin='cosmic'] .dock-inner {
   flex: 0 1 auto !important;
 }
 .ant-btn {
-  width: 64px !important;
-  height: 64px !important;
-  min-width: 48px !important;
+  width: 68px !important;
+  height: 68px !important;
+  min-width: 52px !important;
   flex: 0 0 auto !important;
-  padding: 5px 4px 4px !important;
+  padding: 8px 4px 5px !important;
   background: var(--px-surface) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-stone) !important;
-  justify-content: center !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
   align-items: center !important;
   gap: 2px !important;
   transform: none !important;
@@ -899,11 +901,11 @@ body[data-skin='cosmic'] .dock-inner {
   box-shadow: var(--px-frame-pressed) !important;
 }
 .ant-btn.active {
-  background: #302c4d !important;
+  background: #2c2848 !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow:
     inset 3px 3px 0 0 var(--ant-color, var(--px-gold-hi)),
-    inset -3px -3px 0 0 var(--px-gold-lo),
+    inset -3px -3px 0 0 var(--ant-color, var(--px-gold-lo)),
     0 4px 0 0 var(--px-ink) !important;
   transform: none !important;
 }
@@ -919,26 +921,32 @@ body[data-skin='cosmic'] .dock-inner {
   opacity: 0.65 !important;
 }
 .ant-icon-svg {
-  width: 34px !important;
-  height: 34px !important;
+  width: 32px !important;
+  height: 32px !important;
+  flex-shrink: 0 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
 .ant-icon-svg svg {
-  width: 34px !important;
-  height: 34px !important;
+  width: 32px !important;
+  height: 32px !important;
+  display: block !important;
 }
 /* Kill redundant microscopic ant-name under hotbar icon — hover tooltip shows full build! */
 .ant-name {
   display: none !important;
 }
 .ant-count {
-  font-size: 14px !important;
+  font-size: 13px !important;
   font-weight: 700 !important;
   color: var(--px-text) !important;
   text-shadow: 2px 2px 0 var(--px-ink) !important;
   line-height: 1 !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  width: 100% !important;
+  display: block !important;
 }
 .auto-ant-name,
 .auto-ant-state {
@@ -947,7 +955,10 @@ body[data-skin='cosmic'] .dock-inner {
 }
 .ant-key {
   top: 2px !important;
-  left: 2px !important;
+  left: 3px !important;
+  right: auto !important;
+  transform: none !important;
+  z-index: 3 !important;
   background: var(--px-ink) !important;
   border: none !important;
   color: var(--px-gold-hi) !important;
@@ -955,22 +966,30 @@ body[data-skin='cosmic'] .dock-inner {
   line-height: 1 !important;
   font-weight: 700 !important;
   padding: 1px 4px !important;
+  text-align: center !important;
 }
 .ant-evo-pip {
-  font-size: 12px !important;
+  top: 2px !important;
+  right: 3px !important;
+  z-index: 3 !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
   text-shadow: 1px 1px 0 var(--px-ink) !important;
 }
 
 /* Chunky Crimson-Gold Pixel Skills Button (strictly aligned with ant row!) */
 .upgrade-btn {
-  height: 64px !important;
+  height: 68px !important;
   flex-shrink: 0 !important;
-  padding: 0 16px !important;
+  padding: 0 18px !important;
   background: var(--px-red) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-red) !important;
   color: #fff6dc !important;
-  gap: 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 9px !important;
   transform: none !important;
   transition: none !important;
 }
@@ -979,9 +998,15 @@ body[data-skin='cosmic'] .dock-inner {
   box-shadow: var(--px-frame-gold) !important;
   transform: none !important;
 }
+.upgrade-icon {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
 .upgrade-icon .px-ico {
   width: 24px !important;
   height: 24px !important;
+  display: block !important;
 }
 .upgrade-btn:active {
   transform: translateY(2px) !important;
@@ -991,17 +1016,30 @@ body[data-skin='cosmic'] .dock-inner {
   font-family: var(--px-font-ui) !important;
   font-size: 18px !important;
   font-weight: 700 !important;
+  line-height: 1 !important;
   text-transform: uppercase !important;
   letter-spacing: 0.05em !important;
+  padding-left: 0.05em !important;
+  text-align: center !important;
   text-shadow: 2px 2px 0 var(--px-ink) !important;
 }
-.upgrade-badge {
+.upgrade-badge:not(.hidden) {
+  top: -7px !important;
+  right: -7px !important;
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  line-height: 1 !important;
   background: var(--px-gold-hi) !important;
   color: var(--px-ink) !important;
   border: 2px solid var(--px-ink) !important;
   box-shadow: 2px 2px 0 var(--px-ink) !important;
   font-family: var(--px-font-ui) !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
   font-weight: 700 !important;
 }
 
@@ -1525,7 +1563,7 @@ body[data-skin='cosmic'] .modal-card {
   box-shadow: var(--px-frame-stone) !important;
 }
 
-/* --- 8. SKILL TREE — PURE PIXEL-ART RPG TALENT WEB --- */
+/* --- 8. SKILL TREE — DISTINCT COLOR-CODED BRANCHES & CRISP CENTERED PIXEL UI --- */
 .st-header-title {
   font-family: var(--px-font-display) !important;
   font-size: clamp(16px, 2.2vw, 22px) !important;
@@ -1539,7 +1577,12 @@ body[data-skin='cosmic'] .modal-card {
   font-family: var(--px-font-ui) !important;
   font-size: 16px !important;
   font-weight: 700 !important;
+  line-height: 1 !important;
   padding: 7px 14px 7px 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
   transition: none !important;
 }
 .st-close-btn:hover {
@@ -1556,8 +1599,12 @@ body[data-skin='cosmic'] .modal-card {
   border: none !important;
   font-family: var(--px-font-ui) !important;
   font-size: 13px !important;
+  line-height: 1 !important;
   font-weight: 700 !important;
-  padding: 2px 6px !important;
+  padding: 3px 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 .st-general-panel,
@@ -1569,16 +1616,27 @@ body[data-skin='cosmic'] .st-tooltip {
   background: var(--px-bg) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-window) !important;
+  text-align: center !important;
 }
 .st-general-title {
   font-family: var(--px-font-ui) !important;
   font-size: 15px !important;
   font-weight: 700 !important;
+  line-height: 1.2 !important;
   text-transform: uppercase !important;
   letter-spacing: 0.06em !important;
+  padding-left: 0.06em !important;
+  text-align: center !important;
   color: var(--px-gold-hi) !important;
   border-bottom: 3px solid var(--px-ink) !important;
   padding-bottom: 8px !important;
+  width: 100% !important;
+}
+.st-tooltip {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  text-align: center !important;
 }
 .st-tt-cat {
   font-family: var(--px-font-ui) !important;
@@ -1586,32 +1644,48 @@ body[data-skin='cosmic'] .st-tooltip {
   font-weight: 700 !important;
   text-transform: uppercase !important;
   letter-spacing: 0.06em !important;
+  padding-left: 0.06em !important;
+  text-align: center !important;
   color: var(--px-gold-hi) !important;
 }
 .st-tt-title {
   font-family: var(--px-font-ui) !important;
   font-size: 20px !important;
   font-weight: 700 !important;
+  text-align: center !important;
   color: #ffffff !important;
   text-shadow: 2px 2px 0 var(--px-ink) !important;
 }
 .st-tt-desc {
   font-size: 15.5px !important;
   line-height: 1.42 !important;
+  text-align: center !important;
   color: var(--px-text) !important;
+}
+.st-tt-tags,
+.st-tt-footer {
+  justify-content: center !important;
+  align-items: center !important;
+  width: 100% !important;
 }
 .st-tt-cost {
   font-family: var(--px-font-display) !important;
   font-size: 12px !important;
+  text-align: center !important;
 }
-.st-tt-buy {
+.st-tt-buy:not(.hidden) {
   background: var(--px-gold) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-gold) !important;
   color: var(--px-ink) !important;
   font-family: var(--px-font-display) !important;
-  font-size: 11px !important;
-  padding: 10px 14px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  text-align: center !important;
+  padding: 11px 16px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   transition: none !important;
 }
 .st-tt-buy:hover:not(:disabled) {
@@ -1627,6 +1701,7 @@ body[data-skin='cosmic'] .st-tooltip {
   background: #241019 !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-red) !important;
+  text-align: center !important;
 }
 .st-points-label {
   font-family: var(--px-font-ui) !important;
@@ -1634,11 +1709,22 @@ body[data-skin='cosmic'] .st-tooltip {
   font-weight: 700 !important;
   text-transform: uppercase !important;
   letter-spacing: 0.06em !important;
+  padding-left: 0.06em !important;
+  text-align: center !important;
   color: #ffa6ad !important;
+}
+.st-points-val {
+  justify-content: center !important;
+  align-items: center !important;
 }
 .st-digit {
   font-family: var(--px-font-display) !important;
   font-size: 14px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
   background: var(--px-ink) !important;
   border: 2px solid var(--px-gold) !important;
   box-shadow: none !important;
@@ -1655,7 +1741,13 @@ body[data-skin='cosmic'] .st-tooltip {
   box-shadow: var(--px-frame-stone) !important;
   font-size: 15px !important;
   font-weight: 700 !important;
-  padding: 9px 12px !important;
+  line-height: 1 !important;
+  padding: 10px 12px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  gap: 8px !important;
   transition: none !important;
 }
 .st-respec-btn:hover:not(:disabled) {
@@ -1663,71 +1755,245 @@ body[data-skin='cosmic'] .st-tooltip {
   box-shadow: var(--px-frame-gold) !important;
 }
 
-/* Skill Nodes: Crisp Hard-Beveled Pixel Squares (NO blurry radial glows!) */
+/* Distinct Per-Branch Color Palettes (NO blending into muddy yellow-brown!) */
 .st-node {
-  background: var(--px-surface) !important;
+  --br-bg: #1b1a2b;
+  --br-bg-hi: #2b2944;
+  --br-mid: var(--node-color, #f0b63a);
+  --br-hi: #ffe88a;
+  --br-lo: #0e0d18;
+
+  width: 50px !important;
+  height: 50px !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: var(--br-bg) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow:
-    inset 3px 3px 0 0 var(--node-color, var(--px-gold)),
-    inset -3px -3px 0 0 var(--px-stone-lo),
+    inset 3px 3px 0 0 var(--br-hi),
+    inset -3px -3px 0 0 var(--br-lo),
     0 4px 0 0 var(--px-ink) !important;
   transition: none !important;
 }
+.st-node[data-is-root='1'] {
+  width: 56px !important;
+  height: 56px !important;
+}
+.st-node.st-general-node {
+  width: 50px !important;
+  height: 50px !important;
+}
+
+.st-node[data-branch='worker'] {
+  --br-bg: #0c2b1a;
+  --br-bg-hi: #144d2d;
+  --br-mid: #32e67c;
+  --br-hi: #9effc4;
+  --br-lo: #071b10;
+}
+.st-node[data-branch='warrior'] {
+  --br-bg: #361113;
+  --br-bg-hi: #611c1e;
+  --br-mid: #ff5438;
+  --br-hi: #ffb5a3;
+  --br-lo: #1f0708;
+}
+.st-node[data-branch='scout'] {
+  --br-bg: #0a2438;
+  --br-bg-hi: #124469;
+  --br-mid: #33d6ff;
+  --br-hi: #b5f4ff;
+  --br-lo: #061521;
+}
+.st-node[data-branch='queen'] {
+  --br-bg: #2c0f3d;
+  --br-bg-hi: #501b70;
+  --br-mid: #d963ff;
+  --br-hi: #f2c2ff;
+  --br-lo: #180724;
+}
+.st-node[data-branch='general'] {
+  --br-bg: #2e220b;
+  --br-bg-hi: #543d12;
+  --br-mid: #f5c13b;
+  --br-hi: #fff2a6;
+  --br-lo: #1a1204;
+}
+.st-node[data-branch='phantom'] {
+  --br-bg: #17133d;
+  --br-bg-hi: #2a2370;
+  --br-mid: #6cf5ff;
+  --br-hi: #d6feff;
+  --br-lo: #0b0921;
+}
+
 .st-node svg {
   width: 32px !important;
   height: 32px !important;
+  display: block !important;
+  flex-shrink: 0 !important;
 }
 .st-node::before {
   display: none !important;
 }
-.st-node.shape-circle {
-  /* Chunky octagonal pixel notch instead of smooth browser circle! */
-  clip-path: polygon(
-    6px 0, calc(100% - 6px) 0,
-    100% 6px, 100% calc(100% - 6px),
-    calc(100% - 6px) 100%, 6px 100%,
-    0 calc(100% - 6px), 0 6px
-  ) !important;
+
+/* Evolution Nodes: Straight Golden-Trimmed Pixel Relic Frame (NO crooked 45deg, NO clip-path cutting badges!) */
+.st-node.shape-diamond {
+  width: 54px !important;
+  height: 54px !important;
+  transform: translate(-50%, -50%) !important;
+  clip-path: none !important;
+  border: 3px solid #ffe37a !important;
 }
+.st-node.shape-diamond:hover,
+.st-node.shape-diamond.selected {
+  transform: translate(-50%, -50%) scale(1.08) !important;
+}
+.st-node.shape-diamond > svg,
+.st-node.shape-diamond:hover > svg,
+.st-node.shape-diamond.selected > svg,
+.st-node.shape-diamond .st-node-lock,
+.st-node.shape-diamond .st-secret-q {
+  transform: none !important;
+}
+
+.st-node.shape-circle {
+  clip-path: none !important;
+}
+
+/* Clear Visual Distinction Between Locked / Available / Unlocked / Maxed — ALWAYS Keeping Branch Hue! */
 .st-node.state-locked {
-  background: #13121e !important;
+  background: color-mix(in srgb, var(--br-bg) 55%, #0d0c16) !important;
   box-shadow:
-    inset 3px 3px 0 0 #302d45,
+    inset 3px 3px 0 0 color-mix(in srgb, var(--br-mid) 45%, #2b2940),
     inset -3px -3px 0 0 #090810,
     0 3px 0 0 var(--px-ink) !important;
 }
+.st-node.state-locked svg {
+  opacity: 0.45 !important;
+}
 .st-node.state-available {
-  background: #22263d !important;
+  background: var(--br-bg) !important;
   box-shadow:
-    inset 3px 3px 0 0 var(--px-gold-hi),
-    inset -3px -3px 0 0 var(--node-color, var(--px-gold)),
+    inset 3px 3px 0 0 var(--br-mid),
+    inset -3px -3px 0 0 var(--br-lo),
+    0 4px 0 0 var(--px-ink) !important;
+}
+.st-node.state-unlocked {
+  background: var(--br-bg-hi) !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--br-hi),
+    inset -3px -3px 0 0 var(--br-mid),
     0 4px 0 0 var(--px-ink) !important;
 }
 .st-node.state-maxed {
-  background: #2e2418 !important;
+  background: var(--br-bg-hi) !important;
   box-shadow:
-    inset 3px 3px 0 0 var(--px-gold-hi),
-    inset -3px -3px 0 0 var(--px-gold-lo),
+    inset 3px 3px 0 0 var(--br-hi),
+    inset -3px -3px 0 0 var(--br-mid),
+    0 0 0 2px #ffe37a,
     0 4px 0 0 var(--px-ink) !important;
 }
 .st-node.selected {
   outline: 3px solid #ffffff !important;
   outline-offset: 2px !important;
+  z-index: 6 !important;
 }
+
 .st-node-rank {
+  left: 50% !important;
+  right: auto !important;
+  bottom: -8px !important;
+  transform: translateX(-50%) !important;
+  min-width: 28px !important;
+  padding: 1px 4px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  line-height: 1 !important;
   background: var(--px-ink) !important;
-  border: 2px solid var(--px-gold) !important;
+  border: 2px solid var(--br-mid) !important;
+  color: var(--br-hi) !important;
   font-family: var(--px-font-ui) !important;
   font-size: 12px !important;
   font-weight: 700 !important;
   box-shadow: none !important;
 }
+.st-node.state-maxed .st-node-rank {
+  border-color: #ffe37a !important;
+  color: #ffe37a !important;
+}
 .st-node-lock {
+  left: 50% !important;
+  right: auto !important;
+  bottom: -7px !important;
+  transform: translateX(-50%) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  line-height: 1 !important;
   background: var(--px-ink) !important;
-  border: 2px solid var(--px-stone-hi) !important;
+  border: 2px solid #484466 !important;
   border-radius: 0 !important;
   font-size: 12px !important;
+  padding: 1px 3px !important;
   box-shadow: none !important;
+}
+
+/* Global Text Centering Polish Across Buttons, Cards & Headers (STRICTLY respecting .hidden!) */
+.mbtn-medallion:not(.hidden),
+.action-btn:not(.hidden),
+.modal-close-btn:not(.hidden),
+.menu-corner-btn:not(.hidden),
+.menu-lang-btn:not(.hidden),
+.boosty-link-btn:not(.hidden),
+.tg-donate-btn:not(.hidden),
+.hud-top .pill-btn:not(.hidden),
+.hud-top .icon-btn:not(.hidden),
+.epic-reopen-btn:not(.hidden),
+.sugar-found-cta:not(.hidden) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  line-height: 1 !important;
+}
+.beacon-fab:not(.hidden) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+.beacon-fab-status {
+  text-align: center !important;
+  width: 100% !important;
+}
+.modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+.modal-title-wrap {
+  flex: 1 !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+.modal-header h2 {
+  text-align: center !important;
+}
+.doctrine-card {
+  text-align: center !important;
+  align-items: center !important;
+}
+.doctrine-name,
+.doctrine-pros,
+.doctrine-cons {
+  text-align: center !important;
 }
 
 /* --- 9. SPLASH, INTRO & LANGUAGE PICKER --- */
@@ -1772,6 +2038,11 @@ body[data-skin='cosmic'] .st-tooltip {
 .hint-glow-skills,
 .hint-glow-beacon {
   animation: pixelBorderBlink 0.9s steps(2, end) infinite !important;
+}
+
+/* Absolute guarantee: .hidden ALWAYS wins over any pixel-ui layout rule! */
+.hidden {
+  display: none !important;
 }
 
 @media (max-width: 640px) {

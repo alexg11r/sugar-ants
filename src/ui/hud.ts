@@ -4501,7 +4501,7 @@ export class HudController {
 
       let subText = unlocked
         ? queenBonus > 0
-          ? `${activeCount}/${maxCount} +${queenBonus}♛`
+          ? `${activeCount}/${maxCount}+${queenBonus}`
           : `${activeCount}/${maxCount}`
         : '—';
       let onCooldown = false;
@@ -5156,6 +5156,7 @@ export class HudController {
       btn.style.setProperty('--node-bg', colors.bg);
       btn.style.setProperty('--enter-delay', `${Math.min(200, idx * 28)}ms`);
       btn.dataset.nodeId = node.id;
+      btn.dataset.branch = node.branch;
       btn.title = loc(node.title, node.titleEn);
       btn.innerHTML = buildNodeInnerHtml(node, v.rank, false, v.lockedBadge);
       bindNodeHandlers(btn, node);
@@ -5192,11 +5193,12 @@ export class HudController {
         line.setAttribute('y1', String(y2));
         line.setAttribute('x2', String(x1));
         line.setAttribute('y2', String(y1));
-        line.setAttribute('stroke', bothOwned ? branchColor : 'rgba(130, 122, 168, 0.34)');
-        line.setAttribute('stroke-width', bothOwned ? '4' : '2.5');
-        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('stroke', branchColor);
+        line.setAttribute('stroke-opacity', bothOwned ? '1' : '0.38');
+        line.setAttribute('stroke-width', bothOwned ? '4.5' : '3');
+        line.setAttribute('stroke-linecap', 'square');
         if (bothOwned) line.classList.add('st-link-flow');
-        else line.setAttribute('stroke-dasharray', '5 4');
+        else line.setAttribute('stroke-dasharray', '4 4');
         this.stLinkLines.push({ line, nodeId: node.id, reqId: parent.id, branchColor, owned: bothOwned });
         linksFrag.appendChild(line);
       }
@@ -5216,6 +5218,8 @@ export class HudController {
       el.style.setProperty('--node-bg', colors.bg);
       el.style.setProperty('--enter-delay', `${Math.min(240, idx * 22)}ms`);
       el.dataset.nodeId = node.id;
+      el.dataset.branch = node.branch;
+      if (node.id.endsWith('_root')) el.dataset.isRoot = '1';
       el.innerHTML = buildNodeInnerHtml(node, v.rank, v.secretLocked, v.lockedBadge);
       bindNodeHandlers(el, node);
       this.stNodeMap.set(node.id, { btn: el, secretLocked: v.secretLocked, lockedBadge: v.lockedBadge, rank: v.rank, className: v.className });
