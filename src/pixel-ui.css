@@ -413,22 +413,31 @@ body {
   margin-top: 2px !important;
 }
 .menu-demo-badge {
+  position: absolute !important;
+  top: -18px !important;
+  right: 0 !important;
   background: var(--px-red) !important;
   border: 2px solid var(--px-ink) !important;
   box-shadow: 2px 2px 0 var(--px-ink) !important;
   font-family: var(--px-font-display) !important;
   font-size: 9px !important;
+  line-height: 1 !important;
+  padding: 4px 8px !important;
   color: #fff6dc !important;
 }
 
-/* Main Menu Stack: Bold Chunky Arcade Pixel Buttons — NO boxed icon sockets! */
+/* Main Menu Stack: Bold Chunky Arcade Pixel Buttons — Clean, Centered & Equal Width! */
 .menu-stack-v17 {
   width: min(440px, 92vw) !important;
   gap: 10px !important;
+  margin: 0 auto !important;
 }
 
 .mbtn {
   position: relative;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
   background: var(--px-surface) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-stone) !important;
@@ -436,32 +445,14 @@ body {
   padding: 12px 16px !important;
   min-height: 52px !important;
   gap: 10px !important;
-  justify-content: space-between !important;
   transition: none !important;
 }
 
-/* Remove boxed web icon sockets from menu banners — clean pixel cursor on hover instead! */
-.menu-stack-v17 .mbtn-ico-socket {
-  display: none !important;
-}
-
+/* Kill legacy sanctuary-theme.css .mbtn::before inner border overlay & boxed icon sockets! */
+.menu-stack-v17 .mbtn-ico-socket,
 .mbtn::before {
-  content: '▸';
-  font-family: var(--px-font-ui);
-  font-size: 20px;
-  color: var(--px-gold-hi);
-  width: 14px;
-  text-align: center;
-  opacity: 0;
-  flex-shrink: 0;
-}
-.mbtn:hover::before,
-.mbtn:focus-visible::before {
-  opacity: 1;
-}
-.mbtn.mbtn-play::before {
-  opacity: 1;
-  color: #ffffff;
+  display: none !important;
+  content: none !important;
 }
 
 .mbtn:hover {
@@ -480,24 +471,34 @@ body {
   font-family: var(--px-font-ui) !important;
   font-size: 18px !important;
   font-weight: 700 !important;
+  line-height: 1 !important;
   text-transform: uppercase !important;
-  letter-spacing: 0.06em !important;
+  letter-spacing: 0.05em !important;
   text-shadow: 2px 2px 0 var(--px-ink) !important;
   text-align: left !important;
-  flex: 1 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
 }
 .mbtn-meta {
   font-family: var(--px-font-ui) !important;
-  font-size: 15px !important;
+  font-size: 14px !important;
   font-weight: 700 !important;
+  line-height: 1 !important;
   color: var(--px-gold-hi) !important;
   background: var(--px-surface-lo) !important;
   border: 2px solid var(--px-ink) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  padding: 2px 8px !important;
+  padding: 5px 9px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
   text-shadow: 1px 1px 0 var(--px-ink) !important;
   white-space: nowrap;
+  flex-shrink: 0 !important;
 }
 
 /* Hero Play Button: Chunky Solid Emerald Pixel Slab */
@@ -505,8 +506,8 @@ body {
   background: var(--px-green) !important;
   border: 3px solid var(--px-ink) !important;
   box-shadow: var(--px-frame-green) !important;
-  padding: 15px 18px !important;
-  min-height: 60px !important;
+  padding: 14px 16px !important;
+  min-height: 58px !important;
 }
 .mbtn-play:hover {
   background: #31b867 !important;
@@ -514,15 +515,18 @@ body {
 }
 .mbtn-play .mbtn-label {
   font-family: var(--px-font-display) !important;
-  font-size: 16px !important;
+  font-size: 14px !important;
   font-weight: 400 !important;
-  letter-spacing: 0.08em !important;
+  line-height: 1 !important;
+  letter-spacing: 0.06em !important;
   color: #ffffff !important;
 }
 .mbtn-play .mbtn-meta {
   background: #0d361f !important;
   color: #d6ffe5 !important;
   border-color: #071d11 !important;
+  font-size: 13.5px !important;
+  padding: 5px 8px !important;
 }
 
 .mbtn-shop {
@@ -538,9 +542,13 @@ body {
 }
 
 .menu-duo-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
   gap: 10px !important;
+  width: 100% !important;
 }
 .menu-duo-row .mbtn {
+  width: 100% !important;
   padding: 11px 12px !important;
 }
 .menu-duo-row .mbtn-label {
@@ -596,14 +604,30 @@ body {
   color: #ffffff !important;
 }
 
-/* Menu Footer */
+/* Menu Footer — Strictly Centered Under Menu Stack! */
 .menu-bottom-bar {
-  margin-top: 8px !important;
+  width: min(440px, 92vw) !important;
+  margin: 12px auto 0 !important;
+  padding-top: 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  gap: 8px !important;
+}
+.menu-footer-links {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
   gap: 10px !important;
+  width: 100% !important;
 }
 .credits-author {
   font-size: 14px !important;
   color: var(--px-muted) !important;
+  text-align: center !important;
   text-shadow: 2px 2px 0 var(--px-ink) !important;
 }
 .boosty-link-btn,
@@ -614,7 +638,9 @@ body {
   color: var(--px-text) !important;
   font-size: 14px !important;
   font-weight: 700 !important;
-  padding: 6px 12px !important;
+  line-height: 1 !important;
+  padding: 8px 14px !important;
+  gap: 7px !important;
   transition: none !important;
 }
 .boosty-link-btn:hover,
@@ -1839,28 +1865,70 @@ body[data-skin='cosmic'] .st-tooltip {
   display: none !important;
 }
 
-/* Evolution Nodes: Straight Golden-Trimmed Pixel Relic Frame (NO crooked 45deg, NO clip-path cutting badges!) */
-.st-node.shape-diamond {
-  width: 54px !important;
-  height: 54px !important;
-  transform: translate(-50%, -50%) !important;
-  clip-path: none !important;
+/* Distinct Node Shapes: Square (Standard), Circle (Evolutions!), Diamond (Unique Skills & Masteries!) */
+.st-node.shape-circle {
+  width: 56px !important;
+  height: 56px !important;
+  border-radius: 50% !important;
   border: 3px solid #ffe37a !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--br-hi),
+    inset -3px -3px 0 0 var(--br-mid),
+    0 0 0 3px var(--px-ink),
+    0 5px 0 0 var(--px-ink) !important;
+}
+.st-node.shape-circle.state-locked {
+  border-color: color-mix(in srgb, var(--br-mid) 55%, #3a3852) !important;
+  box-shadow:
+    inset 3px 3px 0 0 color-mix(in srgb, var(--br-mid) 35%, #2a2840),
+    inset -3px -3px 0 0 #090810,
+    0 0 0 3px var(--px-ink),
+    0 4px 0 0 var(--px-ink) !important;
+}
+
+.st-node.shape-diamond {
+  width: 44px !important;
+  height: 44px !important;
+  transform: translate(-50%, -50%) rotate(45deg) !important;
+  clip-path: none !important;
+  border: 3px solid var(--px-ink) !important;
 }
 .st-node.shape-diamond:hover,
 .st-node.shape-diamond.selected {
-  transform: translate(-50%, -50%) scale(1.08) !important;
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.1) !important;
 }
-.st-node.shape-diamond > svg,
+/* General side-panel nodes live in CSS Grid (position: relative), NEVER translate(-50%,-50%)! */
+.st-node.st-general-node.shape-diamond {
+  width: 38px !important;
+  height: 38px !important;
+  margin: 6px auto !important;
+  transform: rotate(45deg) !important;
+}
+.st-node.st-general-node.shape-diamond:hover,
+.st-node.st-general-node.shape-diamond.selected {
+  transform: rotate(45deg) scale(1.08) !important;
+}
+.st-node.shape-diamond > svg {
+  width: 28px !important;
+  height: 28px !important;
+  transform: rotate(-45deg) !important;
+}
 .st-node.shape-diamond:hover > svg,
-.st-node.shape-diamond.selected > svg,
-.st-node.shape-diamond .st-node-lock,
-.st-node.shape-diamond .st-secret-q {
-  transform: none !important;
+.st-node.shape-diamond.selected > svg {
+  transform: rotate(-45deg) !important;
 }
-
-.st-node.shape-circle {
-  clip-path: none !important;
+.st-node.shape-diamond .st-secret-q {
+  transform: rotate(-45deg) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.st-node.shape-diamond .st-node-rank,
+.st-node.shape-diamond .st-node-lock {
+  left: auto !important;
+  right: -11px !important;
+  bottom: -11px !important;
+  transform: rotate(-45deg) !important;
 }
 
 /* Clear Visual Distinction Between Locked / Available / Unlocked / Maxed — ALWAYS Keeping Branch Hue! */
