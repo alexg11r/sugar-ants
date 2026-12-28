@@ -23,6 +23,7 @@ import { BOOSTY_QR_SVG, TELEGRAM_QR_SVG } from '../core/qrAssets';
 import { drawDetailedAnt } from '../core/renderer';
 import { createDoctrineArtCanvas } from './doctrineArt';
 import { hydratePixelIcons, PixelIconId, renderPixelIcon } from './pixelIcons';
+import { renderAntPortraitSvg, renderRichSkillSvg } from './pixelSprites';
 import { installSanctuaryTextures } from './sanctuaryTextures';
 import {
   createMapBiomeStripCanvas,
@@ -101,217 +102,9 @@ const SKIN_OPTIONS: { id: AntSkinId; name: string; nameEn: string }[] = [
   { id: 'royal', name: 'Король', nameEn: 'Royal' }
 ];
 
-/** Handcrafted 16x16 pixel-art skill & ant emblems (shape-rendering="crispEdges", zero smooth web vectors!) */
+/** Handcrafted 24x24 multi-tone pixel-art skill emblems (shape-rendering="crispEdges") */
 function renderSkillSvg(icon: SkillIcon): string {
-  const S = (body: string) =>
-    `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
-  switch (icon) {
-    case 'ant':
-      return S(`
-        <rect x="6" y="2" width="4" height="3" fill="#07070d"/>
-        <rect x="7" y="3" width="2" height="2" fill="currentColor"/>
-        <rect x="5" y="1" width="1" height="2" fill="#ffe37a"/>
-        <rect x="10" y="1" width="1" height="2" fill="#ffe37a"/>
-        <rect x="5" y="5" width="6" height="4" fill="#07070d"/>
-        <rect x="6" y="6" width="4" height="2" fill="currentColor"/>
-        <rect x="7" y="6" width="2" height="1" fill="#ffffff" fill-opacity="0.7"/>
-        <rect x="4" y="9" width="8" height="6" fill="#07070d"/>
-        <rect x="5" y="10" width="6" height="4" fill="currentColor"/>
-        <rect x="6" y="11" width="4" height="1" fill="#ffffff" fill-opacity="0.5"/>
-        <rect x="6" y="13" width="4" height="1" fill="#07070d" fill-opacity="0.45"/>
-        <rect x="2" y="5" width="3" height="1" fill="currentColor"/>
-        <rect x="11" y="5" width="3" height="1" fill="currentColor"/>
-        <rect x="1" y="8" width="4" height="1" fill="currentColor"/>
-        <rect x="11" y="8" width="4" height="1" fill="currentColor"/>
-        <rect x="2" y="11" width="2" height="1" fill="currentColor"/>
-        <rect x="12" y="11" width="2" height="1" fill="currentColor"/>
-        <rect x="1" y="12" width="1" height="2" fill="currentColor"/>
-        <rect x="14" y="12" width="1" height="2" fill="currentColor"/>
-      `);
-    case 'compass':
-      return S(`
-        <rect x="4" y="1" width="8" height="14" fill="#07070d"/>
-        <rect x="1" y="4" width="14" height="8" fill="#07070d"/>
-        <rect x="2" y="2" width="12" height="12" fill="#07070d"/>
-        <rect x="4" y="2" width="8" height="12" fill="currentColor" fill-opacity="0.28"/>
-        <rect x="2" y="4" width="12" height="8" fill="currentColor" fill-opacity="0.28"/>
-        <rect x="4" y="2" width="8" height="1" fill="currentColor"/>
-        <rect x="4" y="13" width="8" height="1" fill="currentColor"/>
-        <rect x="2" y="4" width="1" height="8" fill="currentColor"/>
-        <rect x="13" y="4" width="1" height="8" fill="currentColor"/>
-        <rect x="10" y="4" width="2" height="2" fill="#ffe37a"/>
-        <rect x="9" y="5" width="2" height="2" fill="#fff7cc"/>
-        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
-        <rect x="5" y="9" width="2" height="2" fill="currentColor"/>
-        <rect x="4" y="10" width="2" height="2" fill="currentColor"/>
-      `);
-    case 'sword':
-      return S(`
-        <rect x="2" y="3" width="3" height="7" fill="#07070d"/>
-        <rect x="11" y="3" width="3" height="7" fill="#07070d"/>
-        <rect x="3" y="4" width="2" height="5" fill="currentColor"/>
-        <rect x="11" y="4" width="2" height="5" fill="currentColor"/>
-        <rect x="4" y="9" width="8" height="3" fill="#07070d"/>
-        <rect x="5" y="9" width="6" height="2" fill="currentColor"/>
-        <rect x="6" y="2" width="4" height="7" fill="#07070d"/>
-        <rect x="7" y="3" width="2" height="5" fill="#ffe37a"/>
-        <rect x="7" y="3" width="1" height="3" fill="#ffffff"/>
-        <rect x="5" y="11" width="6" height="3" fill="#07070d"/>
-        <rect x="6" y="12" width="4" height="2" fill="currentColor"/>
-      `);
-    case 'speed':
-      return S(`
-        <rect x="1" y="4" width="5" height="2" fill="#ffe37a"/>
-        <rect x="2" y="7" width="4" height="2" fill="#ffe37a"/>
-        <rect x="8" y="3" width="6" height="3" fill="#07070d"/>
-        <rect x="6" y="6" width="7" height="4" fill="#07070d"/>
-        <rect x="4" y="10" width="7" height="4" fill="#07070d"/>
-        <rect x="9" y="4" width="4" height="2" fill="#ffffff"/>
-        <rect x="7" y="6" width="5" height="3" fill="currentColor"/>
-        <rect x="5" y="9" width="5" height="3" fill="currentColor"/>
-        <rect x="4" y="12" width="4" height="1" fill="currentColor"/>
-      `);
-    case 'hourglass':
-      return S(`
-        <rect x="3" y="1" width="10" height="2" fill="#ffe37a"/>
-        <rect x="3" y="13" width="10" height="2" fill="#ffe37a"/>
-        <rect x="4" y="3" width="8" height="4" fill="#07070d"/>
-        <rect x="6" y="7" width="4" height="2" fill="#07070d"/>
-        <rect x="4" y="9" width="8" height="4" fill="#07070d"/>
-        <rect x="5" y="3" width="6" height="3" fill="currentColor" fill-opacity="0.4"/>
-        <rect x="6" y="4" width="4" height="2" fill="#ffffff" fill-opacity="0.85"/>
-        <rect x="7" y="7" width="2" height="2" fill="#ffe37a"/>
-        <rect x="5" y="10" width="6" height="3" fill="currentColor"/>
-        <rect x="6" y="11" width="4" height="2" fill="#ffe37a"/>
-      `);
-    case 'cleave':
-      return S(`
-        <rect x="6" y="1" width="4" height="6" fill="#07070d"/>
-        <rect x="7" y="2" width="2" height="4" fill="#ffffff"/>
-        <rect x="3" y="6" width="10" height="2" fill="#ffe37a"/>
-        <rect x="2" y="8" width="12" height="5" fill="#07070d"/>
-        <rect x="3" y="9" width="10" height="3" fill="currentColor"/>
-        <rect x="5" y="10" width="6" height="2" fill="#07070d"/>
-        <rect x="2" y="12" width="3" height="2" fill="currentColor"/>
-        <rect x="11" y="12" width="3" height="2" fill="currentColor"/>
-      `);
-    case 'bounce':
-      return S(`
-        <rect x="2" y="11" width="3" height="3" fill="currentColor"/>
-        <rect x="4" y="9" width="2" height="2" fill="currentColor"/>
-        <rect x="6" y="6" width="3" height="3" fill="#ffe37a"/>
-        <rect x="8" y="9" width="2" height="2" fill="currentColor"/>
-        <rect x="9" y="10" width="3" height="3" fill="currentColor"/>
-        <rect x="11" y="7" width="2" height="3" fill="currentColor"/>
-        <rect x="10" y="2" width="5" height="5" fill="#07070d"/>
-        <rect x="11" y="3" width="3" height="3" fill="#ffffff"/>
-        <rect x="12" y="3" width="2" height="2" fill="#ffe37a"/>
-      `);
-    case 'queen':
-      return S(`
-        <rect x="1" y="5" width="14" height="8" fill="#07070d"/>
-        <rect x="7" y="2" width="2" height="3" fill="#fff7cc"/>
-        <rect x="2" y="4" width="2" height="2" fill="#ffe37a"/>
-        <rect x="12" y="4" width="2" height="2" fill="#ffe37a"/>
-        <rect x="2" y="6" width="2" height="5" fill="currentColor"/>
-        <rect x="6" y="5" width="4" height="6" fill="currentColor"/>
-        <rect x="12" y="6" width="2" height="5" fill="currentColor"/>
-        <rect x="4" y="8" width="8" height="3" fill="currentColor"/>
-        <rect x="7" y="8" width="2" height="2" fill="#ffffff"/>
-        <rect x="2" y="12" width="12" height="2" fill="#ffe37a"/>
-      `);
-    case 'brood':
-      return S(`
-        <rect x="5" y="4" width="6" height="8" fill="#07070d"/>
-        <rect x="6" y="5" width="4" height="6" fill="currentColor"/>
-        <rect x="7" y="6" width="2" height="2" fill="#ffffff"/>
-        <rect x="2" y="3" width="3" height="4" fill="currentColor"/>
-        <rect x="11" y="3" width="3" height="4" fill="currentColor"/>
-        <rect x="2" y="9" width="3" height="4" fill="currentColor"/>
-        <rect x="11" y="9" width="3" height="4" fill="currentColor"/>
-        <rect x="3" y="4" width="1" height="1" fill="#ffe37a"/>
-        <rect x="12" y="4" width="1" height="1" fill="#ffe37a"/>
-      `);
-    case 'crystal':
-      return S(`
-        <rect x="6" y="1" width="4" height="14" fill="#07070d"/>
-        <rect x="4" y="4" width="8" height="8" fill="#07070d"/>
-        <rect x="2" y="6" width="12" height="4" fill="#07070d"/>
-        <rect x="7" y="2" width="2" height="12" fill="currentColor"/>
-        <rect x="5" y="5" width="6" height="6" fill="currentColor"/>
-        <rect x="3" y="7" width="10" height="2" fill="currentColor"/>
-        <rect x="6" y="4" width="2" height="3" fill="#ffffff"/>
-        <rect x="5" y="6" width="2" height="2" fill="#ffffff" fill-opacity="0.7"/>
-      `);
-    case 'swarm':
-      return S(`
-        <rect x="2" y="5" width="6" height="6" fill="#07070d"/>
-        <rect x="3" y="6" width="4" height="4" fill="currentColor"/>
-        <rect x="4" y="7" width="1" height="1" fill="#ffffff"/>
-        <rect x="7" y="9" width="6" height="5" fill="#07070d"/>
-        <rect x="8" y="10" width="4" height="3" fill="currentColor"/>
-        <rect x="9" y="11" width="1" height="1" fill="#ffffff"/>
-        <rect x="11" y="2" width="2" height="6" fill="#ffe37a"/>
-        <rect x="9" y="4" width="6" height="2" fill="#ffe37a"/>
-      `);
-    case 'poison':
-      return S(`
-        <rect x="6" y="1" width="4" height="4" fill="#07070d"/>
-        <rect x="7" y="2" width="2" height="3" fill="currentColor"/>
-        <rect x="3" y="5" width="10" height="9" fill="#07070d"/>
-        <rect x="4" y="6" width="8" height="7" fill="currentColor" fill-opacity="0.4"/>
-        <rect x="4" y="9" width="8" height="4" fill="#8dff3b"/>
-        <rect x="5" y="10" width="2" height="2" fill="#e8ff99"/>
-        <rect x="9" y="8" width="2" height="2" fill="#e8ff99"/>
-        <rect x="6" y="1" width="4" height="1" fill="#ffe37a"/>
-      `);
-    case 'evo':
-      return S(`
-        <rect x="6" y="1" width="4" height="14" fill="#07070d"/>
-        <rect x="1" y="6" width="14" height="4" fill="#07070d"/>
-        <rect x="4" y="4" width="8" height="8" fill="#07070d"/>
-        <rect x="7" y="2" width="2" height="12" fill="#ffe37a"/>
-        <rect x="2" y="7" width="12" height="2" fill="#ffe37a"/>
-        <rect x="5" y="5" width="6" height="6" fill="currentColor"/>
-        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
-      `);
-    case 'radar':
-      return S(`
-        <rect x="3" y="2" width="10" height="12" fill="#07070d"/>
-        <rect x="2" y="3" width="12" height="10" fill="#07070d"/>
-        <rect x="4" y="3" width="8" height="10" fill="currentColor" fill-opacity="0.22"/>
-        <rect x="3" y="4" width="10" height="8" fill="currentColor" fill-opacity="0.22"/>
-        <rect x="4" y="3" width="8" height="1" fill="currentColor"/>
-        <rect x="4" y="12" width="8" height="1" fill="currentColor"/>
-        <rect x="3" y="4" width="1" height="8" fill="currentColor"/>
-        <rect x="12" y="4" width="1" height="8" fill="currentColor"/>
-        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
-        <rect x="9" y="5" width="2" height="2" fill="#ffe37a"/>
-        <rect x="11" y="4" width="1" height="1" fill="#ffe37a"/>
-        <rect x="10" y="10" width="2" height="2" fill="#ffe37a"/>
-      `);
-    case 'beacon':
-      return S(`
-        <rect x="4" y="2" width="8" height="7" fill="#07070d"/>
-        <rect x="5" y="9" width="6" height="3" fill="#07070d"/>
-        <rect x="6" y="12" width="4" height="3" fill="#07070d"/>
-        <rect x="5" y="3" width="6" height="5" fill="currentColor"/>
-        <rect x="6" y="8" width="4" height="3" fill="currentColor"/>
-        <rect x="7" y="11" width="2" height="3" fill="currentColor"/>
-        <rect x="7" y="4" width="2" height="3" fill="#fff7cc"/>
-      `);
-    case 'phase':
-      return S(`
-        <rect x="4" y="2" width="8" height="2" fill="currentColor"/>
-        <rect x="4" y="12" width="8" height="2" fill="currentColor"/>
-        <rect x="2" y="4" width="2" height="8" fill="#d29bff"/>
-        <rect x="12" y="4" width="2" height="8" fill="#d29bff"/>
-        <rect x="5" y="5" width="6" height="6" fill="#07070d"/>
-        <rect x="6" y="5" width="4" height="6" fill="currentColor"/>
-        <rect x="5" y="6" width="6" height="4" fill="currentColor"/>
-        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
-      `);
-  }
+  return renderRichSkillSvg(icon);
 }
 
 /** Crisp pixel-textured SVG rock block previews for the elevated Guide Codex! */
@@ -3026,10 +2819,9 @@ export class HudController {
       const btn = document.createElement('button');
       btn.className = `ant-btn${st.selectedAnt === id && unlocked ? ' active' : ''}${!unlocked || onCooldown ? ' locked' : ''}`;
       btn.style.setProperty('--ant-color', cfg.color);
-      const iconType: SkillIcon = id === 'queen' ? 'queen' : id === 'compass' ? 'compass' : 'ant';
       const shortNm = loc(cfg.shortName, cfg.shortNameEn);
       btn.innerHTML = `
-        <span class="ant-icon-svg" style="color:${cfg.color}">${renderSkillSvg(iconType)}</span>
+        <span class="ant-icon-svg" style="color:${cfg.color}">${renderAntPortraitSvg(id)}</span>
         <span class="ant-name">${unlocked ? shortNm : '🔒 ' + shortNm}</span>
         <span class="ant-count">${sub}</span>
       `;
@@ -4668,11 +4460,10 @@ export class HudController {
         const btn = document.createElement('button');
         btn.className = 'ant-btn';
         btn.style.setProperty('--ant-color', cfg.color);
-        const iconType: SkillIcon = id === 'queen' ? 'queen' : id === 'compass' ? 'compass' : id === 'phantom' ? 'phase' : 'ant';
         btn.innerHTML = `
           <span class="ant-key">${cfg.hotkey}</span>
           <span class="ant-evo-pip" aria-hidden="true">✦</span>
-          <span class="ant-icon-svg" style="color:${cfg.color}">${renderSkillSvg(iconType)}</span>
+          <span class="ant-icon-svg" style="color:${cfg.color}">${renderAntPortraitSvg(id)}</span>
           <span class="ant-name"></span>
           <span class="ant-count"></span>
           <div class="ant-build-tooltip" role="tooltip"></div>
@@ -4962,14 +4753,13 @@ export class HudController {
       const cfg = ANT_TYPES[id];
       const unlocked = skillTree.isAntUnlocked(id);
       const enabled = Boolean(s.autoSummonTypes[id]);
-      const iconType: SkillIcon = id === 'queen' ? 'queen' : id === 'compass' ? 'compass' : id === 'phantom' ? 'phase' : 'ant';
       const chip = document.createElement('button');
       chip.className = `auto-ant-chip${enabled ? ' enabled' : ''}${unlocked ? '' : ' ant-locked'}`;
       chip.dataset.ant = id;
       chip.style.setProperty('--ant-color', cfg.color);
       chip.title = loc(cfg.name, cfg.nameEn);
       chip.innerHTML = `
-        <span class="auto-ant-ico">${renderSkillSvg(iconType)}</span>
+        <span class="auto-ant-ico">${renderAntPortraitSvg(id)}</span>
         <span class="auto-ant-name">${escapeHtml(loc(cfg.shortName, cfg.shortNameEn))}</span>
         <span class="auto-ant-state">${enabled ? '✓' : '—'}</span>
       `;
@@ -7065,12 +6855,11 @@ export class HudController {
       if (id === 'phantom' && !skillTree.state.secretAntUnlocked) continue;
       const cfg = ANT_TYPES[id];
       const enabled = Boolean(s.autoSummonTypes[id]);
-      const iconType: SkillIcon = id === 'queen' ? 'queen' : id === 'compass' ? 'compass' : id === 'phantom' ? 'phase' : 'ant';
       const chip = document.createElement('button');
       chip.className = `auto-ant-chip${enabled ? ' enabled' : ''}`;
       chip.style.setProperty('--ant-color', cfg.color);
       chip.innerHTML = `
-        <span class="auto-ant-ico">${renderSkillSvg(iconType)}</span>
+        <span class="auto-ant-ico">${renderAntPortraitSvg(id)}</span>
         <span class="auto-ant-name">${escapeHtml(loc(cfg.shortName, cfg.shortNameEn))}</span>
         <span class="auto-ant-state">${enabled ? '✓' : '—'}</span>
       `;
