@@ -1,0 +1,1766 @@
+/* ============================================================================
+   SUGAR ANTS — AUTHENTIC PIXEL-ART GAME UI
+   Zero CSS gradients. Zero rounded web corners. Zero blurred neon glows.
+   Zero microscopic SaaS text or redundant icon+label clutter.
+   Built strictly on crisp pixel typography, hard 3px stepped pixel frames,
+   flat 3-tone subterranean palette, and chunky arcade press physics.
+   ============================================================================ */
+
+/* --- 1. LOCAL OFFLINE PIXEL FONTS (CYRILLIC + LATIN) --- */
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/PressStart2P-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/PressStart2P-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/PixelifySans-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/PixelifySans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* --- 2. CORE PIXEL-ART GAME PALETTE & TOKENS --- */
+:root {
+  --px-font-display: 'Press Start 2P', 'Pixelify Sans', monospace;
+  --px-font-ui: 'Pixelify Sans', monospace;
+
+  --px-ink: #07070d;
+  --px-bg: #12111d;
+  --px-surface: #1b1a2b;
+  --px-surface-hi: #282640;
+  --px-surface-lo: #11101b;
+
+  --px-stone-hi: #4f4a70;
+  --px-stone-mid: #322f4a;
+  --px-stone-lo: #0d0c16;
+
+  --px-gold: #e0a63a;
+  --px-gold-hi: #ffe37a;
+  --px-gold-lo: #6e4612;
+
+  --px-green: #269c56;
+  --px-green-hi: #6cf09c;
+  --px-green-lo: #114728;
+
+  --px-red: #b83244;
+  --px-red-hi: #ff7a88;
+  --px-red-lo: #57141f;
+
+  --px-text: #f4ebd2;
+  --px-muted: #b0a68d;
+
+  /* Reusable hard 0-blur pixel bevels */
+  --px-frame-stone:
+    inset 3px 3px 0 0 var(--px-stone-hi),
+    inset -3px -3px 0 0 var(--px-stone-lo),
+    0 4px 0 0 var(--px-ink);
+  --px-frame-gold:
+    inset 3px 3px 0 0 var(--px-gold-hi),
+    inset -3px -3px 0 0 var(--px-gold-lo),
+    0 4px 0 0 var(--px-ink);
+  --px-frame-green:
+    inset 3px 3px 0 0 var(--px-green-hi),
+    inset -3px -3px 0 0 var(--px-green-lo),
+    0 4px 0 0 var(--px-ink);
+  --px-frame-red:
+    inset 3px 3px 0 0 var(--px-red-hi),
+    inset -3px -3px 0 0 var(--px-red-lo),
+    0 4px 0 0 var(--px-ink);
+  --px-frame-pressed:
+    inset 3px 3px 0 0 var(--px-stone-lo),
+    inset -3px -3px 0 0 var(--px-stone-hi),
+    0 1px 0 0 var(--px-ink);
+  --px-frame-window:
+    inset 3px 3px 0 0 var(--px-gold),
+    inset -3px -3px 0 0 var(--px-gold-lo),
+    inset 6px 6px 0 0 var(--px-ink),
+    inset -6px -6px 0 0 var(--px-ink),
+    8px 8px 0 0 rgba(5, 5, 11, 0.85);
+}
+
+/* Skin theme tinting (flat solid palette swaps — zero gradients!) */
+body[data-skin='alien'] {
+  --px-gold: #45d17a;
+  --px-gold-hi: #a6ffbe;
+  --px-gold-lo: #185e36;
+  --px-surface: #1b1424;
+  --px-surface-hi: #2a1d38;
+  --px-stone-hi: #60447a;
+}
+body[data-skin='cosmic'] {
+  --px-gold: #9a74ff;
+  --px-gold-hi: #d8c4ff;
+  --px-gold-lo: #45298a;
+  --px-surface: #12172b;
+  --px-surface-hi: #1d2545;
+  --px-stone-hi: #4d5f99;
+}
+body[data-skin='royal'] {
+  --px-gold: #f0b840;
+  --px-gold-hi: #fff0a8;
+  --px-gold-lo: #7a4e10;
+}
+body[data-skin='cyber'] {
+  --px-gold: #36d8e8;
+  --px-gold-hi: #a8f8ff;
+  --px-gold-lo: #165e6e;
+}
+
+/* --- 3. GLOBAL RESET: KILL ALL WEB-SLOP ROUNDING, BLUR & SMOOTH FONTS --- */
+html,
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--px-font-ui) !important;
+  -webkit-font-smoothing: none;
+  image-rendering: pixelated;
+}
+
+body {
+  color: var(--px-text) !important;
+  background: var(--px-ink) !important;
+  font-size: 16px;
+}
+
+/* Kill ALL CSS border-radius on UI containers & controls (100% hard-edged pixel art!) */
+.mbtn,
+.mbtn-meta,
+.mbtn-ico-socket,
+.mbtn-mini,
+.mbtn-medallion,
+.mbtn-util,
+.menu-corner-btn,
+.menu-lang-btn,
+.menu-title-frame,
+.menu-demo-badge,
+.boosty-link-btn,
+.tg-donate-btn,
+.full-game-popover,
+.pill-btn,
+.icon-btn,
+.hud-top .pill-btn,
+.hud-top .icon-btn,
+.dot-accent,
+.codex-dot,
+.stat-chip,
+.hud-telemetry-bar,
+.beacon-fab,
+.beacon-fab-key,
+.auto-config-pill,
+.auto-popover,
+.auto-mode-chip,
+.auto-ant-chip,
+.touch-cam-btn,
+.dock-inner,
+.ant-btn,
+.ant-key,
+.ant-build-tooltip,
+.upgrade-btn,
+.upgrade-badge,
+.tutorial-hint,
+.toast,
+.epic-clear-banner,
+.epic-reopen-btn,
+.epic-stat-chip,
+.epic-chronicle-pill,
+.rock-inspector,
+.rock-insp-bar,
+.sugar-found-card,
+.sugar-found-cta,
+.sugar-stat-pill,
+.modal-card,
+.modal-close-btn,
+.modal-scene-wrap,
+.codex-nav-bar,
+.codex-tab,
+.guide-tabs,
+.guide-tab,
+.guide-card,
+.guide-icon-box,
+.guide-chip,
+.guide-evo-box,
+.card-row,
+.map-level-row,
+.map-biome-thumb,
+.map-biome-idx,
+.map-teaser-pill,
+.rift-banner-card,
+.doctrine-card,
+.doctrine-art-canvas,
+.doctrine-balanced-btn,
+.doctrine-locked-note,
+.doctrine-hud-tooltip,
+.dig-hud-tooltip,
+.challenge-card,
+.challenge-icon,
+.challenge-map-tag,
+.blessing-card,
+.blessing-icon-box,
+.blessing-formula,
+.shop-balance-bar,
+.shop-balance-pill,
+.shop-item-card,
+.shop-preview-canvas,
+.shop-compare-bar,
+.shop-compare-canvas,
+.shop-trail-card,
+.shop-trail-preview,
+.ach-card,
+.ach-icon-box,
+.ach-summary-bar,
+.ach-progress-track,
+.ach-mini-track,
+.artifact-card,
+.artifact-icon-box,
+.artifact-hero-icon,
+.artifact-buff-pill,
+.mutation-choice,
+.mutation-icon,
+.mut-pending-banner,
+.gallery-card,
+.gallery-locked-box,
+.gallery-lightbox-frame,
+.stat-kpi-card,
+.stats-mini-item,
+.record-row,
+.changelog-entry,
+.changelog-ver,
+.save-transfer-box,
+.save-code-input,
+.save-loaded-stat,
+.story-preview-box,
+.sugar-blessing-callout,
+.outpost-role-btn,
+.track-card,
+.vol-mute-btn,
+.settings-select,
+.action-btn,
+.badge-done,
+.diff-badge,
+.lang-pick-card,
+.st-close-btn,
+.st-back-key,
+.st-general-panel,
+.st-tooltip,
+.st-points-box,
+.st-digit,
+.st-respec-btn,
+.st-tt-buy,
+.st-tag,
+.st-node,
+.st-node-rank,
+.st-node-lock,
+.mp-vote-banner,
+.mp-chat-box,
+.mp-chat-input,
+.mp-input,
+.demo-qr-card,
+.demo-qr-btn {
+  border-radius: 0 !important;
+  border-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Remove decorative web sheen/glow divs completely */
+.mbtn-sheen,
+.menu-title-sweep,
+.sugar-card-sheen,
+.epic-clear-glow,
+.mc-corner,
+.menu-title-frame .frame-corner {
+  display: none !important;
+}
+
+/* Crisp pixel scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--px-ink);
+  border-left: 3px solid var(--px-stone-lo);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--px-stone-hi);
+  border: 2px solid var(--px-ink);
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--px-gold);
+}
+
+/* --- 4. MAIN MENU — AUTHENTIC PIXEL-ART GAME TITLE SCREEN --- */
+.menu-top-left-bar {
+  gap: 8px !important;
+}
+
+.menu-corner-btn,
+.menu-lang-btn {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-text) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  padding: 6px 12px !important;
+  gap: 7px !important;
+  transition: none !important;
+}
+.menu-corner-btn:hover,
+.menu-lang-btn:hover {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-gold-hi) !important;
+  transform: none !important;
+}
+.menu-corner-btn:active,
+.menu-lang-btn:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.menu-currency-pill {
+  color: var(--px-gold-hi) !important;
+}
+.menu-blessings-pill {
+  color: var(--px-gold-hi) !important;
+}
+.menu-corner-btn .px-ico,
+.menu-lang-btn .px-ico {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+/* Clean floating pixel title lockup (NO fake bordered web box!) */
+.menu-logo-lockup {
+  gap: 6px !important;
+  margin-bottom: 10px !important;
+}
+.menu-logo-crest {
+  width: 42px !important;
+  height: 42px !important;
+  filter: drop-shadow(3px 3px 0 var(--px-ink)) !important;
+}
+.menu-title-frame {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 6px 10px !important;
+  overflow: visible !important;
+}
+.menu-title-frame.logo-sparkling {
+  border: none !important;
+  box-shadow: none !important;
+  transform: scale(1.03);
+}
+.menu-title-top {
+  font-family: var(--px-font-display) !important;
+  font-size: clamp(28px, 4.4vw, 44px) !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0.14em !important;
+  padding-left: 0.14em !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  color: var(--px-gold-hi) !important;
+  text-shadow:
+    4px 4px 0 var(--px-gold-lo),
+    6px 6px 0 var(--px-ink),
+    -2px -2px 0 var(--px-ink),
+    2px -2px 0 var(--px-ink),
+    -2px 2px 0 var(--px-ink) !important;
+}
+.menu-title-bottom {
+  font-family: var(--px-font-display) !important;
+  font-size: clamp(20px, 3vw, 30px) !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.22em !important;
+  padding-left: 0.22em !important;
+  margin-top: 4px !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  color: var(--px-green-hi) !important;
+  text-shadow:
+    3px 3px 0 var(--px-green-lo),
+    5px 5px 0 var(--px-ink),
+    -2px -2px 0 var(--px-ink),
+    2px -2px 0 var(--px-ink),
+    -2px 2px 0 var(--px-ink) !important;
+}
+.menu-tagline {
+  font-family: var(--px-font-ui) !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.12em !important;
+  padding-left: 0.12em !important;
+  color: var(--px-text) !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  margin-top: 2px !important;
+}
+.menu-demo-badge {
+  background: var(--px-red) !important;
+  border: 2px solid var(--px-ink) !important;
+  box-shadow: 2px 2px 0 var(--px-ink) !important;
+  font-family: var(--px-font-display) !important;
+  font-size: 9px !important;
+  color: #fff6dc !important;
+}
+
+/* Main Menu Stack: Bold Chunky Arcade Pixel Buttons — NO boxed icon sockets! */
+.menu-stack-v17 {
+  width: min(440px, 92vw) !important;
+  gap: 10px !important;
+}
+
+.mbtn {
+  position: relative;
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-text) !important;
+  padding: 12px 16px !important;
+  min-height: 52px !important;
+  gap: 10px !important;
+  justify-content: space-between !important;
+  transition: none !important;
+}
+
+/* Remove boxed web icon sockets from menu banners — clean pixel cursor on hover instead! */
+.menu-stack-v17 .mbtn-ico-socket {
+  display: none !important;
+}
+
+.mbtn::before {
+  content: '▸';
+  font-family: var(--px-font-ui);
+  font-size: 20px;
+  color: var(--px-gold-hi);
+  width: 14px;
+  text-align: center;
+  opacity: 0;
+  flex-shrink: 0;
+}
+.mbtn:hover::before,
+.mbtn:focus-visible::before {
+  opacity: 1;
+}
+.mbtn.mbtn-play::before {
+  opacity: 1;
+  color: #ffffff;
+}
+
+.mbtn:hover {
+  background: var(--px-surface-hi) !important;
+  border-color: var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-gold-hi) !important;
+  transform: none !important;
+}
+.mbtn:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+
+.mbtn-label {
+  font-family: var(--px-font-ui) !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  text-align: left !important;
+  flex: 1 !important;
+}
+.mbtn-meta {
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: var(--px-gold-hi) !important;
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-ink) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 2px 8px !important;
+  text-shadow: 1px 1px 0 var(--px-ink) !important;
+  white-space: nowrap;
+}
+
+/* Hero Play Button: Chunky Solid Emerald Pixel Slab */
+.mbtn-play {
+  background: var(--px-green) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-green) !important;
+  padding: 15px 18px !important;
+  min-height: 60px !important;
+}
+.mbtn-play:hover {
+  background: #31b867 !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+.mbtn-play .mbtn-label {
+  font-family: var(--px-font-display) !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.08em !important;
+  color: #ffffff !important;
+}
+.mbtn-play .mbtn-meta {
+  background: #0d361f !important;
+  color: #d6ffe5 !important;
+  border-color: #071d11 !important;
+}
+
+.mbtn-shop {
+  background: #332118 !important;
+  box-shadow:
+    inset 3px 3px 0 0 #8a5628,
+    inset -3px -3px 0 0 #170e0a,
+    0 4px 0 0 var(--px-ink) !important;
+}
+.mbtn-shop:hover {
+  background: #422b1e !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+
+.menu-duo-row {
+  gap: 10px !important;
+}
+.menu-duo-row .mbtn {
+  padding: 11px 12px !important;
+}
+.menu-duo-row .mbtn-label {
+  font-size: 16px !important;
+}
+
+/* Bottom 4 Menu Buttons: Clean 2x2 or 4-col Chunky Pixel Text Buttons (NO stacked icon+microtext!) */
+.menu-medallion-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 8px !important;
+}
+.mbtn-medallion {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-text) !important;
+  padding: 11px 6px !important;
+  min-height: 44px !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  justify-content: center !important;
+  align-items: center !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  transition: none !important;
+}
+.mbtn-medallion .med-ico {
+  display: none !important;
+}
+.mbtn-medallion:hover {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-gold-hi) !important;
+  transform: none !important;
+}
+.mbtn-medallion:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.mbtn-medallion-exit {
+  background: #33161f !important;
+  box-shadow:
+    inset 3px 3px 0 0 #7a2c3d,
+    inset -3px -3px 0 0 #17080d,
+    0 4px 0 0 var(--px-ink) !important;
+  color: #ffc8ce !important;
+}
+.mbtn-medallion-exit:hover {
+  background: #471d29 !important;
+  box-shadow: var(--px-frame-red) !important;
+  color: #ffffff !important;
+}
+
+/* Menu Footer */
+.menu-bottom-bar {
+  margin-top: 8px !important;
+  gap: 10px !important;
+}
+.credits-author {
+  font-size: 14px !important;
+  color: var(--px-muted) !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.boosty-link-btn,
+.tg-donate-btn {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-text) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  padding: 6px 12px !important;
+  transition: none !important;
+}
+.boosty-link-btn:hover,
+.tg-donate-btn:hover {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-gold-hi) !important;
+  transform: none !important;
+}
+.full-game-popover {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-window) !important;
+  font-size: 14px !important;
+  padding: 12px 14px !important;
+}
+
+/* --- 5. IN-GAME HUD — TRANSPARENT TOP BAR + CHUNKY PIXEL HOTBARS --- */
+.hud-top,
+body[data-skin='alien'] .hud-top,
+body[data-skin='cosmic'] .hud-top {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 10px 14px !important;
+}
+
+.hud-top .icon-btn,
+.hud-top .pill-btn {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  border-radius: 0 !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-text) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  padding: 6px 11px !important;
+  min-height: 38px !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  transition: none !important;
+}
+.dot-accent {
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 0 !important;
+  background: var(--px-green-hi) !important;
+  box-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.hud-top .icon-btn {
+  padding: 6px 8px !important;
+  min-width: 38px !important;
+  justify-content: center !important;
+}
+.hud-top .icon-btn:hover,
+.hud-top .pill-btn:hover {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-gold-hi) !important;
+  border-color: var(--px-ink) !important;
+}
+.hud-top .icon-btn:active,
+.hud-top .pill-btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.hud-top .icon-btn .px-ico,
+.hud-top .pill-btn .px-ico,
+.stat-chip .px-ico {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+/* Strip redundant icon from Codex HUD text button & chevron from Map button */
+#btn-codex-hud .px-ico {
+  display: none !important;
+}
+#btn-levels .chevron {
+  display: none !important;
+}
+
+/* Central Floating Telemetry Plaque */
+.hud-telemetry-bar {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  padding: 4px 12px !important;
+  gap: 12px !important;
+  min-height: 38px !important;
+}
+.hud-telemetry-bar .stat-chip {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: var(--px-text) !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  gap: 6px !important;
+  padding: 2px 2px !important;
+}
+#chip-sp {
+  color: var(--px-gold-hi) !important;
+}
+#doctrine-chip {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--doc-accent, var(--px-gold)) !important;
+  padding: 2px 8px !important;
+  font-size: 14px !important;
+}
+.challenge-chip {
+  background: #3d2112 !important;
+  border: 2px solid var(--px-gold) !important;
+  padding: 2px 8px !important;
+  font-size: 14px !important;
+}
+
+/* Left Quick-Action Hotbar: Pure Chunky Pixel Icon Slots (NO squished 9px labels!) */
+.beacon-left-dock {
+  gap: 10px !important;
+}
+.beacon-fab {
+  width: 58px !important;
+  height: 58px !important;
+  padding: 6px 4px 4px !important;
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 2px !important;
+  transition: none !important;
+}
+.beacon-fab:hover {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  border-color: var(--px-ink) !important;
+}
+.beacon-fab:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.beacon-fab.auto-on,
+.beacon-fab.beacon-active,
+.beacon-fab.beacon-set,
+.beacon-fab.overdrive-active {
+  background: #1b4730 !important;
+  box-shadow: var(--px-frame-green) !important;
+}
+.beacon-fab-icon .px-ico {
+  width: 24px !important;
+  height: 24px !important;
+}
+/* Hide redundant tiny text labels under action icons — icons + hotkeys + status strip say it all! */
+.beacon-fab-label {
+  display: none !important;
+}
+.beacon-fab-status {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  color: var(--px-gold-hi) !important;
+  text-shadow: 1px 1px 0 var(--px-ink) !important;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.beacon-fab-key {
+  top: 2px !important;
+  left: 2px !important;
+  padding: 1px 4px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  font-weight: 700 !important;
+  background: var(--px-ink) !important;
+  border: none !important;
+  color: var(--px-gold-hi) !important;
+}
+.auto-config-pill {
+  width: 30px !important;
+  height: 30px !important;
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  transition: none !important;
+}
+.auto-config-pill:hover,
+.auto-config-pill.active {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+.auto-popover {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-window) !important;
+  padding: 14px !important;
+  font-size: 14px !important;
+}
+.auto-pop-title {
+  font-family: var(--px-font-display) !important;
+  font-size: 11px !important;
+  color: var(--px-gold-hi) !important;
+}
+.auto-pop-label,
+.auto-pop-hint {
+  font-size: 14px !important;
+  color: var(--px-muted) !important;
+}
+.auto-mode-chip,
+.auto-ant-chip {
+  background: var(--px-surface) !important;
+  border: 2px solid var(--px-ink) !important;
+  box-shadow: inset 2px 2px 0 var(--px-stone-hi), inset -2px -2px 0 var(--px-stone-lo) !important;
+  color: var(--px-text) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  padding: 5px 8px !important;
+}
+.auto-mode-chip.active,
+.auto-ant-chip.enabled {
+  background: #1c4d32 !important;
+  box-shadow: inset 2px 2px 0 var(--px-green-hi), inset -2px -2px 0 var(--px-green-lo) !important;
+  color: #ffffff !important;
+}
+
+/* Bottom Ant Hotbar: Clean Chunky Pixel RPG Inventory Slots (NO tiny ant-name clutter!) */
+.dock-inner,
+body[data-skin='alien'] .dock-inner,
+body[data-skin='cosmic'] .dock-inner {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 8px !important;
+}
+.dock-divider {
+  width: 3px !important;
+  height: 40px !important;
+  background: var(--px-gold) !important;
+  box-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.ant-bar {
+  gap: 8px !important;
+}
+.ant-btn {
+  width: 62px !important;
+  height: 62px !important;
+  min-width: 62px !important;
+  padding: 5px 4px 4px !important;
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 2px !important;
+  transition: none !important;
+}
+.ant-btn:hover:not(.locked) {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  transform: translateY(-2px) !important;
+}
+.ant-btn:active:not(.locked) {
+  transform: translateY(2px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.ant-btn.active {
+  background: #2f2a4a !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--ant-color, var(--px-gold-hi)),
+    inset -3px -3px 0 0 var(--px-gold-lo),
+    0 4px 0 0 var(--px-ink) !important;
+  transform: translateY(-3px) !important;
+}
+.ant-btn.has-evo {
+  border-color: var(--px-ink) !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--px-gold-hi),
+    inset -3px -3px 0 0 var(--px-gold-lo),
+    0 4px 0 0 var(--px-ink) !important;
+}
+.ant-btn.locked {
+  background: #12111c !important;
+  opacity: 0.65 !important;
+}
+.ant-icon-svg {
+  width: 28px !important;
+  height: 28px !important;
+}
+/* Kill redundant microscopic ant-name under hotbar icon — hover tooltip shows full build! */
+.ant-name {
+  display: none !important;
+}
+.ant-count {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--px-text) !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  line-height: 1 !important;
+}
+.auto-ant-name,
+.auto-ant-state {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+.ant-key {
+  top: 2px !important;
+  left: 2px !important;
+  background: var(--px-ink) !important;
+  border: none !important;
+  color: var(--px-gold-hi) !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  font-weight: 700 !important;
+  padding: 1px 4px !important;
+}
+.ant-evo-pip {
+  font-size: 12px !important;
+  text-shadow: 1px 1px 0 var(--px-ink) !important;
+}
+
+/* Chunky Crimson-Gold Pixel Skills Button */
+.upgrade-btn {
+  height: 62px !important;
+  padding: 0 16px !important;
+  background: var(--px-red) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-red) !important;
+  color: #fff6dc !important;
+  gap: 8px !important;
+  transition: none !important;
+}
+.upgrade-btn:hover {
+  background: #d13d50 !important;
+  box-shadow: var(--px-frame-gold) !important;
+  transform: translateY(-2px) !important;
+}
+.upgrade-btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.upgrade-label {
+  font-family: var(--px-font-ui) !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.upgrade-badge {
+  background: var(--px-gold-hi) !important;
+  color: var(--px-ink) !important;
+  border: 2px solid var(--px-ink) !important;
+  box-shadow: 2px 2px 0 var(--px-ink) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+/* --- 6. TOOLTIPS, TOASTS, ROCK INSPECTOR & BANNERS --- */
+.ant-build-tooltip,
+.doctrine-hud-tooltip,
+.dig-hud-tooltip {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--px-gold),
+    inset -3px -3px 0 0 var(--px-gold-lo),
+    4px 4px 0 0 rgba(5, 5, 11, 0.85) !important;
+  padding: 10px 12px !important;
+  font-size: 14px !important;
+}
+.abt-title,
+.doc-tt-head {
+  font-family: var(--px-font-display) !important;
+  font-size: 11px !important;
+  margin-bottom: 6px !important;
+}
+.abt-stats,
+.abt-evo,
+.abt-mut,
+.doc-tt-pros,
+.doc-tt-cons {
+  font-size: 14px !important;
+  line-height: 1.35 !important;
+}
+
+.tutorial-hint,
+.toast {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-text) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  padding: 9px 14px !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.toast-ach {
+  background: #2b2112 !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+
+.rock-inspector {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  font-size: 14px !important;
+  padding: 6px 10px !important;
+}
+.rock-insp-hp {
+  font-family: var(--px-font-ui) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
+.rock-insp-bar {
+  height: 6px !important;
+  background: var(--px-ink) !important;
+  border: 1px solid var(--px-stone-hi) !important;
+}
+.rock-insp-fill {
+  background: var(--px-green-hi) !important;
+}
+
+.epic-clear-banner {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-window) !important;
+}
+.epic-clear-title {
+  font-family: var(--px-font-display) !important;
+  font-size: 16px !important;
+  color: var(--px-gold-hi) !important;
+  text-shadow: 3px 3px 0 var(--px-ink) !important;
+}
+.epic-clear-badge {
+  font-family: var(--px-font-display) !important;
+  font-size: 10px !important;
+  color: var(--px-green-hi) !important;
+}
+.epic-stat-chip,
+.epic-chronicle-pill {
+  background: var(--px-surface) !important;
+  border: 2px solid var(--px-ink) !important;
+  box-shadow: inset 2px 2px 0 var(--px-stone-hi) !important;
+  font-size: 14px !important;
+  padding: 4px 9px !important;
+}
+.epic-reopen-btn {
+  background: var(--px-gold) !important;
+  color: var(--px-ink) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  transition: none !important;
+}
+.epic-reopen-btn:hover {
+  background: var(--px-gold-hi) !important;
+  transform: none !important;
+}
+
+.sugar-found-card {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-window) !important;
+}
+.sugar-found-title {
+  font-family: var(--px-font-display) !important;
+  font-size: 20px !important;
+  color: var(--px-gold-hi) !important;
+  text-shadow: 3px 3px 0 var(--px-ink) !important;
+}
+.sugar-found-sub {
+  font-size: 16px !important;
+}
+.sugar-stat-pill {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  font-size: 15px !important;
+}
+.sugar-found-cta {
+  background: var(--px-gold) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-ink) !important;
+  font-family: var(--px-font-display) !important;
+  font-size: 13px !important;
+  padding: 14px 20px !important;
+  transition: none !important;
+}
+.sugar-found-cta:hover {
+  background: var(--px-gold-hi) !important;
+  transform: none !important;
+}
+.sugar-found-cta:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+
+/* --- 7. ALL MODALS — CHUNKY DOUBLE-FRAMED PIXEL-ART GAME WINDOWS --- */
+.modal-backdrop {
+  background: rgba(6, 6, 12, 0.84) !important;
+}
+.modal-card,
+body[data-skin='alien'] .modal-card,
+body[data-skin='cosmic'] .modal-card {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-window) !important;
+  padding: 6px !important;
+}
+.modal-header {
+  background: var(--px-surface-hi) !important;
+  border-bottom: 3px solid var(--px-ink) !important;
+  box-shadow: inset 0 3px 0 0 var(--px-stone-hi) !important;
+  padding: 12px 16px !important;
+}
+.modal-title-orn {
+  display: none !important;
+}
+.modal-header h2 {
+  font-family: var(--px-font-display) !important;
+  font-size: 14px !important;
+  line-height: 1.35 !important;
+  color: var(--px-gold-hi) !important;
+  text-shadow: 3px 3px 0 var(--px-ink) !important;
+}
+.modal-close-btn {
+  width: 34px !important;
+  height: 34px !important;
+  background: var(--px-red) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-red) !important;
+  color: #ffffff !important;
+  font-family: var(--px-font-display) !important;
+  font-size: 12px !important;
+  transition: none !important;
+}
+.modal-close-btn:hover {
+  background: #d93e52 !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+.modal-close-btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+
+.modal-scene-wrap {
+  border-bottom: 3px solid var(--px-ink) !important;
+  box-shadow: none !important;
+}
+.modal-scene-frame {
+  box-shadow: none !important;
+}
+.modal-body {
+  background: var(--px-bg) !important;
+  padding: 16px !important;
+  font-size: 15px !important;
+}
+
+/* Codex & Guide Tabs */
+.codex-nav-bar,
+.guide-tabs {
+  background: var(--px-surface-lo) !important;
+  border-bottom: 3px solid var(--px-ink) !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  box-shadow: none !important;
+  padding: 8px 10px !important;
+  gap: 6px !important;
+}
+.codex-tab,
+.guide-tab {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: inset 2px 2px 0 var(--px-stone-hi), inset -2px -2px 0 var(--px-stone-lo) !important;
+  color: var(--px-muted) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  padding: 6px 11px !important;
+  transition: none !important;
+}
+.codex-tab:hover,
+.guide-tab:hover {
+  background: var(--px-surface-hi) !important;
+  color: var(--px-text) !important;
+}
+.codex-tab.active,
+.guide-tab.active {
+  background: var(--px-gold) !important;
+  color: var(--px-ink) !important;
+  box-shadow: inset 2px 2px 0 var(--px-gold-hi), inset -2px -2px 0 var(--px-gold-lo) !important;
+  text-shadow: none !important;
+}
+.codex-tab .px-ico {
+  display: none !important;
+}
+.codex-tab span {
+  font-size: 13px !important;
+}
+
+/* Flat Pixel Icon Socket (used in Rift banner & cards — zero gradient/blur!) */
+.mbtn-ico-socket {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-ink) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 2px 2px 0 var(--px-stone-hi), inset -2px -2px 0 var(--px-ink) !important;
+}
+.shop-balance-pill {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-gold) !important;
+  box-shadow: none !important;
+  font-size: 16px !important;
+}
+.shop-balance-pill small {
+  font-size: 13px !important;
+  color: var(--px-muted) !important;
+}
+.shop-preview-canvas,
+.shop-compare-canvas,
+.doctrine-art-canvas {
+  border: 2px solid var(--px-ink) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Unified Pixel Cards inside Modals */
+.card-row,
+.blessing-card,
+.shop-item-card,
+.shop-trail-card,
+.shop-balance-bar,
+.shop-compare-bar,
+.ach-card,
+.ach-summary-bar,
+.artifact-card,
+.guide-card,
+.challenge-card,
+.doctrine-card,
+.doctrine-balanced-btn,
+.doctrine-locked-note,
+.rift-banner-card,
+.gallery-card,
+.record-row,
+.stat-kpi-card,
+.changelog-entry,
+.track-card,
+.save-transfer-box,
+.save-loaded-stat,
+.story-preview-box,
+.sugar-blessing-callout,
+.outpost-role-btn,
+.mutation-choice,
+.mut-pending-banner,
+.demo-qr-card {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  transition: none !important;
+}
+
+.card-row:hover:not(.locked-row),
+.blessing-card:hover,
+.shop-item-card:hover,
+.ach-card:hover,
+.guide-card:hover,
+.challenge-card:hover,
+.doctrine-card:hover,
+.doctrine-balanced-btn:hover,
+.gallery-card:hover,
+.track-card:hover,
+.outpost-role-btn:hover,
+.mutation-choice:hover {
+  background: var(--px-surface-hi) !important;
+  border-color: var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+
+.blessing-card.owned,
+.shop-item-card.equipped,
+.shop-trail-card.equipped,
+.doctrine-card.selected,
+.doctrine-balanced-btn.selected,
+.challenge-card.cleared,
+.map-level-row.cleared-100,
+.track-card.active,
+.outpost-role-btn.active {
+  background: #1b2e26 !important;
+  box-shadow: var(--px-frame-green) !important;
+}
+
+.rift-banner-card {
+  background: #231938 !important;
+  box-shadow:
+    inset 3px 3px 0 0 #7b54c2,
+    inset -3px -3px 0 0 #120b21,
+    0 4px 0 0 var(--px-ink) !important;
+}
+.rift-banner-title {
+  font-family: var(--px-font-ui) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  color: #e6d0ff !important;
+}
+.rift-banner-desc {
+  font-size: 14px !important;
+  color: #cbbbe6 !important;
+}
+
+/* Readable Typography Inside All Modal Cards (NO microscopic 10-11px descriptions!) */
+.settings-label {
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  text-transform: uppercase !important;
+  color: var(--px-gold-hi) !important;
+  letter-spacing: 0.05em !important;
+  margin: 12px 0 8px !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.card-row-title,
+.guide-card-title,
+.shop-item-title,
+.shop-trail-name,
+.challenge-name,
+.doctrine-name,
+.gallery-card-title,
+.changelog-title,
+.outpost-role-title {
+  font-family: var(--px-font-ui) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  color: var(--px-text) !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.card-row-desc,
+.guide-card-desc,
+.shop-item-desc,
+.shop-trail-desc,
+.shop-balance-hint,
+.challenge-rule,
+.doctrine-pros,
+.doctrine-cons,
+.gallery-card-meta,
+.changelog-list,
+.outpost-role-desc {
+  font-size: 14.5px !important;
+  line-height: 1.4 !important;
+}
+.card-row-desc,
+.guide-card-desc,
+.shop-item-desc,
+.shop-trail-desc,
+.shop-balance-hint,
+.challenge-rule,
+.outpost-role-desc {
+  color: var(--px-muted) !important;
+}
+.map-teaser-pill {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-ink) !important;
+  font-size: 13.5px !important;
+  color: var(--px-gold-hi) !important;
+  padding: 3px 8px !important;
+  margin-top: 5px !important;
+}
+.blessing-formula {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-ink) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 14px !important;
+  padding: 3px 8px !important;
+}
+.guide-chip,
+.badge-done,
+.diff-badge,
+.challenge-map-tag,
+.artifact-buff-pill,
+.changelog-ver {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-ink) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  padding: 2px 7px !important;
+}
+.guide-evo-box {
+  background: var(--px-surface-lo) !important;
+  border: 2px solid var(--px-ink) !important;
+  border-left: 4px solid var(--px-gold) !important;
+  font-size: 14px !important;
+  padding: 5px 9px !important;
+}
+.guide-icon-box,
+.blessing-icon-box,
+.challenge-icon,
+.ach-icon-box,
+.artifact-icon-box,
+.mutation-icon {
+  background: var(--px-surface-lo) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: inset 2px 2px 0 var(--px-stone-hi), inset -2px -2px 0 var(--px-ink) !important;
+}
+.map-biome-thumb {
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.map-biome-idx {
+  background: var(--px-ink) !important;
+  border: 2px solid var(--px-gold) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+/* Chunky Pixel Action Buttons Everywhere */
+.action-btn {
+  background: var(--px-surface-hi) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-text) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  padding: 8px 14px !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+  transition: none !important;
+}
+.action-btn:hover:not(:disabled) {
+  background: #363354 !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-gold-hi) !important;
+}
+.action-btn:active:not(:disabled) {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.action-btn.primary {
+  background: var(--px-gold) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-ink) !important;
+  text-shadow: none !important;
+}
+.action-btn.primary:hover:not(:disabled) {
+  background: var(--px-gold-hi) !important;
+  color: var(--px-ink) !important;
+}
+.action-btn.danger {
+  background: var(--px-red) !important;
+  box-shadow: var(--px-frame-red) !important;
+  color: #ffffff !important;
+}
+.action-btn.danger:hover:not(:disabled) {
+  background: #d93e52 !important;
+}
+
+/* Settings Controls */
+.settings-select,
+.save-code-input,
+.mp-input {
+  background: var(--px-surface-lo) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: inset 2px 2px 0 var(--px-stone-lo) !important;
+  color: var(--px-text) !important;
+  font-size: 15px !important;
+  padding: 7px 10px !important;
+}
+.vol-mute-btn {
+  background: var(--px-surface-lo) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+}
+
+/* --- 8. SKILL TREE — PURE PIXEL-ART RPG TALENT WEB --- */
+.st-header-title {
+  font-family: var(--px-font-display) !important;
+  font-size: clamp(16px, 2.2vw, 22px) !important;
+  color: var(--px-gold-hi) !important;
+  text-shadow: 3px 3px 0 var(--px-ink) !important;
+}
+.st-close-btn {
+  background: var(--px-red) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-red) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  padding: 7px 14px 7px 8px !important;
+  transition: none !important;
+}
+.st-close-btn:hover {
+  background: #d93e52 !important;
+  box-shadow: var(--px-frame-gold) !important;
+  transform: none !important;
+}
+.st-close-btn:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--px-frame-pressed) !important;
+}
+.st-back-key {
+  background: var(--px-ink) !important;
+  border: none !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  padding: 2px 6px !important;
+}
+
+.st-general-panel,
+.st-tooltip,
+body[data-skin='alien'] .st-general-panel,
+body[data-skin='alien'] .st-tooltip,
+body[data-skin='cosmic'] .st-general-panel,
+body[data-skin='cosmic'] .st-tooltip {
+  background: var(--px-bg) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-window) !important;
+}
+.st-general-title {
+  font-family: var(--px-font-ui) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--px-gold-hi) !important;
+  border-bottom: 3px solid var(--px-ink) !important;
+  padding-bottom: 8px !important;
+}
+.st-tt-cat {
+  font-family: var(--px-font-ui) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--px-gold-hi) !important;
+}
+.st-tt-title {
+  font-family: var(--px-font-ui) !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  text-shadow: 2px 2px 0 var(--px-ink) !important;
+}
+.st-tt-desc {
+  font-size: 15.5px !important;
+  line-height: 1.42 !important;
+  color: var(--px-text) !important;
+}
+.st-tt-cost {
+  font-family: var(--px-font-display) !important;
+  font-size: 12px !important;
+}
+.st-tt-buy {
+  background: var(--px-gold) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-gold) !important;
+  color: var(--px-ink) !important;
+  font-family: var(--px-font-display) !important;
+  font-size: 11px !important;
+  padding: 10px 14px !important;
+  transition: none !important;
+}
+.st-tt-buy:hover:not(:disabled) {
+  background: var(--px-gold-hi) !important;
+}
+.st-tt-buy:disabled {
+  background: var(--px-surface) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  color: var(--px-muted) !important;
+}
+
+.st-points-box {
+  background: #241019 !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-red) !important;
+}
+.st-points-label {
+  font-family: var(--px-font-ui) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: #ffa6ad !important;
+}
+.st-digit {
+  font-family: var(--px-font-display) !important;
+  font-size: 14px !important;
+  background: var(--px-ink) !important;
+  border: 2px solid var(--px-gold) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.st-digit.dim {
+  border-color: #4f202c !important;
+  color: #6b2c3b !important;
+}
+
+.st-respec-btn {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  padding: 9px 12px !important;
+  transition: none !important;
+}
+.st-respec-btn:hover:not(:disabled) {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+
+/* Skill Nodes: Crisp Hard-Beveled Pixel Squares (NO blurry radial glows!) */
+.st-node {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--node-color, var(--px-gold)),
+    inset -3px -3px 0 0 var(--px-stone-lo),
+    0 4px 0 0 var(--px-ink) !important;
+  transition: none !important;
+}
+.st-node::before {
+  display: none !important;
+}
+.st-node.shape-circle {
+  /* Chunky octagonal pixel notch instead of smooth browser circle! */
+  clip-path: polygon(
+    6px 0, calc(100% - 6px) 0,
+    100% 6px, 100% calc(100% - 6px),
+    calc(100% - 6px) 100%, 6px 100%,
+    0 calc(100% - 6px), 0 6px
+  ) !important;
+}
+.st-node.state-locked {
+  background: #13121e !important;
+  box-shadow:
+    inset 3px 3px 0 0 #302d45,
+    inset -3px -3px 0 0 #090810,
+    0 3px 0 0 var(--px-ink) !important;
+}
+.st-node.state-available {
+  background: #22263d !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--px-gold-hi),
+    inset -3px -3px 0 0 var(--node-color, var(--px-gold)),
+    0 4px 0 0 var(--px-ink) !important;
+}
+.st-node.state-maxed {
+  background: #2e2418 !important;
+  box-shadow:
+    inset 3px 3px 0 0 var(--px-gold-hi),
+    inset -3px -3px 0 0 var(--px-gold-lo),
+    0 4px 0 0 var(--px-ink) !important;
+}
+.st-node.selected {
+  outline: 3px solid #ffffff !important;
+  outline-offset: 2px !important;
+}
+.st-node-rank {
+  background: var(--px-ink) !important;
+  border: 2px solid var(--px-gold) !important;
+  font-family: var(--px-font-ui) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+.st-node-lock {
+  background: var(--px-ink) !important;
+  border: 2px solid var(--px-stone-hi) !important;
+  border-radius: 0 !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+
+/* --- 9. SPLASH, INTRO & LANGUAGE PICKER --- */
+.lang-pick-card {
+  background: var(--px-surface) !important;
+  border: 3px solid var(--px-ink) !important;
+  box-shadow: var(--px-frame-stone) !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  transition: none !important;
+}
+.lang-pick-card:hover {
+  background: var(--px-surface-hi) !important;
+  box-shadow: var(--px-frame-gold) !important;
+}
+.splash-wordmark,
+.epic-intro-big {
+  font-family: var(--px-font-display) !important;
+  text-shadow: 4px 4px 0 var(--px-ink) !important;
+}
+.epic-intro-kicker,
+.epic-intro-small,
+.intro-skip-note {
+  font-family: var(--px-font-ui) !important;
+  font-size: 16px !important;
+}
+
+/* Hard-stepped pulse for available Blessings / Hints (no blurred glow!) */
+@keyframes pixelBorderBlink {
+  0%, 100% {
+    box-shadow: var(--px-frame-gold);
+  }
+  50% {
+    box-shadow:
+      inset 3px 3px 0 0 #ffffff,
+      inset -3px -3px 0 0 var(--px-gold),
+      0 4px 0 0 var(--px-ink);
+  }
+}
+.blessings-available,
+.mutations-available,
+.hint-glow-skills,
+.hint-glow-beacon {
+  animation: pixelBorderBlink 0.9s steps(2, end) infinite !important;
+}
+
+@media (max-width: 640px) {
+  .menu-medallion-row {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  .ant-btn {
+    width: 52px !important;
+    height: 52px !important;
+    min-width: 52px !important;
+  }
+  .upgrade-btn {
+    height: 52px !important;
+    padding: 0 12px !important;
+  }
+  .beacon-fab {
+    width: 48px !important;
+    height: 48px !important;
+  }
+}

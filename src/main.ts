@@ -1,5 +1,6 @@
 import './style.css';
 import './sanctuary-theme.css';
+import './pixel-ui.css';
 import { trackSilentVisit } from './core/analytics';
 import { MeditativeAudio } from './core/audio';
 import { initYandexSdk } from './core/yandexSdk';

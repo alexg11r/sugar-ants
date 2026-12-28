@@ -101,125 +101,216 @@ const SKIN_OPTIONS: { id: AntSkinId; name: string; nameEn: string }[] = [
   { id: 'royal', name: 'Король', nameEn: 'Royal' }
 ];
 
-/** Organic bioluminescent chitin/gemstone skill emblems (signature Sugar Ants craft, distinct from flat wireframe icons!) */
+/** Handcrafted 16x16 pixel-art skill & ant emblems (shape-rendering="crispEdges", zero smooth web vectors!) */
 function renderSkillSvg(icon: SkillIcon): string {
+  const S = (body: string) =>
+    `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
   switch (icon) {
     case 'ant':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <ellipse cx="14" cy="20.2" rx="4.4" ry="5" fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M10.4 19.2h7.2M10.8 22h6.4" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.1" stroke-linecap="round"/>
-        <ellipse cx="14" cy="13.2" rx="2.7" ry="2.8" fill="currentColor" fill-opacity="0.72" stroke="currentColor" stroke-width="1.4"/>
-        <circle cx="14" cy="7.6" r="2.6" fill="currentColor"/>
-        <circle cx="13" cy="7.1" r="0.7" fill="#06120c"/><circle cx="15" cy="7.1" r="0.7" fill="#06120c"/>
-        <path d="M12.2 5.4 9.6 2.8M15.8 5.4 18.4 2.8" stroke="#ffe78a" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M11.3 12 6.4 9.5 4.5 11.4M16.7 12 21.6 9.5 23.5 11.4M11.2 14.2 5.8 15 4.2 17.6M16.8 14.2 22.2 15 23.8 17.6M10.6 17.5 6.4 20.5 5.2 23.6M17.4 17.5 21.6 20.5 22.8 23.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>`;
+      return S(`
+        <rect x="6" y="2" width="4" height="3" fill="#07070d"/>
+        <rect x="7" y="3" width="2" height="2" fill="currentColor"/>
+        <rect x="5" y="1" width="1" height="2" fill="#ffe37a"/>
+        <rect x="10" y="1" width="1" height="2" fill="#ffe37a"/>
+        <rect x="5" y="5" width="6" height="4" fill="#07070d"/>
+        <rect x="6" y="6" width="4" height="2" fill="currentColor"/>
+        <rect x="7" y="6" width="2" height="1" fill="#ffffff" fill-opacity="0.7"/>
+        <rect x="4" y="9" width="8" height="6" fill="#07070d"/>
+        <rect x="5" y="10" width="6" height="4" fill="currentColor"/>
+        <rect x="6" y="11" width="4" height="1" fill="#ffffff" fill-opacity="0.5"/>
+        <rect x="6" y="13" width="4" height="1" fill="#07070d" fill-opacity="0.45"/>
+        <rect x="2" y="5" width="3" height="1" fill="currentColor"/>
+        <rect x="11" y="5" width="3" height="1" fill="currentColor"/>
+        <rect x="1" y="8" width="4" height="1" fill="currentColor"/>
+        <rect x="11" y="8" width="4" height="1" fill="currentColor"/>
+        <rect x="2" y="11" width="2" height="1" fill="currentColor"/>
+        <rect x="12" y="11" width="2" height="1" fill="currentColor"/>
+        <rect x="1" y="12" width="1" height="2" fill="currentColor"/>
+        <rect x="14" y="12" width="1" height="2" fill="currentColor"/>
+      `);
     case 'compass':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="10.2" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6"/>
-        <circle cx="14" cy="14" r="7.4" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.1" stroke-dasharray="2.5 2.5"/>
-        <polygon points="19.5,8.5 15.8,15.8 8.5,19.5 12.2,12.2" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-        <polygon points="19.5,8.5 15.5,15.5 12.5,12.5" fill="#fff6cc"/>
-        <circle cx="14" cy="14" r="1.7" fill="#ffffff"/>
-      </svg>`;
+      return S(`
+        <rect x="4" y="1" width="8" height="14" fill="#07070d"/>
+        <rect x="1" y="4" width="14" height="8" fill="#07070d"/>
+        <rect x="2" y="2" width="12" height="12" fill="#07070d"/>
+        <rect x="4" y="2" width="8" height="12" fill="currentColor" fill-opacity="0.28"/>
+        <rect x="2" y="4" width="12" height="8" fill="currentColor" fill-opacity="0.28"/>
+        <rect x="4" y="2" width="8" height="1" fill="currentColor"/>
+        <rect x="4" y="13" width="8" height="1" fill="currentColor"/>
+        <rect x="2" y="4" width="1" height="8" fill="currentColor"/>
+        <rect x="13" y="4" width="1" height="8" fill="currentColor"/>
+        <rect x="10" y="4" width="2" height="2" fill="#ffe37a"/>
+        <rect x="9" y="5" width="2" height="2" fill="#fff7cc"/>
+        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+        <rect x="5" y="9" width="2" height="2" fill="currentColor"/>
+        <rect x="4" y="10" width="2" height="2" fill="currentColor"/>
+      `);
     case 'sword':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M7.5 6.5C5.2 10.5 6 15.8 10.5 19.2L12.8 16.4C10.1 14 9.7 10.4 11 7.6Z" fill="currentColor" fill-opacity="0.48" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M20.5 6.5C22.8 10.5 22 15.8 17.5 19.2L15.2 16.4C17.9 14 18.3 10.4 17 7.6Z" fill="currentColor" fill-opacity="0.48" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M14 4.5 16.4 11.5 14 15.2 11.6 11.5Z" fill="#ffe680" stroke="#ffffff" stroke-width="1.1"/>
-        <path d="M11 19.5h6l-1.2 4h-3.6z" fill="currentColor"/>
-      </svg>`;
+      return S(`
+        <rect x="2" y="3" width="3" height="7" fill="#07070d"/>
+        <rect x="11" y="3" width="3" height="7" fill="#07070d"/>
+        <rect x="3" y="4" width="2" height="5" fill="currentColor"/>
+        <rect x="11" y="4" width="2" height="5" fill="currentColor"/>
+        <rect x="4" y="9" width="8" height="3" fill="#07070d"/>
+        <rect x="5" y="9" width="6" height="2" fill="currentColor"/>
+        <rect x="6" y="2" width="4" height="7" fill="#07070d"/>
+        <rect x="7" y="3" width="2" height="5" fill="#ffe37a"/>
+        <rect x="7" y="3" width="1" height="3" fill="#ffffff"/>
+        <rect x="5" y="11" width="6" height="3" fill="#07070d"/>
+        <rect x="6" y="12" width="4" height="2" fill="currentColor"/>
+      `);
     case 'speed':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M4.5 18.5C9 18 12.5 14 15 8.5L23.5 6.5C21.2 13.5 16.5 19.2 9.5 22Z" fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M12.5 15.2 21.5 8.2" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.5" stroke-linecap="round"/>
-        <path d="M4 9.5h7M2.5 13.5h6.5" stroke="#ffe680" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>`;
+      return S(`
+        <rect x="1" y="4" width="5" height="2" fill="#ffe37a"/>
+        <rect x="2" y="7" width="4" height="2" fill="#ffe37a"/>
+        <rect x="8" y="3" width="6" height="3" fill="#07070d"/>
+        <rect x="6" y="6" width="7" height="4" fill="#07070d"/>
+        <rect x="4" y="10" width="7" height="4" fill="#07070d"/>
+        <rect x="9" y="4" width="4" height="2" fill="#ffffff"/>
+        <rect x="7" y="6" width="5" height="3" fill="currentColor"/>
+        <rect x="5" y="9" width="5" height="3" fill="currentColor"/>
+        <rect x="4" y="12" width="4" height="1" fill="currentColor"/>
+      `);
     case 'hourglass':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M7.5 4.5h13M7.5 23.5h13" stroke="#ffe680" stroke-width="2" stroke-linecap="round"/>
-        <path d="M9 5v4.2c0 2.4 2.4 3.8 5 4.8-2.6 1-5 2.4-5 4.8V23h10v-4.2c0-2.4-2.4-3.8-5-4.8 2.6-1 5-2.4 5-4.8V5z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M11 21.5h6l-3-4.2z" fill="currentColor"/>
-        <circle cx="14" cy="9.2" r="1.8" fill="#ffffff" fill-opacity="0.75"/>
-      </svg>`;
+      return S(`
+        <rect x="3" y="1" width="10" height="2" fill="#ffe37a"/>
+        <rect x="3" y="13" width="10" height="2" fill="#ffe37a"/>
+        <rect x="4" y="3" width="8" height="4" fill="#07070d"/>
+        <rect x="6" y="7" width="4" height="2" fill="#07070d"/>
+        <rect x="4" y="9" width="8" height="4" fill="#07070d"/>
+        <rect x="5" y="3" width="6" height="3" fill="currentColor" fill-opacity="0.4"/>
+        <rect x="6" y="4" width="4" height="2" fill="#ffffff" fill-opacity="0.85"/>
+        <rect x="7" y="7" width="2" height="2" fill="#ffe37a"/>
+        <rect x="5" y="10" width="6" height="3" fill="currentColor"/>
+        <rect x="6" y="11" width="4" height="2" fill="#ffe37a"/>
+      `);
     case 'cleave':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M4.5 17.5A10.5 10.5 0 0 1 23.5 17.5L19.5 19.5A6.8 6.8 0 0 0 8.5 19.5Z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M7 11.5A8.2 8.2 0 0 1 21 11.5" stroke="#ffe680" stroke-width="2" stroke-linecap="round"/>
-        <polygon points="14,3.5 16.2,9 14,13 11.8,9" fill="#ffffff" fill-opacity="0.85"/>
-      </svg>`;
+      return S(`
+        <rect x="6" y="1" width="4" height="6" fill="#07070d"/>
+        <rect x="7" y="2" width="2" height="4" fill="#ffffff"/>
+        <rect x="3" y="6" width="10" height="2" fill="#ffe37a"/>
+        <rect x="2" y="8" width="12" height="5" fill="#07070d"/>
+        <rect x="3" y="9" width="10" height="3" fill="currentColor"/>
+        <rect x="5" y="10" width="6" height="2" fill="#07070d"/>
+        <rect x="2" y="12" width="3" height="2" fill="currentColor"/>
+        <rect x="11" y="12" width="3" height="2" fill="currentColor"/>
+      `);
     case 'bounce':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M4.5 21 11.5 12 16.8 17.5 22.8 6.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-        <polygon points="23.8,5.2 17.5,6.6 22.4,11.5" fill="#ffffff"/>
-        <circle cx="5.2" cy="20.6" r="2.6" fill="currentColor" fill-opacity="0.45" stroke="currentColor" stroke-width="1.4"/>
-        <circle cx="11.5" cy="12" r="2.1" fill="#ffe680"/>
-        <circle cx="16.8" cy="17.5" r="2.1" fill="currentColor"/>
-      </svg>`;
+      return S(`
+        <rect x="2" y="11" width="3" height="3" fill="currentColor"/>
+        <rect x="4" y="9" width="2" height="2" fill="currentColor"/>
+        <rect x="6" y="6" width="3" height="3" fill="#ffe37a"/>
+        <rect x="8" y="9" width="2" height="2" fill="currentColor"/>
+        <rect x="9" y="10" width="3" height="3" fill="currentColor"/>
+        <rect x="11" y="7" width="2" height="3" fill="currentColor"/>
+        <rect x="10" y="2" width="5" height="5" fill="#07070d"/>
+        <rect x="11" y="3" width="3" height="3" fill="#ffffff"/>
+        <rect x="12" y="3" width="2" height="2" fill="#ffe37a"/>
+      `);
     case 'queen':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M4 19.5 6.5 9.5 11.2 13.8 14 6.2 16.8 13.8 21.5 9.5 24 19.5Z" fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-        <rect x="5.5" y="21.2" width="17" height="2.4" rx="1.2" fill="#ffe680"/>
-        <circle cx="14" cy="5.2" r="1.7" fill="#fff6cc"/>
-        <circle cx="6.2" cy="8.5" r="1.4" fill="#ffe680"/>
-        <circle cx="21.8" cy="8.5" r="1.4" fill="#ffe680"/>
-        <polygon points="14,13.2 15.8,16 14,18.2 12.2,16" fill="#ffffff"/>
-      </svg>`;
+      return S(`
+        <rect x="1" y="5" width="14" height="8" fill="#07070d"/>
+        <rect x="7" y="2" width="2" height="3" fill="#fff7cc"/>
+        <rect x="2" y="4" width="2" height="2" fill="#ffe37a"/>
+        <rect x="12" y="4" width="2" height="2" fill="#ffe37a"/>
+        <rect x="2" y="6" width="2" height="5" fill="currentColor"/>
+        <rect x="6" y="5" width="4" height="6" fill="currentColor"/>
+        <rect x="12" y="6" width="2" height="5" fill="currentColor"/>
+        <rect x="4" y="8" width="8" height="3" fill="currentColor"/>
+        <rect x="7" y="8" width="2" height="2" fill="#ffffff"/>
+        <rect x="2" y="12" width="12" height="2" fill="#ffe37a"/>
+      `);
     case 'brood':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <ellipse cx="14" cy="14" rx="4.4" ry="5.5" fill="currentColor" fill-opacity="0.38" stroke="currentColor" stroke-width="1.6"/>
-        <ellipse cx="7.4" cy="9.2" rx="2.6" ry="3.2" fill="currentColor" fill-opacity="0.65"/>
-        <ellipse cx="20.6" cy="9.2" rx="2.6" ry="3.2" fill="currentColor" fill-opacity="0.65"/>
-        <ellipse cx="7.8" cy="19.2" rx="2.5" ry="3" fill="currentColor" fill-opacity="0.5"/>
-        <ellipse cx="20.2" cy="19.2" rx="2.5" ry="3" fill="currentColor" fill-opacity="0.5"/>
-        <circle cx="13.2" cy="12.2" r="1.3" fill="#ffffff" fill-opacity="0.8"/>
-      </svg>`;
+      return S(`
+        <rect x="5" y="4" width="6" height="8" fill="#07070d"/>
+        <rect x="6" y="5" width="4" height="6" fill="currentColor"/>
+        <rect x="7" y="6" width="2" height="2" fill="#ffffff"/>
+        <rect x="2" y="3" width="3" height="4" fill="currentColor"/>
+        <rect x="11" y="3" width="3" height="4" fill="currentColor"/>
+        <rect x="2" y="9" width="3" height="4" fill="currentColor"/>
+        <rect x="11" y="9" width="3" height="4" fill="currentColor"/>
+        <rect x="3" y="4" width="1" height="1" fill="#ffe37a"/>
+        <rect x="12" y="4" width="1" height="1" fill="#ffe37a"/>
+      `);
     case 'crystal':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <polygon points="14,2.8 22.8,11.8 14,25.2 5.2,11.8" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-        <polygon points="14,2.8 18.2,11.8 14,25.2 9.8,11.8" fill="#ffffff" fill-opacity="0.26"/>
-        <path d="M5.6 11.8h16.8" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.3"/>
-      </svg>`;
+      return S(`
+        <rect x="6" y="1" width="4" height="14" fill="#07070d"/>
+        <rect x="4" y="4" width="8" height="8" fill="#07070d"/>
+        <rect x="2" y="6" width="12" height="4" fill="#07070d"/>
+        <rect x="7" y="2" width="2" height="12" fill="currentColor"/>
+        <rect x="5" y="5" width="6" height="6" fill="currentColor"/>
+        <rect x="3" y="7" width="10" height="2" fill="currentColor"/>
+        <rect x="6" y="4" width="2" height="3" fill="#ffffff"/>
+        <rect x="5" y="6" width="2" height="2" fill="#ffffff" fill-opacity="0.7"/>
+      `);
     case 'swarm':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <circle cx="10.5" cy="12.5" r="4.2" fill="currentColor" fill-opacity="0.42" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="18.2" cy="17.5" r="3.6" fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="9.6" cy="11.6" r="1.1" fill="#ffffff"/>
-        <circle cx="17.5" cy="16.8" r="0.9" fill="#ffffff"/>
-        <path d="M19.5 5.5v6M16.5 8.5h6" stroke="#ffe680" stroke-width="2.1" stroke-linecap="round"/>
-      </svg>`;
+      return S(`
+        <rect x="2" y="5" width="6" height="6" fill="#07070d"/>
+        <rect x="3" y="6" width="4" height="4" fill="currentColor"/>
+        <rect x="4" y="7" width="1" height="1" fill="#ffffff"/>
+        <rect x="7" y="9" width="6" height="5" fill="#07070d"/>
+        <rect x="8" y="10" width="4" height="3" fill="currentColor"/>
+        <rect x="9" y="11" width="1" height="1" fill="#ffffff"/>
+        <rect x="11" y="2" width="2" height="6" fill="#ffe37a"/>
+        <rect x="9" y="4" width="6" height="2" fill="#ffe37a"/>
+      `);
     case 'poison':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M11 4.5h6v3.5l4.6 7.5a6.2 6.2 0 0 1-5.3 9.4h-4.6a6.2 6.2 0 0 1-5.3-9.4L11 8z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M8.4 17.5c2.2-1.2 4.2 1.2 6.4 0 1.8-1 3.3-.4 4.8.4a5.2 5.2 0 0 1-4.2 5.6h-2.8a5.2 5.2 0 0 1-4.2-6z" fill="#b4ff4d" fill-opacity="0.72"/>
-        <circle cx="12.2" cy="15.2" r="1.2" fill="#e8ff99"/><circle cx="16.2" cy="13.5" r="0.9" fill="#e8ff99"/>
-      </svg>`;
+      return S(`
+        <rect x="6" y="1" width="4" height="4" fill="#07070d"/>
+        <rect x="7" y="2" width="2" height="3" fill="currentColor"/>
+        <rect x="3" y="5" width="10" height="9" fill="#07070d"/>
+        <rect x="4" y="6" width="8" height="7" fill="currentColor" fill-opacity="0.4"/>
+        <rect x="4" y="9" width="8" height="4" fill="#8dff3b"/>
+        <rect x="5" y="10" width="2" height="2" fill="#e8ff99"/>
+        <rect x="9" y="8" width="2" height="2" fill="#e8ff99"/>
+        <rect x="6" y="1" width="4" height="1" fill="#ffe37a"/>
+      `);
     case 'evo':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <polygon points="14,2.2 17.8,9.2 25.8,14 17.8,18.8 14,25.8 10.2,18.8 2.2,14 10.2,9.2" fill="currentColor" fill-opacity="0.32" stroke="#ffe680" stroke-width="1.7" stroke-linejoin="round"/>
-        <polygon points="14,6.8 16.8,11.6 21.2,14 16.8,16.4 14,21.2 11.2,16.4 6.8,14 11.2,11.6" fill="#ffffff" fill-opacity="0.32"/>
-        <circle cx="14" cy="14" r="2.8" fill="#fff7cc"/>
-      </svg>`;
+      return S(`
+        <rect x="6" y="1" width="4" height="14" fill="#07070d"/>
+        <rect x="1" y="6" width="14" height="4" fill="#07070d"/>
+        <rect x="4" y="4" width="8" height="8" fill="#07070d"/>
+        <rect x="7" y="2" width="2" height="12" fill="#ffe37a"/>
+        <rect x="2" y="7" width="12" height="2" fill="#ffe37a"/>
+        <rect x="5" y="5" width="6" height="6" fill="currentColor"/>
+        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+      `);
     case 'radar':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="10" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/>
-        <circle cx="14" cy="14" r="6" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M14 14 L21.5 7.5" stroke="#ffe680" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="14" cy="14" r="2.2" fill="#ffffff"/>
-        <circle cx="19.5" cy="17.5" r="1.4" fill="#ffe680"/>
-      </svg>`;
+      return S(`
+        <rect x="3" y="2" width="10" height="12" fill="#07070d"/>
+        <rect x="2" y="3" width="12" height="10" fill="#07070d"/>
+        <rect x="4" y="3" width="8" height="10" fill="currentColor" fill-opacity="0.22"/>
+        <rect x="3" y="4" width="10" height="8" fill="currentColor" fill-opacity="0.22"/>
+        <rect x="4" y="3" width="8" height="1" fill="currentColor"/>
+        <rect x="4" y="12" width="8" height="1" fill="currentColor"/>
+        <rect x="3" y="4" width="1" height="8" fill="currentColor"/>
+        <rect x="12" y="4" width="1" height="8" fill="currentColor"/>
+        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+        <rect x="9" y="5" width="2" height="2" fill="#ffe37a"/>
+        <rect x="11" y="4" width="1" height="1" fill="#ffe37a"/>
+        <rect x="10" y="10" width="2" height="2" fill="#ffe37a"/>
+      `);
     case 'beacon':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <path d="M14 24.5S7.2 17 7.2 11.5a6.8 6.8 0 1 1 13.6 0c0 5.5-6.8 13-6.8 13z" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-        <circle cx="14" cy="11.2" r="2.8" fill="#fff6cc"/>
-      </svg>`;
+      return S(`
+        <rect x="4" y="2" width="8" height="7" fill="#07070d"/>
+        <rect x="5" y="9" width="6" height="3" fill="#07070d"/>
+        <rect x="6" y="12" width="4" height="3" fill="#07070d"/>
+        <rect x="5" y="3" width="6" height="5" fill="currentColor"/>
+        <rect x="6" y="8" width="4" height="3" fill="currentColor"/>
+        <rect x="7" y="11" width="2" height="3" fill="currentColor"/>
+        <rect x="7" y="4" width="2" height="3" fill="#fff7cc"/>
+      `);
     case 'phase':
-      return `<svg viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="9.6" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3"/>
-        <ellipse cx="14" cy="14" rx="9" ry="4" transform="rotate(-35 14 14)" stroke="#d29bff" stroke-width="1.5"/>
-        <ellipse cx="14" cy="14" rx="9" ry="4" transform="rotate(35 14 14)" stroke="currentColor" stroke-width="1.5"/>
-        <polygon points="14,9 17.5,14 14,19 10.5,14" fill="#ffffff" fill-opacity="0.9"/>
-      </svg>`;
+      return S(`
+        <rect x="4" y="2" width="8" height="2" fill="currentColor"/>
+        <rect x="4" y="12" width="8" height="2" fill="currentColor"/>
+        <rect x="2" y="4" width="2" height="8" fill="#d29bff"/>
+        <rect x="12" y="4" width="2" height="8" fill="#d29bff"/>
+        <rect x="5" y="5" width="6" height="6" fill="#07070d"/>
+        <rect x="6" y="5" width="4" height="6" fill="currentColor"/>
+        <rect x="5" y="6" width="6" height="4" fill="currentColor"/>
+        <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+      `);
   }
 }
 
@@ -228,8 +319,8 @@ function renderGuideBlockSvg(kind: 'soil' | 'clay' | 'stone' | 'obsidian' | 'art
   switch (kind) {
     case 'soil':
       return `<svg viewBox="0 0 36 36" shape-rendering="crispEdges">
-        <rect width="36" height="36" rx="6" fill="#4f3721"/>
-        <rect x="2" y="2" width="32" height="9" rx="3" fill="#6d4c2f"/>
+        <rect width="36" height="36" fill="#4f3721"/>
+        <rect x="0" y="0" width="36" height="9" fill="#6d4c2f"/>
         <rect x="5" y="14" width="6" height="4" fill="#3a2616"/>
         <rect x="20" y="12" width="8" height="4" fill="#6b4a2e"/>
         <rect x="12" y="22" width="9" height="5" fill="#382414"/>
@@ -238,7 +329,7 @@ function renderGuideBlockSvg(kind: 'soil' | 'clay' | 'stone' | 'obsidian' | 'art
       </svg>`;
     case 'clay':
       return `<svg viewBox="0 0 36 36" shape-rendering="crispEdges">
-        <rect width="36" height="36" rx="6" fill="#7c4529"/>
+        <rect width="36" height="36" fill="#7c4529"/>
         <rect x="0" y="7" width="36" height="5" fill="#9a5937"/>
         <rect x="0" y="19" width="36" height="4" fill="#64341d"/>
         <rect x="0" y="28" width="36" height="4" fill="#8f5131"/>
@@ -247,35 +338,35 @@ function renderGuideBlockSvg(kind: 'soil' | 'clay' | 'stone' | 'obsidian' | 'art
       </svg>`;
     case 'stone':
       return `<svg viewBox="0 0 36 36" shape-rendering="crispEdges">
-        <rect width="36" height="36" rx="6" fill="#505a64"/>
-        <polygon points="3,3 19,3 15,16 3,18" fill="#6a7682"/>
-        <polygon points="21,4 33,4 33,20 18,17" fill="#5b6672"/>
-        <polygon points="4,20 17,19 20,33 4,33" fill="#434c56"/>
-        <polygon points="20,19 33,22 33,33 22,33" fill="#606c78"/>
-        <path d="M18 3 L15 17 L20 33 M3 18 L33 21" stroke="#2c333b" stroke-width="2"/>
+        <rect width="36" height="36" fill="#505a64"/>
+        <rect x="2" y="2" width="16" height="14" fill="#6a7682"/>
+        <rect x="20" y="3" width="14" height="15" fill="#5b6672"/>
+        <rect x="3" y="19" width="15" height="14" fill="#434c56"/>
+        <rect x="20" y="20" width="14" height="13" fill="#606c78"/>
+        <rect x="17" y="0" width="3" height="36" fill="#2c333b"/>
+        <rect x="0" y="17" width="36" height="3" fill="#2c333b"/>
       </svg>`;
     case 'obsidian':
       return `<svg viewBox="0 0 36 36" shape-rendering="crispEdges">
-        <rect width="36" height="36" rx="6" fill="#231438"/>
-        <polygon points="4,6 16,4 12,18 4,14" fill="#3a2159"/>
-        <polygon points="19,5 32,7 28,22 16,17" fill="#321b4e"/>
-        <polygon points="7,20 22,22 30,32 8,32" fill="#2a1642"/>
-        <path d="M9 7 L17 16 L27 11 M12 27 L21 19 L29 27" stroke="#c882ff" stroke-width="2" stroke-linecap="round"/>
-        <rect x="25" y="9" width="3" height="3" fill="#f0d4ff"/>
+        <rect width="36" height="36" fill="#231438"/>
+        <rect x="3" y="3" width="13" height="13" fill="#3a2159"/>
+        <rect x="18" y="4" width="14" height="15" fill="#321b4e"/>
+        <rect x="6" y="19" width="24" height="13" fill="#2a1642"/>
+        <rect x="8" y="8" width="4" height="4" fill="#c882ff"/>
+        <rect x="12" y="12" width="4" height="4" fill="#c882ff"/>
+        <rect x="16" y="16" width="4" height="4" fill="#c882ff"/>
+        <rect x="24" y="8" width="4" height="4" fill="#f0d4ff"/>
       </svg>`;
     case 'art':
-      return `<svg viewBox="0 0 36 36">
-        <defs>
-          <linearGradient id="gArtGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#ffffff"/>
-            <stop offset="48%" stop-color="#6effb8"/>
-            <stop offset="100%" stop-color="#60e2ff"/>
-          </linearGradient>
-        </defs>
-        <rect width="36" height="36" rx="6" fill="#0c1b18"/>
-        <rect x="4" y="4" width="28" height="28" rx="4" fill="none" stroke="url(#gArtGrad)" stroke-width="2.4"/>
-        <polygon points="18,8 26,18 18,28 10,18" fill="url(#gArtGrad)" fill-opacity="0.28" stroke="#ffffff" stroke-width="1.6"/>
-        <circle cx="18" cy="18" r="3" fill="#ffffff"/>
+      return `<svg viewBox="0 0 36 36" shape-rendering="crispEdges">
+        <rect width="36" height="36" fill="#0c1b18"/>
+        <rect x="3" y="3" width="30" height="3" fill="#6effb8"/>
+        <rect x="3" y="30" width="30" height="3" fill="#60e2ff"/>
+        <rect x="3" y="3" width="3" height="30" fill="#6effb8"/>
+        <rect x="30" y="3" width="3" height="30" fill="#60e2ff"/>
+        <rect x="15" y="9" width="6" height="18" fill="#6effb8"/>
+        <rect x="9" y="15" width="18" height="6" fill="#60e2ff"/>
+        <rect x="15" y="15" width="6" height="6" fill="#ffffff"/>
       </svg>`;
   }
 }
